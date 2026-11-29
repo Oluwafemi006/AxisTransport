@@ -861,6 +861,36 @@ $C run --rm -T backend python manage.py showmigrations core | tail -6
 ```
 Attendu : six lignes `[X]`, de `0035_sales_rules` à `0040_backfill_collected_by`. Les paiements en ligne reçus pendant l'arrêt sont repris par le rattrapage.
 
+**4 bis. Repartir de zéro** (données de test uniquement ; `backend`, `holds` et `payments` restent arrêtés). À faire avant toute vraie vente.
+
+Avant l'étape 4, dans `/admin` : **corriger l'heure, le sens et le bus de chaque jour du planning hebdomadaire**, sans cliquer sur « Générer ». Au redémarrage, la base étant vide de ventes, les départs de 4 semaines sont recréés avec ces heures ; les corriger après donnerait des doubles départs.
+
+Vérifier qu'aucun argent réel n'est dans la base (lecture seule) :
+```bash
+$C exec -T db psql -U axis -d axis -c "select m.code, t.status, count(*), sum(t.amount), min(t.created_at)::date, max(t.created_at)::date from core_transaction t join core_paymentmethod m on m.id=t.payment_method_id group by 1,2 order by 1,2;"
+```
+**S'arrêter** si une ligne correspond à un vrai paiement (à comparer avec le compte du prestataire) : il faudrait d'abord le rembourser.
+
+Copier la sauvegarde de l'étape 4 hors du serveur. Puis la liste des clients et des heures de **tous** les départs :
+```bash
+CLIENTS=$($C run --rm -T backend python manage.py shell -c "from apps.core.models import User; print(','.join(User.objects.filter(role='CLIENT', is_staff=False, is_superuser=False).values_list('username', flat=True)))" 2>/dev/null | tail -1)
+HEURES=$($C run --rm -T backend python manage.py shell -c "from apps.core.models import Trip; from django.utils import timezone as z; print(','.join(sorted({z.localtime(t.departure_at).strftime('%H:%M') for t in Trip.objects.all()})))" 2>/dev/null | tail -1)
+echo "$CLIENTS"; echo "$HEURES"
+```
+Tous les comptes clients affichés seront supprimés : **s'arrêter si l'un est une vraie personne à garder**. Simulation :
+```bash
+$C run --rm backend python manage.py purge_test_data --clients "$CLIENTS" --heures "$HEURES"
+```
+Attendu : des nombres, puis « Simulation : rien n'a été supprimé. » Suppression (sans `-T`, la phrase se tape au clavier : `SUPPRIMER LES DONNEES DE TEST`) :
+```bash
+$C run --rm backend python manage.py purge_test_data --clients "$CLIENTS" --heures "$HEURES" --supprimer --sauvegarde-faite
+```
+Attendu : « Supprimé : ». Toute erreur annule l'ensemble. Contrôle, tout doit être à 0 :
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core import models as m; print({n: getattr(m, n).objects.count() for n in 'Booking Ticket Transaction PaymentReceipt PaymentAttempt Parcel RentalBooking Trip Seat CashHandover TicketReport ClientNotification'.split()}, 'clients', m.User.objects.filter(role='CLIENT').count())"
+```
+Restent : comptes du personnel (désactiver ceux de test dans « Équipe & rôles »), tarifs, planning, bus, points, agence, réglages, journaux ; les photos de colis restent chez l'hébergeur de photos. Séquence essayée le 29/11/2026 sur une base locale, pas sur le serveur.
+
 **5. Espèces sans agent** (lecture seule)
 ```bash
 $C exec -T db psql -U axis -d axis -c "select t.id, t.reference, t.amount, t.ticket_id, t.parcel_id from core_transaction t join core_paymentmethod m on m.id=t.payment_method_id where t.status='SUCCEEDED' and t.collected_by_id is null and upper(m.code) not in ('FEDAPAY','KKIAPAY','SIMULATION');"
@@ -892,15 +922,15 @@ curl -s https://api.axistransportlogistique.com/api/v1/health/
 ```
 Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
 
-**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer », puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Pour le bandeau, voir 8 bis.
+**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer » (inutile après 4 bis : le redémarrage a créé les départs), puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Pour le bandeau, voir 8 bis.
 
-**8 bis. Premier voyage : vendredi 4 ou samedi 5 décembre 2026, au départ de Parakou** (date **à renseigner**, Eddy, 29/11/2026). Le planning par défaut prévoit vendredi Cotonou → Parakou et samedi Parakou → Cotonou.
-1. « Générer » avec le planning complet, puis **annuler les départs des 1er, 3, 4 et 5** qui n'ont aucun billet. S'il y en a un, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
-2. **Noter parcours, bus et heure** de mardi, jeudi, vendredi et samedi (désactiver un jour les efface), puis **désactiver ces quatre jours**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les semaines suivantes, déjà créées, restent en vente.
-3. Date décidée, ajouter **un seul** départ à la main, Parakou → Cotonou : le vendredi 4, **ou** le samedi 5. Si c'est le vendredi, le car est à Cotonou samedi : pas de Parakou → Cotonou le 5 avec ce car. Dans les deux cas, dimanche 6 Cotonou → Parakou s'enchaîne.
-4. Le **samedi 5 après 07:00** : réactiver les quatre jours **en ressaisissant parcours, bus et heure**, puis « Générer ».
+**8 bis. Premier voyage : vendredi 4 décembre 2026, Parakou → Cotonou** (Eddy, 29/11/2026 ; heure à renseigner). Le planning par défaut prévoit l'inverse ce jour-là.
+1. Les départs étant créés, **annuler ceux du 30 novembre et des 1er, 3, 4 et 5 décembre**. S'il y a un billet, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
+2. **Noter parcours, bus et heure** de mardi, jeudi, vendredi et samedi (désactiver un jour les efface), puis **désactiver ces quatre jours**, sinon « Générer » ou un redémarrage sans vente recrée ces départs. Les semaines suivantes restent en vente.
+3. Ajouter à la main **vendredi 4, Parakou → Cotonou**. Le car est ensuite à Cotonou : pas de Parakou → Cotonou le 5 avec ce car ; dimanche 6 Cotonou → Parakou s'enchaîne.
+4. Le **samedi 5 après l'heure de départ prévue** : réactiver les quatre jours **en ressaisissant parcours, bus et heure**, puis « Générer ».
 
-« Aucun départ demain » est **normal** jusqu'à la veille du premier voyage, où le bandeau doit avoir disparu ; si le premier voyage est le vendredi, il réapparaît normalement le 4. La vente de contrôle (étape 9) se fait sur le premier départ en vente.
+« Aucun départ demain » est **normal** jusqu'au 2 décembre, doit avoir disparu le **3**, et revient normalement le 4. La vente de contrôle (étape 9) se fait sur le départ du 4 : l'annuler ensuite laisse une trace en caisse.
 
 **9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
 
