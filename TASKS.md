@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Clôture de caisse : écran admin, billets + reports + colis, agent qui encaisse enregistré (migrations 0039, 0040) | `cc/b3-caisse` | Claude Code | à valider par Eddy |
 | Report payant d'un billet raté (contrôleur, client, admin), notifications (migration 0038) | `cc/b2-report` | Claude Code | à valider par Eddy |
 | Corrections de la priorité 1 : transition de l'ancienne application, conditions acceptées enregistrées (migration 0037), deux prix et montées dans l'application, prix à l'avance du personnel, documents | `cc/b1-corrections` | Claude Code | à valider par Eddy |
 | Deux tests du site cassés par les lots précédents (mot de passe, politique) | `cc/correctifs-tests-site` | Claude Code | à valider par Eddy |

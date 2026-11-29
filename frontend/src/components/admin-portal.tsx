@@ -11,6 +11,7 @@ import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
+import { CashClosing } from "./cash-closing";
 import { MissedTicket } from "./ticket-report";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
@@ -26,7 +27,7 @@ import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, MissingSegmentFare, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
-type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "paiements" | "equipe";
+type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe";
 type Dashboard = {
   today: Headline & { date: string };
   tickets: { sold: number; online: number; counter: number; checked: number; refunded: number; cancelled_or_refunded: number };
@@ -56,7 +57,7 @@ const nextParcelStatus: Record<string, string> = {
 
 const tabs: Array<[AdminTab, string]> = [
   ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
-  ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
+  ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["caisse", "Clôture de caisse"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
 ];
 
 // Erreur de chargement affichée dans un panneau (les actions d'écriture passent par useActionFeedback).
@@ -149,6 +150,7 @@ export function AdminPortal() {
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
           {tab === "locations" && <><RentalPanel /><RentalZonesPanel /></>}
           {tab === "flotte" && <FleetPanel locations={locations} vehicles={vehicles} onChanged={load} />}
+          {tab === "caisse" && <CashClosing />}
           {tab === "tarifs" && <PricingPanel routes={routes} fares={fares} flags={flags} payments={payments} settings={settings} onChanged={load} />}
           {tab === "villes" && <LinePanel locations={locations} onChanged={load} />}
           {tab === "troncons" && <SegmentFarePanel />}

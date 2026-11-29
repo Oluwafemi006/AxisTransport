@@ -70,7 +70,6 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
-from .cash_closing import cash_reports
 from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
 from .permissions import (
     IsAxisAdmin,
@@ -2666,6 +2665,8 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
                     destination=destination,
                     boarding_point=boarding_point,
                     alighting_point=alighting_point,
+                    sold_by=request.user,
+                    emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),
                 )
                 settlement = settle_booking_payment(
                     booking,
@@ -2928,29 +2929,27 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     def summary(self, request):
         """Activité du jour de l'agent connecté : calculée ici, jamais dans l'application."""
         today = timezone.localdate()
-        payments = Transaction.objects.filter(
+        sold = Transaction.objects.filter(
             ticket__booking__sold_by=request.user, status=Transaction.Status.SUCCEEDED, created_at__date=today
         ).select_related("payment_method")
-        cash = mobile_money = Decimal("0")
-        for payment in payments:
-            if payment.payment_method.code.upper() in ONLINE_PROVIDERS:
-                mobile_money += payment.amount
-            else:
-                cash += payment.amount
-        # Frais de report en espèces : à remettre avec les billets (cash_closing.py).
-        report_fees = cash_reports(request.user).filter(done_at__date=today).aggregate(total=Sum("amount"))["total"] or 0
-        cash += report_fees
+        mobile_money = sum(
+            (payment.amount for payment in sold if payment.payment_method.code.upper() in ONLINE_PROVIDERS), Decimal("0")
+        )
+        # Mêmes espèces que la clôture de caisse, pour la journée (heure du Bénin).
+        cash = cash_closing.cash_breakdown(request.user, *cash_closing.day_bounds(today))
         return Response(
             {
                 "scanned_tickets": TicketControl.objects.filter(
                     controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
                 ).count(),
-                "sold_tickets": payments.values("ticket").distinct().count(),
+                "sold_tickets": sold.values("ticket").distinct().count(),
                 "parcels": ParcelStatusHistory.objects.filter(
                     changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
                 ).count(),
-                "cash_fcfa": int(cash),
-                "report_cash_fcfa": int(report_fees),
+                "cash_fcfa": cash["total_fcfa"],
+                "ticket_cash_fcfa": cash["tickets_fcfa"],
+                "report_cash_fcfa": cash["reports_fcfa"],
+                "parcel_cash_fcfa": cash["parcels_fcfa"],
                 "mobile_money_fcfa": int(mobile_money),
             }
         )
@@ -3281,7 +3280,8 @@ class CashHandoverViewSet(viewsets.GenericViewSet):
             "id": row.id, "agent": row.agent_id, "agent_name": name(row.agent), "period_start": row.period_start,
             "period_end": row.period_end, "expected_fcfa": row.expected_fcfa, "declared_fcfa": row.declared_fcfa,
             "difference_fcfa": row.difference_fcfa, "received_by_name": name(row.received_by),
-            "corrects": row.corrects_id, "note": row.note, "created_at": row.created_at,
+            "corrects": row.corrects_id, "note": row.note, "created_at": row.created_at,            # Détail recalculé aujourd'hui ; le montant attendu enregistré, lui, ne change jamais.
+            "breakdown": cash_closing.cash_breakdown(row.agent, row.period_start, row.period_end),
         }
 
     def list(self, request):
@@ -3290,6 +3290,16 @@ class CashHandoverViewSet(viewsets.GenericViewSet):
         if agent:
             rows = rows.filter(agent_id=agent)
         return Response([self.payload(row) for row in rows[:200]])
+
+    @action(detail=False, methods=["get"])
+    def agents(self, request):
+        """Agents à clôturer et début de leur période ; le montant attendu n'est pas donné avant la déclaration."""
+        users = User.objects.filter(role__in=cash_closing.CLOSING_ROLES, is_active=True).order_by("username")
+        return Response([
+            {"id": user.pk, "name": user.get_full_name() or user.username, "role_display": user.get_role_display(),
+             "period_start": cash_closing.period_start_for(user)}
+            for user in users
+        ])
 
     def create(self, request):
         agent = get_object_or_404(User, pk=request.data.get("agent"))

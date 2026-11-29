@@ -1035,7 +1035,8 @@ class TransactionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Transaction
-        fields = "__all__"
+        # L'agent qui a encaissé ne sort jamais vers un client.
+        exclude = ["collected_by"]
         read_only_fields = ["reference", "created_at", "updated_at"]
 
 

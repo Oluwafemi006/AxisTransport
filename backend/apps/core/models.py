@@ -1184,6 +1184,8 @@ class Transaction(TimeStampedModel):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="XOF")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    # Agent qui a reçu les espèces ; vide pour un paiement en ligne et pour les anciennes lignes non rattachables.
+    collected_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="collected_transactions", null=True, blank=True)
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="transactions", null=True, blank=True)
     parcel = models.ForeignKey(Parcel, on_delete=models.PROTECT, related_name="transactions", null=True, blank=True)
     rental = models.ForeignKey(

@@ -296,6 +296,8 @@ def agent_rows(start: date, end: date) -> list:
 
     Chiffres agrégés par agent (nom d'utilisateur du personnel), sans aucune donnée de passager.
     """
+    from .cash_closing import cash_breakdown
+
     first, after = period_bounds(start, end)
     staff = User.objects.filter(role__in=[User.Role.COUNTER, User.Role.CONTROLLER, User.Role.ADMIN])
     payments = (
@@ -304,12 +306,12 @@ def agent_rows(start: date, end: date) -> list:
         .values("ticket__booking__sold_by", "payment_method__code")
         .annotate(total=Sum("amount"), tickets=Count("ticket", distinct=True))
     )
-    sold, cash, mobile = {}, {}, {}
+    sold, mobile = {}, {}
     for row in payments:
         uid = row["ticket__booking__sold_by"]
         sold[uid] = sold.get(uid, 0) + row["tickets"]
-        bucket = mobile if (row["payment_method__code"] or "").upper() in ONLINE_PROVIDERS else cash
-        bucket[uid] = bucket.get(uid, 0) + _int(row["total"])
+        if (row["payment_method__code"] or "").upper() in ONLINE_PROVIDERS:
+            mobile[uid] = mobile.get(uid, 0) + _int(row["total"])
     scans = {
         r["controller"]: r["n"]
         for r in scanned_ticket_controls(start, end).values("controller").annotate(n=Count("ticket", distinct=True))
@@ -329,7 +331,8 @@ def agent_rows(start: date, end: date) -> list:
             "tickets_sold": sold.get(user.pk, 0),
             "tickets_scanned": scans.get(user.pk, 0),
             "parcels_registered": parcels.get(user.pk, 0),
-            "cash_fcfa": cash.get(user.pk, 0),
+            # Mêmes espèces que la clôture de caisse : billets, reports et colis reçus par cet agent.
+            "cash_fcfa": cash_breakdown(user, first, after)["total_fcfa"],
             "mobile_money_fcfa": mobile.get(user.pk, 0),
         }
         if any(row[k] for k in ("tickets_sold", "tickets_scanned", "parcels_registered", "cash_fcfa", "mobile_money_fcfa")):

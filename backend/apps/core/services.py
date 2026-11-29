@@ -1302,6 +1302,12 @@ def transition_ticket(ticket, to_status, *, actor=None, note="", manual=False):
     return locked
 
 
+def is_cash(payment_method):
+    from .payments import ONLINE_PROVIDERS
+
+    return payment_method.code.upper() not in ONLINE_PROVIDERS
+
+
 @transaction.atomic
 def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, external_reference=""):
     require_receipt(receipt, ticket_id=ticket.pk, booking_id=ticket.booking_id)
@@ -1320,6 +1326,7 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
         status=Transaction.Status.SUCCEEDED,
         ticket=locked,
         external_reference=external_reference,
+        collected_by=receipt.recorded_by if receipt.source == PaymentReceipt.Source.COUNTER and is_cash(payment_method) else None,
     )
     locked = transition_ticket(locked, Ticket.Status.PAID, actor=actor, note=f"Paiement {payment.reference}")
     locked = transition_ticket(locked, Ticket.Status.ISSUED, actor=actor, note="Émission après paiement confirmé")

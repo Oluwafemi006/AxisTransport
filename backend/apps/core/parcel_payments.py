@@ -42,7 +42,7 @@ def pay_in_cash(parcel, *, payment_method, actor):
         raise ValidationError("Ce moyen de paiement se règle en ligne, pas en espèces.")
     paid = Transaction.objects.create(
         payment_method=payment_method, amount=locked.amount, currency=locked.currency, parcel=locked,
-        status=Transaction.Status.SUCCEEDED, external_reference=f"GUICHET-{uuid.uuid4().hex[:16].upper()}",
+        collected_by=actor, status=Transaction.Status.SUCCEEDED, external_reference=f"GUICHET-{uuid.uuid4().hex[:16].upper()}",
     )
     _note(locked, actor, f"Payé en espèces ({payment_method.label})")
     return paid
