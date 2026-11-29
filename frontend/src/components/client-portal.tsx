@@ -2007,7 +2007,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
         une location en cours ou un paiement Mobile Money en attente.
       </p>
       <label className="block"><span className="field-label">Mot de passe</span>
-        <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput className="field" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       {error && <p role="alert" style={{ color: 'var(--warn)', fontSize: '14px', marginTop: '8px' }}>{error}</p>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>

@@ -114,7 +114,7 @@ ${contactBlock(contact)}
 <ul>
 <li><strong>Le prestataire de paiement Mobile Money</strong> : nous lui transmettons le montant et la référence de la réservation, du billet ou du colis, jamais votre nom ni votre téléphone. Vous saisissez votre numéro de paiement directement sur sa page.</li>
 <li><strong>Cloudinary</strong>, pour conserver les photos des colis et des véhicules.</li>
-<li><strong>Google (Gmail)</strong>, pour envoyer les e-mails de vérification et de mot de passe oublié.</li>
+<li><strong>Un service d’envoi d’e-mails</strong>, pour les e-mails de vérification et de mot de passe oublié.${toValidate("nom du service")}</li>
 <li><strong>L’hébergeur du serveur.</strong>${toValidate("nom et pays de l’hébergeur")}</li>
 </ul>
 <p>Certains de ces prestataires peuvent conserver les données hors du Bénin.${toValidate("pays de conservation des données")}</p>
