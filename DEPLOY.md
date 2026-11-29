@@ -863,7 +863,7 @@ Attendu : six lignes `[X]`, de `0035_sales_rules` à `0040_backfill_collected_by
 
 **4 bis. Repartir de zéro** (données de test uniquement ; `backend`, `holds` et `payments` restent arrêtés). À faire avant toute vraie vente.
 
-Avant l'étape 4, dans `/admin` : **corriger l'heure, le sens et le bus de chaque jour du planning hebdomadaire**, sans cliquer sur « Générer ». Au redémarrage, la base étant vide de ventes, les départs de 4 semaines sont recréés avec ces heures ; les corriger après donnerait des doubles départs.
+Avant l'étape 4, dans `/admin` : **désactiver les sept jours du planning hebdomadaire**. Sinon, au redémarrage, la base étant vide de ventes, il recrée 4 semaines de départs dans le mauvais sens.
 
 Vérifier qu'aucun argent réel n'est dans la base (lecture seule) :
 ```bash
@@ -920,17 +920,15 @@ Relancer la commande de lecture pour vérifier. Ensuite, ces deux cases se chang
 $C up -d && sleep 30 && $C ps --format "table {{.Service}}\t{{.Status}}"
 curl -s https://api.axistransportlogistique.com/api/v1/health/
 ```
-Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
+Attendu : six services `Up`, `"status":"ok"`, et après 4 bis « 0 trajet(s) réel(s) généré(s) » dans `$C logs backend`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
 
-**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer » (inutile après 4 bis : le redémarrage a créé les départs), puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Pour le bandeau, voir 8 bis.
+**8. Planning, dans `/admin`** : un car, un départ chaque jour à 07:00, sens alterné ; vendredi 4 décembre 2026 Parakou → Cotonou, samedi 5 Cotonou → Parakou, et ainsi de suite (Eddy, 29/11/2026). Le planning hebdomadaire ne peut pas le représenter : sept jours étant impairs, le sens s'inverse d'une semaine à l'autre. **Le laisser désactivé et ne pas utiliser « Générer ».**
+1. « Flotte » : capacité du car saisie. « Trajets & planning » : les sept jours désactivés et aucun départ à venir (annuler ceux qui restent, s'ils n'ont aucun billet : annuler ne rembourse ni ne reporte).
+2. Bloc **« Générateur sens alterné »** : parcours du premier jour Parakou → Cotonou, le car, début 04/12/2026, 28 jours, heure **07:00** (le champ propose 09:00).
+3. Contrôler : 28 départs du 4 au 31 décembre ; le 4 Parakou → Cotonou, le 5 Cotonou → Parakou, le 11 Cotonou → Parakou, le 31 Cotonou → Parakou.
+4. Prolonger chaque semaine si possible, **avant le 31 décembre** au plus tard : début = lendemain du dernier départ, parcours = **inverse** du dernier départ (1er janvier 2027 : Parakou → Cotonou). Un jour où ce car a déjà un départ est ignoré. Ne jamais repartir d'une date déjà passée ou au hasard : le sens suit la date de début.
 
-**8 bis. Premier voyage : vendredi 4 décembre 2026, Parakou → Cotonou** (Eddy, 29/11/2026 ; heure à renseigner). Le planning par défaut prévoit l'inverse ce jour-là.
-1. Les départs étant créés, **annuler ceux du 30 novembre et des 1er, 3, 4 et 5 décembre**. S'il y a un billet, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
-2. **Noter parcours, bus et heure** de mardi, jeudi, vendredi et samedi (désactiver un jour les efface), puis **désactiver ces quatre jours**, sinon « Générer » ou un redémarrage sans vente recrée ces départs. Les semaines suivantes restent en vente.
-3. Ajouter à la main **vendredi 4, Parakou → Cotonou**. Le car est ensuite à Cotonou : pas de Parakou → Cotonou le 5 avec ce car ; dimanche 6 Cotonou → Parakou s'enchaîne.
-4. Le **samedi 5 après l'heure de départ prévue** : réactiver les quatre jours **en ressaisissant parcours, bus et heure**, puis « Générer ».
-
-« Aucun départ demain » est **normal** jusqu'au 2 décembre, doit avoir disparu le **3**, et revient normalement le 4. La vente de contrôle (étape 9) se fait sur le départ du 4 : l'annuler ensuite laisse une trace en caisse.
+« Aucun départ demain » est **normal** du 30 novembre au 2 décembre et doit avoir disparu le 3 ; ensuite, il signale un vrai problème.
 
 **9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
 
