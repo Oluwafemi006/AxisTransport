@@ -695,6 +695,11 @@ client_router.register("bookings", ClientBookingViewSet, basename="client-bookin
 client_router.register("parcels", ClientParcelViewSet, basename="client-parcel")
 client_router.register("rentals", ClientRentalViewSet, basename="client-rental")
 
+from .report_views import ClientNotificationViewSet, ClientReportViewSet  # noqa: E402 - après les vues qu'il réutilise
+
+client_router.register("reports", ClientReportViewSet, basename="client-report")
+client_router.register("notifications", ClientNotificationViewSet, basename="client-notification")
+
 client_urlpatterns = [
     path("tickets/public/<str:reference>/", PublicTicketDetailView.as_view(), name="public-ticket-detail"),
     path("tickets/lookup/", TicketLookupView.as_view(), name="ticket-lookup"),

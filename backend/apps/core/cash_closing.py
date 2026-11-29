@@ -4,7 +4,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import CashHandover, Transaction, User
+from .models import CashHandover, TicketReport, Transaction, User
 from .payments import ONLINE_PROVIDERS
 
 CLOSING_ROLES = {User.Role.COUNTER, User.Role.CONTROLLER}
@@ -19,18 +19,27 @@ def cash_transactions(agent):
     )
 
 
+def cash_reports(agent):
+    """Frais de report encaissés en espèces par cet agent."""
+    return TicketReport.objects.filter(actor=agent, cash=True, status=TicketReport.Status.DONE)
+
+
 def period_start_for(agent):
     """Après la dernière clôture ; pour la première, au premier encaissement en espèces (sinon maintenant)."""
     last = CashHandover.objects.filter(agent=agent, corrects__isnull=True).order_by("-period_end").first()
     if last:
         return last.period_end
-    first = cash_transactions(agent).order_by("created_at").values_list("created_at", flat=True).first()
-    return first or timezone.now()
+    firsts = [
+        cash_transactions(agent).order_by("created_at").values_list("created_at", flat=True).first(),
+        cash_reports(agent).order_by("done_at").values_list("done_at", flat=True).first(),
+    ]
+    return min((moment for moment in firsts if moment), default=timezone.now())
 
 
 def expected_between(agent, start, end):
     total = cash_transactions(agent).filter(created_at__gte=start, created_at__lt=end).aggregate(total=Sum("amount"))["total"]
-    return int(total or 0)
+    fees = cash_reports(agent).filter(done_at__gte=start, done_at__lt=end).aggregate(total=Sum("amount"))["total"]
+    return int(total or 0) + int(fees or 0)
 
 
 def _declared(value):

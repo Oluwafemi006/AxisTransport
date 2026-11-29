@@ -137,7 +137,11 @@ export interface Seat {
   hold_expires_at: string | null;
 }
 
+// Billet d'un voyage raté : ce que le serveur permet (absent sinon).
+export interface ReportState { code: string; message: string; can_report: boolean; fee_fcfa: number; valid_until: string }
+
 export interface Ticket {
+  report_state?: ReportState | null;
   id: number;
   reference: string;
   print_info?: TicketPrintInfo;

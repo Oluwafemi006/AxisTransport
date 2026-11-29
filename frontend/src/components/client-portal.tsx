@@ -10,6 +10,7 @@ import { LoginCard } from "./login-card";
 import { ClientTabBar, type ClientTab } from "./client-tab-bar";
 import { clientLocationSearch, hasCompleteSearch, readClientLocation, searchSummary, shiftDayKey } from "@/lib/search-url";
 import { SwapIcon } from "./icons";
+import { MissedTicket } from "./ticket-report";
 import { Rentals } from "./client-rentals";
 import { CarIcon, CheckCircleIcon, CheckIcon, PackageIcon, PhoneIcon, TicketIcon } from "./icons";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
@@ -1842,6 +1843,7 @@ function Tickets({
                   <span className={ticket.status === "ISSUED" ? "pill" : "pill ex"} style={{ alignSelf: 'flex-start' }}>{ticket.status_display}</span>
                 </div>
                 
+                <MissedTicket ticket={String(ticket.id)} state={ticket.report_state} onDone={() => void onChanged()} />
                 {["ISSUED", "CHECKED"].includes(ticket.status) && (
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '20px', background: '#fff', borderRadius: '10px', marginBottom: '16px' }}>
                     <QRCodeSVG value={ticket.qr_token} size={140} fgColor="var(--navy)" level="M" />
@@ -1980,6 +1982,7 @@ function Profile({ user, tickets, parcels, rentals, onAuthenticated, onLogout }:
         </div>
       </div>
       
+      <Notifications />
       <EmailReminder user={user} />
       <AccountSettings user={user} onSaved={onAuthenticated} />
 
@@ -1990,6 +1993,23 @@ function Profile({ user, tickets, parcels, rentals, onAuthenticated, onLogout }:
 }
 
 // Suppression du compte : mêmes règles que l'application (mot de passe, refus tant qu'un service est en cours).
+// Notifications enregistrées par le serveur (voyage raté).
+function Notifications() {
+  const [rows, setRows] = useState<Array<{ id: number; text: string; read: boolean }>>([]);
+  useEffect(() => { apiFetch<Array<{ id: number; text: string; read: boolean }>>("/client/notifications/").then(setRows).catch(() => undefined); }, []);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="Notifications" style={{ marginBottom: '24px' }}>
+      <h4 style={{ marginBottom: '8px' }}>Notifications</h4>
+      {rows.map((row) => (
+        <p key={row.id} style={{ fontWeight: row.read ? 400 : 700, marginBottom: '8px' }}>{row.text}{" "}
+          {!row.read && <button type="button" className="text-button" onClick={() => { void apiFetch(`/client/notifications/${row.id}/read/`, { method: "POST", body: "{}" }).then(() => setRows((all) => all.map((item) => (item.id === row.id ? { ...item, read: true } : item)))).catch(() => undefined); }}>Marquer comme lu</button>}
+        </p>
+      ))}
+    </section>
+  );
+}
+
 // Numéro et WhatsApp de l'agence, saisis dans /admin ; rien n'est affiché tant qu'ils sont vides.
 function AgencyLinks() {
   const [contact, setContact] = useState<Contact>({ contact_phone: "", contact_whatsapp: "" });

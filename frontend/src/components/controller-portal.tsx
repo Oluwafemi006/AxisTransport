@@ -1,5 +1,7 @@
 "use client";
 
+import { MissedTicket } from "./ticket-report";
+import type { ReportState } from "@/lib/types";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { SoldToday } from "./sold-today";
 import { LoginCard } from "./login-card";
@@ -23,6 +25,7 @@ export function ControllerPortal() {
   const [seats, setSeats] = useState<Seat[]>([]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [result, setResult] = useState<ScanResult | null>(null);
+  const [missed, setMissed] = useState<{ ticket: string; state: ReportState } | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -72,12 +75,16 @@ export function ControllerPortal() {
   useEffect(() => { void loadTrip(tripId); }, [tripId, loadTrip]);
 
   async function validate(value: string, method: "QR" | "MANUAL") {
-    setMessage(""); setResult(null);
+    setMessage(""); setResult(null); setMissed(null);
     try {
       const isReference = value.toUpperCase().startsWith("AX-");
       const response = await apiFetch<ScanResult>("/tickets/validate-qr/", { method: "POST", body: JSON.stringify({ [isReference ? "reference" : "qr_token"]: value.trim(), trip: tripId ? Number(tripId) : null, method }) });
       setResult(response); setMessage("Ticket valide. Contrôle enregistré."); await loadTrip(tripId);
-    } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Ticket refusé."); }
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Ticket refusé.");
+      const payload = (reason as { details?: { report?: ReportState } }).details;
+      if (payload?.report?.can_report) setMissed({ ticket: value.trim(), state: payload.report });
+    }
   }
 
   if (accessDenied) return <AccessDenied area="l’équipe de contrôle" />;
@@ -113,6 +120,7 @@ export function ControllerPortal() {
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             <Scanner disabled={!tripId} onValue={(value) => void validate(extractToken(value), "QR")} />
             <ManualValidation disabled={!tripId} onSubmit={(value) => void validate(value, "MANUAL")} />
+            {missed && <MissedTicket ticket={missed.ticket} state={missed.state} staff space="controleur" />}
           </div>
           {message && <Notice notice={{ text: message, tone: result ? "ok" : "error" }} className="mt-5" />}
           {result && (

@@ -174,7 +174,7 @@ def check_seats(trip, seats, chosen_ids, unassigned, *, controller=False):
 MOBILE_APP_HEADER = "HTTP_X_AXIS_CLIENT"
 APP_VERSION_HEADER = "HTTP_X_AXIS_APP_VERSION"
 # Versions du texte des conditions de vente encore acceptées ; la dernière est celle affichée aujourd'hui.
-TERMS_VERSIONS = ("2026-11-29",)
+TERMS_VERSIONS = ("2026-11-29", "2026-11-29-2")
 
 
 def sale_channel(request):

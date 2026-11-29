@@ -617,6 +617,7 @@ class TicketSerializer(serializers.ModelSerializer):
     public_url = serializers.SerializerMethodField()
     whatsapp_number = serializers.SerializerMethodField()
     print_info = serializers.SerializerMethodField()
+    report_state = serializers.SerializerMethodField()
     origin_detail = LocationSerializer(source="boarding_location", read_only=True)
     destination_detail = LocationSerializer(source="alighting_location", read_only=True)
     origin_name = serializers.CharField(source="boarding_location.name", read_only=True)
@@ -673,8 +674,14 @@ class TicketSerializer(serializers.ModelSerializer):
             "currency",
             "status_history",
             "controls",
+            "report_state",
             "created_at",
         ]
+
+    def get_report_state(self, obj):
+        from .ticket_reports import report_state
+
+        return report_state(obj)
 
     def get_public_url(self, obj):
         return public_ticket_url(obj)

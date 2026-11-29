@@ -12,6 +12,7 @@ import '../../core/models.dart';
 import '../../core/session.dart';
 import '../../core/theme/axis_theme.dart';
 import '../../core/widgets/widgets.dart';
+import '../reports/report_screen.dart';
 import 'ticket_document.dart';
 
 class TicketScreen extends ConsumerStatefulWidget {
@@ -637,6 +638,28 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
         const SizedBox(height: AxisSpacing.s14),
 
         // Bouton de vérification si le billet est en attente de paiement
+        if (item.reportState case final report?) ...[
+          Text(
+            report.message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimary),
+          ),
+          const SizedBox(height: AxisSpacing.s10),
+          if (report.canReport) ...[
+            AxisButton(
+              onPressed: () async {
+                final router = GoRouter.of(context);
+                final done = await Navigator.of(context).push(
+                  MaterialPageRoute<bool>(builder: (_) => ReportScreen(ticket: '${item.id}')),
+                );
+                if (done == true) router.go('/billets');
+              },
+              icon: const Icon(Icons.event_repeat_rounded),
+              label: 'Reporter (${formatMoney(report.feeFcfa, 'FCFA')})',
+            ),
+            const SizedBox(height: AxisSpacing.s10),
+          ],
+        ],
         if (item.awaitsPayment) ...[
           Text(
             'Vous avez payé ? La confirmation peut prendre une minute.',

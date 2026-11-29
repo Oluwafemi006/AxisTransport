@@ -36,7 +36,7 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
         cities = {}
         for booking in bookings:
             place, route = booking.boarding_location, booking.trip.route
-            tickets = [t for t in booking.tickets.all() if t.status in LIVE]
+            tickets = [t for t in booking.tickets.all() if t.status in LIVE and t.trip_id == booking.trip_id]
             if place.pk == route.origin_id or not tickets:
                 continue
             cities.setdefault(place.name, []).append({

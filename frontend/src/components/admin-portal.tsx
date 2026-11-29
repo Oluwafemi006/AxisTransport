@@ -11,6 +11,7 @@ import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
+import { MissedTicket } from "./ticket-report";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
@@ -1318,14 +1319,32 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
   return (
     <div className="space-y-5">
       <section className="card">
-        <SectionHeading eyebrow="Billet non scanné le jour prévu" title="Délai de report" />
+        <SectionHeading eyebrow="Billet non scanné le jour prévu" title="Validité du billet et report" />
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-          <label className="block"><span className="field-label">Nombre de jours après le départ prévu</span>
+          <label className="block"><span className="field-label">Jours de validité après la date du voyage (15 sans saisie)</span>
             <input className="field" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} placeholder="À renseigner" />
           </label>
           <button className="primary-button" onClick={() => void saveDays()}>Enregistrer</button>
         </div>
-        <p className="mt-2 text-sm text-slate-500">Tant que ce délai n’est pas saisi, un billet ne se scanne que le jour de son départ. Un billet reporté se scanne une seule fois, sur un départ du même parcours.</p>
+        <p className="mt-2 text-sm text-slate-500">Un billet raté ne se scanne jamais sans report payé, quel que soit ce délai. Frais de report et nombre de reports : réglages ci-dessous (1 000 FCFA et 1 sans saisie).</p>
+      </section>
+      <section className="card">
+        <SectionHeading eyebrow="Report payant" title="Frais et nombre de reports" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([["report_fee_fcfa", "Frais de report (FCFA)", "1000", 1], ["max_reports", "Reports possibles par billet (à confirmer)", "1", 0]] as const).map(([key, label, fallback, least]) => (
+            <label key={key} className="block"><span className="field-label">{label}</span>
+              <input className="field" inputMode="numeric" defaultValue={String(settings.find((item) => item.key === key)?.value ?? fallback)} onBlur={(event) => {
+                const value = Number(event.target.value);
+                const current = settings.find((item) => item.key === key);
+                if (String(current?.value ?? fallback) === event.target.value.trim()) return;
+                if (!Number.isInteger(value) || value < least) { feedback.failure(null, `${label} : non enregistré.`); return; }
+                apiFetch(current ? `/settings/${current.id}/` : "/settings/", { method: current ? "PATCH" : "POST", body: JSON.stringify({ key, value, description: label }) })
+                  .then(() => { feedback.success(`${label} : enregistré.`); return onChanged(); })
+                  .catch((reason) => feedback.failure(reason, `${label} : non enregistré.`));
+              }} />
+            </label>
+          ))}
+        </div>
       </section>
       <section className="card">
         <SectionHeading eyebrow="Jour du départ, heure du Bénin" title="Billets" />
@@ -1345,6 +1364,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 <StatusBadge tone={ticketTone(ticket.status)}>{ticket.status_display}</StatusBadge>
                 <a className="secondary-button" href={`/t/${encodeURIComponent(ticket.reference)}`} target="_blank" rel="noreferrer">Voir</a>
                 {["HELD", "PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void cancel(ticket)}>Annuler</button>}
+                <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
               </li>
             ))}
           </ul>

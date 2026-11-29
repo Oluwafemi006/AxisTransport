@@ -1,3 +1,4 @@
+import '../features/reports/report_models.dart';
 import 'formatters.dart';
 
 num asNum(dynamic value) {
@@ -742,7 +743,11 @@ class Ticket {
     this.bookingId,
     this.seatPreference = true,
     this.seatSummaryLabel,
+    this.reportState,
   });
+
+  /// Voyage raté : ce que le serveur permet. Jamais gardé hors ligne.
+  final ReportState? reportState;
 
   final int id;
   final String reference;
@@ -821,6 +826,7 @@ class Ticket {
           : DateTime.parse(json['reservation_expires_at'] as String).toLocal(),
       seatPreference: json['seat_preference'] as bool? ?? true,
       seatSummaryLabel: json['seat_summary_label'] as String?,
+      reportState: ReportState.fromJson(json['report_state']),
     );
   }
 

@@ -8,6 +8,7 @@ import 'config.dart';
 import 'models.dart';
 import 'session_store.dart';
 import 'app_version.dart';
+import '../features/reports/report_models.dart';
 import '../features/staff/domain/boarding_row.dart';
 import '../features/trips/domain/segment_offer.dart';
 import '../features/trips/domain/trip_search.dart';
@@ -24,7 +25,7 @@ const mobileAppHeaderValue = 'app-mobile';
 const appVersionHeader = 'X-Axis-App-Version';
 
 /// Version du texte des conditions accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
-const salesTermsVersion = '2026-11-29';
+const salesTermsVersion = '2026-11-29-2';
 
 /// Refus du serveur : un compte administrateur ne se connecte pas dans l'application.
 const adminNotAllowedCode = 'admin_not_allowed_in_app';
@@ -737,6 +738,56 @@ class ApiClient {
       auth: true,
     );
   }
+
+  Future<ReportOptions> reportOptions(String ticket, {required bool staff}) async => ReportOptions.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/options/',
+      queryParameters: {'ticket': ticket},
+      auth: true,
+    ),
+  );
+
+  /// Report payant ; la même clé rejouée reprend la même demande, sans second paiement.
+  Future<ReportResult> startReport({
+    required String ticket,
+    required int trip,
+    required int paymentMethod,
+    required String idempotencyKey,
+    required bool staff,
+    int? seat,
+    String payerPhone = '',
+  }) async => ReportResult.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/',
+      data: {
+        'ticket': ticket,
+        'trip': trip,
+        'payment_method': paymentMethod,
+        'idempotency_key': idempotencyKey,
+        if (staff) 'payer_phone': payerPhone,
+        // ignore: use_null_aware_elements
+        if (seat != null) 'seat': seat,
+      },
+      auth: true,
+    ),
+  );
+
+  Future<ReportResult> verifyReport(int id, {required bool staff}) async => ReportResult.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/$id/verify/',
+      data: const <String, dynamic>{},
+      auth: true,
+    ),
+  );
+
+  Future<List<ClientNotice>> notifications() =>
+      _list('/client/notifications/', ClientNotice.fromJson, auth: true);
+
+  Future<void> readNotification(int id) => _request<Map<String, dynamic>>(
+    '/client/notifications/$id/read/',
+    data: const <String, dynamic>{},
+    auth: true,
+  );
 
   /// Places réservées d'un départ du jour, montées en cours de ligne (contrôleur).
   Future<List<BoardingRow>> tripBoardings(int trip) async {

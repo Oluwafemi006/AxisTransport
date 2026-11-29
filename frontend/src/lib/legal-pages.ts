@@ -78,6 +78,7 @@ ${contactBlock(contact)}
 <li><strong>Votre compte</strong> : identifiant, prénom, nom, téléphone, e-mail et mot de passe (gardé sous forme chiffrée, jamais lisible). Pour vous connecter, retrouver vos billets et vous envoyer les codes et liens de sécurité (vérification de l’e-mail, mot de passe oublié).</li>
 <li><strong>Billets</strong> : nom et téléphone de chaque passager, téléphone et e-mail de contact, trajet, date, siège, points de montée et de descente, montant. Pour émettre le billet, le contrôler à la montée et vous joindre en cas de changement.</li>
 <li><strong>Contact d’urgence</strong> : le numéro d’un proche, demandé à chaque achat de billet. Pour le prévenir en cas d’urgence ; le personnel peut le corriger. Il est effacé à la suppression du compte.</li>
+<li><strong>Report d’un voyage</strong> : ancien et nouveau départ, sièges, paiement, agent, et le numéro Mobile Money donné à l’agent. Pour tracer le report.</li>
 <li><strong>Conditions de vente</strong> : la date, la version du texte accepté et le canal (site ou application) sont enregistrés avec l’achat.</li>
 <li><strong>Réservation sans compte</strong> : les mêmes informations ; votre navigateur garde un lien vers la réservation pendant le paiement.</li>
 <li><strong>Colis</strong> : nom et téléphone de l’expéditeur et du destinataire, description, 1 à 3 photos prises au dépôt, départ et arrivée, identité de la personne qui retire le colis. Pour suivre le colis et le remettre à la bonne personne.</li>
@@ -189,7 +190,7 @@ export function accountDeletionPage(contact: PrivacyContact): string {
 
 export function salesTermsPage(contact: PrivacyContact): string {
   return page("Conditions de vente", `
-<p>Version du 29 novembre 2026.</p>
+<p>Version du 29 novembre 2026 (n° 2).</p>
 <p>Ces conditions s’appliquent aux billets de car vendus par ${companyName(contact)}, en ligne, au guichet ou à bord.</p>
 <h2>Prix</h2>
 <p>Le prix affiché est le prix payé. Le prix d’une réservation et celui du jour du voyage peuvent être différents ; le jour du voyage commence à minuit, heure du Bénin.</p>
@@ -199,7 +200,9 @@ export function salesTermsPage(contact: PrivacyContact): string {
 <ul>
 <li>Le billet est valable 15 jours.</li>
 <li>Un billet non utilisé peut être reporté une seule fois, contre 1 000 FCFA, pendant ces 15 jours et selon les places disponibles.</li>
-<li>Après 15 jours, le billet est expiré.</li>
+<li>Un voyage est raté quand le billet n’a pas été scanné à la fin du voyage, ou au plus tard à minuit (heure du Bénin).</li>
+<li>Le report se fait sur le même trajet, vers un départ situé dans ces 15 jours. Il ne prolonge pas la validité.</li>
+<li>Après 15 jours à partir de la date du voyage, le billet est expiré.</li>
 </ul>
 <h2>Montée dans une ville intermédiaire</h2>
 <p>Elle se réserve en ligne jusqu’à la veille du voyage. L’agence appelle le voyageur pour convenir du lieu de montée. Le jour du voyage, contactez l’agence.</p>

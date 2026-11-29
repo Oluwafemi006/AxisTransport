@@ -517,6 +517,15 @@ def settle_fedapay_transaction(transaction_id, *, source):
     En cas de refus, l'erreur porte la preuve relue (`proof`) et la réservation (`booking`) quand elles sont connues.
     """
     proof = verify_fedapay_transaction(transaction_id)
+    # Report de voyage : même preuve relue auprès du prestataire, autre cible (ticket_reports.py).
+    if "report_id" in proof.metadata:
+        from .ticket_reports import settle_report
+
+        try:
+            return settle_report(proof)
+        except ValidationError as exc:
+            exc.proof, exc.booking = proof, None
+            raise
     booking = None
     try:
         if "booking_id" in proof.metadata and str(proof.metadata["booking_id"]).isdigit():

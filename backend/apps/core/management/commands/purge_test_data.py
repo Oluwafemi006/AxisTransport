@@ -33,6 +33,8 @@ def plan(clients=(), times=()):
         ("Reçus de paiement", m.PaymentReceipt.objects.all()),
         ("Corrections de caisse", m.CashHandover.objects.filter(corrects__isnull=False)),
         ("Remises de caisse", m.CashHandover.objects.filter(corrects__isnull=True)),
+        ("Notifications", m.ClientNotification.objects.all()),
+        ("Reports de voyage", m.TicketReport.objects.all()),
         ("Contrôles de billets", m.TicketControl.objects.all()),
         ("Historique des billets", m.TicketStatusHistory.objects.all()),
         ("Billets", m.Ticket.objects.all()),

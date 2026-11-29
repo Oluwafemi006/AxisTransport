@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../reports/report_models.dart';
+import '../../reports/report_screen.dart';
 import 'staff_home_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -70,6 +72,7 @@ class _ControllerScannerScreenState
   String? _scannedCode;
   String? _networkError;
   String? _sessionError;
+  ReportState? _report;
 
   @override
   void initState() {
@@ -87,6 +90,7 @@ class _ControllerScannerScreenState
 
   void _resetScan() {
     setState(() {
+      _report = null;
       _isProcessing = false;
       _resultData = null;
       _scannedCode = null;
@@ -231,6 +235,7 @@ class _ControllerScannerScreenState
         final unknown = reason.isEmpty || reason.toLowerCase().contains('introuvable');
         setState(() {
           _scannedCode = code;
+          _report = ReportState.fromJson(error.data);
           _resultData = ScanResultData(
             type: unknown ? ScanResultType.notFound : ScanResultType.rejected,
             ticketNumber: code,
@@ -248,6 +253,16 @@ class _ControllerScannerScreenState
             'Une erreur réseau est survenue lors de la vérification du billet.';
       });
     }
+  }
+
+  Future<void> _openReport() async {
+    final code = _scannedCode;
+    if (code == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(builder: (_) => ReportScreen(ticket: code, staff: true)),
+    );
+    ref.read(staffActivityProvider.notifier).changed();
+    if (mounted) _resetScan();
   }
 
   void _confirmBoardingAndContinue() {
@@ -532,6 +547,15 @@ class _ControllerScannerScreenState
                   ),
                 ),
 
+                if (_report?.canReport == true)
+                  Padding(
+                    padding: const EdgeInsets.all(AxisSpacing.sm),
+                    child: AxisButton(
+                      onPressed: _openReport,
+                      icon: const Icon(Icons.event_repeat_rounded),
+                      label: 'Procéder au report',
+                    ),
+                  ),
                 // Feuille basse : résultat du scan (3 états) ou état d'attente + saisie manuelle
                 if (_resultData != null)
                   ConstrainedBox(

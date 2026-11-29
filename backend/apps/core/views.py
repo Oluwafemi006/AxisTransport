@@ -70,6 +70,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
+from .cash_closing import cash_reports
 from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
 from .permissions import (
     IsAxisAdmin,
@@ -1899,6 +1900,9 @@ class TicketViewSet(viewsets.ModelViewSet):
                 method=request.data.get("method", "QR"),
             )
         except DjangoValidationError as exc:
+            state = getattr(exc, "report_state", None)
+            if state:
+                return Response({"detail": state["message"], "report": state}, status=status.HTTP_400_BAD_REQUEST)
             raise service_validation_error(exc)
         return Response({"ticket": self.get_serializer(ticket).data, "control_id": control.id})
 
@@ -2602,7 +2606,12 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
             )
         except DjangoValidationError as exc:
             # Retourne un 400 clair pour que l'app mobile lise l'erreur (Billet déjà scanné, etc.)
-            return Response({"error": exc.messages if hasattr(exc, "messages") else str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            payload = {"error": exc.messages if hasattr(exc, "messages") else str(exc)}
+            # Billet raté : message seul et de quoi proposer le report.
+            state = getattr(exc, "report_state", None)
+            if state:
+                payload = {"error": state["message"], "detail": state["message"], **state}
+            return Response(payload, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             "status": "SUCCESS",
@@ -2928,6 +2937,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                 mobile_money += payment.amount
             else:
                 cash += payment.amount
+        # Frais de report en espèces : à remettre avec les billets (cash_closing.py).
+        report_fees = cash_reports(request.user).filter(done_at__date=today).aggregate(total=Sum("amount"))["total"] or 0
+        cash += report_fees
         return Response(
             {
                 "scanned_tickets": TicketControl.objects.filter(
@@ -2938,6 +2950,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                     changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
                 ).count(),
                 "cash_fcfa": int(cash),
+                "report_cash_fcfa": int(report_fees),
                 "mobile_money_fcfa": int(mobile_money),
             }
         )

@@ -615,7 +615,10 @@ def update_segment_fare(fare, amount, *, actor):
 
 
 def release_expired_holds(at=None):
+    from .ticket_reports import release_report_holds
+
     at = at or timezone.now()
+    release_report_holds(at)
     with transaction.atomic():
         tickets = list(
             Ticket.objects.select_for_update()
@@ -1323,27 +1326,6 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
     return locked, payment
 
 
-def configured_report_days():
-    """
-    Jours pendant lesquels un billet non scanné reste valable après son départ (« ticket_report_days »).
-    Réglage absent ou invalide : aucun report, le billet ne se scanne que le jour prévu.
-    """
-    try:
-        days = int(SystemSetting.objects.get(key="ticket_report_days").value)
-    except (SystemSetting.DoesNotExist, TypeError, ValueError):
-        return 0
-    return max(days, 0)
-
-
-def _reported(ticket, expected_trip):
-    """Billet d'un départ passé, jamais scanné, encore dans le délai de report, sur le même parcours."""
-    day = timezone.localdate(ticket.trip.departure_at)
-    today = timezone.localdate()
-    if day >= today or (today - day).days > configured_report_days():
-        return False
-    return expected_trip is None or expected_trip.route_id == ticket.trip.route_id
-
-
 def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketControl.Method.QR):
     with transaction.atomic():
         try:
@@ -1353,17 +1335,16 @@ def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketCo
 
         result = TicketControl.Result.ACCEPTED
         reason = ""
-        other_day = (
-            ticket.trip_id != expected_trip.id if expected_trip
-            else timezone.localdate(ticket.trip.departure_at) != timezone.localdate()
-        )
-        reported = other_day and _reported(ticket, expected_trip)
-        if reported:
-            # Report : « déjà scanné » et le statut se vérifient ensuite comme pour tout billet.
-            reason = f"Billet reporté du {timezone.localtime(ticket.trip.departure_at):%d/%m/%Y}"
-        if not reported and expected_trip and ticket.trip_id != expected_trip.id:
+        from .ticket_reports import report_state
+
+        other_day = timezone.localdate(ticket.trip.departure_at) != timezone.localdate()
+        # Billet raté : jamais accepté sans report payé, quel que soit le réglage « ticket_report_days ».
+        missed = report_state(ticket)
+        if missed:
+            result, reason = TicketControl.Result.REJECTED, missed["message"]
+        elif expected_trip and ticket.trip_id != expected_trip.id:
             result, reason = TicketControl.Result.REJECTED, "Le ticket ne correspond pas au voyage sélectionné."
-        elif not reported and not expected_trip and other_day:
+        elif not expected_trip and other_day:
             result, reason = TicketControl.Result.REJECTED, "Le ticket n'est pas valable à la date du contrôle."
         elif ticket.status == Ticket.Status.CHECKED or ticket.controls.filter(
             result=TicketControl.Result.ACCEPTED
@@ -1382,7 +1363,9 @@ def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketCo
             note = f"Contrôle {method}" + (f" — {reason}" if reason else "")
             ticket = transition_ticket(ticket, Ticket.Status.CHECKED, actor=controller, note=note)
     if result != TicketControl.Result.ACCEPTED:
-        raise ValidationError({"detail": reason, "result": result, "control_id": control.pk})
+        error = ValidationError({"detail": reason, "result": result, "control_id": control.pk})
+        error.report_state = missed
+        raise error
     return ticket, control
 
 

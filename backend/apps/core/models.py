@@ -1555,6 +1555,71 @@ class SaleTermsAcceptance(models.Model):
         ]
 
 
+class TicketReport(TimeStampedModel):
+    """Report payant d'un billet raté : qui, par où, comment, combien, de quel départ vers quel départ. Jamais effacé."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "En attente de paiement"
+        DONE = "DONE", "Effectué"
+        EXPIRED = "EXPIRED", "Abandonné (non payé)"
+        REFUND_DUE = "REFUND_DUE", "Payé, report impossible – à traiter"
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="reports")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="ticket_reports")
+    channel = models.CharField(max_length=16)
+    payment_method = models.ForeignKey(PaymentMethod, on_delete=models.PROTECT, related_name="+")
+    cash = models.BooleanField(default=False)
+    amount = models.PositiveIntegerField()
+    # Téléphone du client saisi par l'agent pour un paiement Mobile Money.
+    payer_phone = models.CharField(max_length=32, blank=True)
+    external_id = models.CharField(max_length=120, blank=True)
+    payment_url = models.URLField(max_length=500, blank=True)
+    idempotency_key = models.CharField(max_length=64, blank=True)
+    old_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="reports_from")
+    new_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="reports_to")
+    old_departure_at = models.DateTimeField()
+    new_departure_at = models.DateTimeField()
+    old_seat = models.CharField(max_length=20)
+    seat = models.ForeignKey(Seat, on_delete=models.PROTECT, related_name="reports")
+    new_seat = models.CharField(max_length=20)
+    hold_expires_at = models.DateTimeField()
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["ticket"], condition=Q(status="PENDING"), name="one_pending_report_per_ticket"),
+            models.UniqueConstraint(fields=["external_id"], condition=~Q(external_id=""), name="unique_report_payment"),
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], condition=~Q(idempotency_key=""), name="unique_report_key"
+            ),
+        ]
+
+    @property
+    def reference(self):
+        return f"Report {self.ticket.reference}"
+
+
+class ClientNotification(models.Model):
+    """Message affiché dans l'espace du client (aucun envoi WhatsApp ni SMS)."""
+
+    class Kind(models.TextChoices):
+        TICKET_MISSED = "TICKET_MISSED", "Voyage raté"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="client_notifications")
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    text = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["kind", "ticket", "trip"], name="one_notification_per_missed_trip")]
+
+
 class EmergencyContactChange(models.Model):
     """Journal des contacts d'urgence modifiés par le personnel (sans recopier les numéros)."""
 
