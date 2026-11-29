@@ -5,7 +5,7 @@ import logging
 import math
 import re
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from django.conf import settings
@@ -1277,6 +1277,22 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+    @action(detail=False, methods=["get"])
+    def tomorrow(self, request):
+        """Alerte de /admin : départs de demain (jour du Bénin), et si le planning prévoit un repos ce jour-là."""
+        day = timezone.localdate() + timedelta(days=1)
+        trips = Trip.objects.filter(departure_at__date=day).exclude(status=Trip.Status.CANCELLED)
+        planned = WeeklySchedule.objects.filter(
+            day_of_week=day.weekday(), is_active=True, route__isnull=False, departure_time__isnull=False
+        ).exists()
+        return Response({
+            "date": day.isoformat(),
+            "departures": trips.count(),
+            "without_seats": trips.filter(seats__isnull=True).count(),
+            "planned": planned,
+        })
 
 
 class SeatViewSet(viewsets.ReadOnlyModelViewSet):

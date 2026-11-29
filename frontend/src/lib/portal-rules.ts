@@ -497,3 +497,17 @@ export function parcelFormError(draft: ParcelDraft, photoCount: number): string 
   if (photoCount < 1 || photoCount > 3) return "Ajoutez 1 à 3 photos du colis.";
   return null;
 }
+
+// /admin : départs de demain, comptés par le serveur (annulés exclus).
+export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean };
+
+export function tomorrowAlert(info: TomorrowDepartures) {
+  const day = formatDayKey(info.date, { weekday: "long", day: "numeric", month: "long" });
+  if (info.departures === 0) {
+    return info.planned
+      ? `Aucun départ demain (${day}) : rien n’est en vente alors que le planning en prévoit un. Ouvrez « Planning » et cliquez sur « Générer ».`
+      : `Aucun départ demain (${day}) : le planning hebdomadaire n’en prévoit pas ce jour-là.`;
+  }
+  if (info.without_seats > 0) return `Demain (${day}) : ${info.without_seats} départ(s) sans siège, invendable(s). Saisissez la capacité du bus, puis ses sièges.`;
+  return "";
+}

@@ -772,13 +772,8 @@ Pour un essai sur la variante A seulement : `--dart-define=AXIS_API_URL=http://<
   ```
   Si la mise à jour contenait une migration, le code précédent peut ne pas comprendre la base modifiée : restaurer alors aussi la sauvegarde faite juste avant (point suivant).
   Avec la copie par archive (5.3), garder l'archive précédente et la redéployer dans un dossier à part.
-- **Une migration a modifié la base** : restaurer la sauvegarde faite juste avant (toujours lancer `~/axis/deploy/backup.sh` avant une mise à jour) :
-  ```bash
-  C="docker compose --env-file .env.vps -f compose.vps.yaml"
-  $C stop backend holds payments
-  $C exec -T db pg_restore -U axis -d axis --clean --if-exists < ~/sauvegardes/axis-AAAA-MM-JJ.dump
-  $C up -d
-  ```
+- **Une migration a modifié la base** : suivre le retour arrière de la section 5.14. Ne pas utiliser `pg_restore --clean` sur la base migrée : essayé le 29/11/2026, il laisse les nouvelles tables, perd des contraintes et finit avec 36 erreurs.
+
   Tout ce qui a été vendu ou payé depuis la sauvegarde est alors perdu en base : à ne faire qu'en dernier recours, et à rapprocher ensuite des paiements visibles chez FedaPay.
 - **Le passage de A à B échoue** (certificat refusé, DNS pas encore propagé) : remettre les anciennes valeurs dans `.env.vps` et relancer la commande de l'étape 6 ; le site revient en HTTP sur l'IP.
 
@@ -830,6 +825,119 @@ Un tronçon sans tarif renvoie désormais une erreur 400 `segment_fare_missing`,
 - Les sauvegardes et la restauration sur le serveur (scripts essayés seulement sur le PC), le redémarrage automatique après `reboot`.
 - L'interface du tableau de bord FedaPay (où se déclarent le webhook et l'adresse de retour) et l'acceptation de ces adresses.
 - Le comportement des apps mobiles en release contre une API distante.
+
+### 5.14 Lancement du 30 novembre au 1er décembre 2026 (migrations 0035 à 0040)
+
+Version déployée : `main` après fusion de `cc/b3-caisse` puis `cc/preparation-lancement` (sans `cc/b4-fiche-client`). Une commande à la fois ; si le résultat diffère de « Attendu », s'arrêter. Dans chaque terminal :
+
+```bash
+cd ~/axis && C="docker compose --env-file .env.vps -f compose.vps.yaml"
+```
+
+**1. État de départ**
+```bash
+git status --short
+git log -1 --oneline | tee -a ~/versions-deployees.txt
+```
+Attendu : aucune ligne commençant par ` M` (sinon `git pull` peut être refusé). Le commit affiché est celui du retour arrière.
+
+**2. Sauvegarde, vérifiée**
+```bash
+deploy/backup.sh && deploy/restore-test.sh
+```
+Attendu : « Restauration réussie ».
+
+**3. Code et construction** (le site actuel continue de tourner)
+```bash
+git pull && $C build
+```
+
+**4. Arrêt des ventes, sauvegarde de retour arrière, migrations**
+```bash
+$C stop backend holds payments
+deploy/backup.sh && ls -1t ~/sauvegardes/axis-*.dump | head -1 | tee ~/sauvegarde-retour.txt
+$C run --rm -T backend python manage.py migrate
+$C run --rm -T backend python manage.py showmigrations core | tail -6
+```
+Attendu : six lignes `[X]`, de `0035_sales_rules` à `0040_backfill_collected_by`. Les paiements en ligne reçus pendant l'arrêt sont repris par le rattrapage.
+
+**5. Espèces sans agent** (lecture seule)
+```bash
+$C exec -T db psql -U axis -d axis -c "select t.id, t.reference, t.amount, t.ticket_id, t.parcel_id from core_transaction t join core_paymentmethod m on m.id=t.payment_method_id where t.status='SUCCEEDED' and t.collected_by_id is null and upper(m.code) not in ('FEDAPAY','KKIAPAY','SIMULATION');"
+```
+Attendu : `(0 rows)`. Un billet listé compte pour le vendeur de sa réservation s'il existe ; un colis listé n'entre dans aucune clôture : le noter.
+
+**6. Réglages du contact d'urgence** (état, puis valeur choisie)
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core.models import SystemSetting as S; print({k: S.objects.filter(key=k).values_list('value', flat=True).first() for k in ('emergency_contact_required','legacy_app_tolerated')})"
+```
+`None` = jamais saisi : le contact est exigé et l'ancienne application est tolérée (clients seulement).
+
+| Situation | `emergency_contact_required` | `legacy_app_tolerated` |
+|---|---|---|
+| Tous les contrôleurs ont la nouvelle application | `True` | `True` |
+| Un contrôleur vend encore avec l'ancienne (dépannage : plus personne n'est obligé de donner le contact) | `False` | `True` |
+| Toutes les applications, clients compris, sont à jour | `True` | `False` |
+
+Écrire les valeurs choisies (ici la première ligne ; changer `True`/`False` au besoin) :
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core.models import SystemSetting as S; [S.objects.update_or_create(key=k, defaults={'value': v}) for k, v in (('emergency_contact_required', True), ('legacy_app_tolerated', True))]"
+```
+Relancer la commande de lecture pour vérifier. Ensuite, ces deux cases se changent dans `/admin`, « Tarifs & règles », bloc « Contact d'urgence ».
+
+**7. Démarrage**
+```bash
+$C up -d && sleep 30 && $C ps --format "table {{.Service}}\t{{.Status}}"
+curl -s https://api.axistransportlogistique.com/api/v1/health/
+```
+Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
+
+**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer », puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Le bandeau « Aucun départ demain » doit avoir disparu.
+
+**9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
+
+#### Ce que voit un contrôleur avec l'ancienne application
+
+Essayé le 29/11/2026 avec les en-têtes de l'ancienne application, contre le nouveau code :
+
+| Action | Résultat |
+|---|---|
+| Vendre un billet | Refusé : « Le numéro d'un contact d'urgence est obligatoire. Si ce champ n'apparaît pas, mettez l'application à jour. » Rien n'est réservé ni encaissé |
+| Vendre, `emergency_contact_required` décoché | Accepté |
+| Scanner un billet du jour | Accepté, comme avant |
+| Scanner un billet raté | Refusé : « Voyage raté, report à faire ». Pas de bouton de report : le faire dans `/controleur` ou `/admin` |
+| Encaisser un colis en espèces, voir son résumé | Comme avant |
+
+`legacy_app_tolerated` ne change rien pour le personnel. Secours : vendre depuis le site, espace `/guichet`, avec un compte guichet.
+
+#### Retour arrière
+
+Tout ce qui a été vendu ou encaissé depuis la sauvegarde disparaît de la base : relever d'abord ces ventes. La base actuelle est gardée sous `axis_avant_retour`.
+```bash
+$C stop backend holds payments frontend
+deploy/backup.sh
+DUMP=$(cat ~/sauvegarde-retour.txt); ls -l "$DUMP"
+$C exec -T db createdb -U axis axis_restauree
+$C exec -T db pg_restore -U axis -d axis_restauree --no-owner --exit-on-error < "$DUMP" && echo RESTAURATION-OK
+```
+Attendu : `RESTAURATION-OK`. Sinon, s'arrêter : la base en service n'a pas été touchée.
+```bash
+$C exec -T db psql -U axis -d postgres -c 'ALTER DATABASE axis RENAME TO axis_avant_retour' -c 'ALTER DATABASE axis_restauree RENAME TO axis'
+tail -3 ~/versions-deployees.txt
+git checkout <COMMIT de l'étape 1>
+$C up -d --build
+$C exec -T backend python manage.py showmigrations core | tail -1
+```
+Attendu : `[X] 0034_cash_handover`. Pour reprendre plus tard : `git checkout main && git pull`. Ne jamais relancer le nouveau code sans le vouloir : il réappliquerait les migrations.
+
+#### Planning : garde-fou et bouton « Générer »
+
+- Au démarrage, `init_weekly_schedule` crée les jours de planning absents et les départs de 4 semaines, **tant qu'aucune réservation ni aucun billet n'existe** (un achat expiré compte). Ensuite il refuse, et le démarrage continue avec un avertissement.
+- « Générer » marche toujours : **28 jours, aujourd'hui compris**, selon le planning hebdomadaire ; les heures passées sont ignorées. Il n'y a pas de génération automatique : le faire **chaque semaine**.
+- Départ déjà présent, même parcours et même heure, ou même bus à la même heure : laissé tel quel. Le relancer ne crée pas de doublon.
+- **Attention** : un départ du même jour à une **autre heure** (déplacé ou de test) n'est pas reconnu, un second est créé avec le même bus ; un départ **annulé** est recréé. Vérifier la liste après chaque « Générer ».
+- Un bus sans capacité donne des départs sans siège, donc invendables.
+- Alerte dans `/admin`, sur tous les onglets : aucun départ demain (annulés exclus, jour du Bénin), avec un texte différent si le planning ne prévoit rien ce jour-là ; départ sans siège ; vérification impossible. Elle ne prévient que la veille, portail `/admin` ouvert.
 
 ## 5 ter. Scénario de test pour le boss (serveur vide, FedaPay en mode test)
 

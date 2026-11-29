@@ -23,7 +23,7 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, MissingSegmentFare, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -138,6 +138,7 @@ export function AdminPortal() {
       {error && <Notice notice={{ text: error, tone: "error" }} className="mb-5" />}
       {dashboard && !holdMinutesConfigured(settings) && <Notice notice={{ text: "Aucune réservation possible : la durée de blocage d’un siège n’est pas saisie. Renseignez-la dans l’onglet « Tarifs & règles », bloc « Blocage d’un siège ».", tone: "error" }} className="mb-5" />}
       {dashboard && !offlinePaymentConfigured(payments) && <Notice notice={{ text: "Aucune vente en espèces possible au guichet : aucun moyen de paiement hors ligne n’est actif. Ajoutez-le dans l’onglet « Tarifs & règles », bloc « Moyens de paiement ».", tone: "error" }} className="mb-5" />}
+      {dashboard && <TomorrowAlert refresh={trips} />}
       {tab === "dashboard" && dashboard && <MissingFaresAlert />}
       {!dashboard ? <Loading /> : (
         <>
@@ -330,7 +331,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
         body: JSON.stringify({ weeks: 4 }),
       });
       if (result.created === 0) {
-        feedback.info("Tous les trajets des 4 prochaines semaines existent déjà dans le planning réel.");
+        feedback.info("Aucun départ créé : ils existent déjà, ou le planning n’a pas de jour actif avec parcours, heure et bus.");
       } else {
         feedback.success(`${result.created} trajet(s) réel(s) généré(s) pour les 4 prochaines semaines.`);
       }
@@ -805,6 +806,23 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       </div>
     </div>
   );
+}
+
+// Départs de demain, comptés par le serveur ; relus à chaque rechargement des départs. Un échec de lecture s'affiche aussi.
+function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let current = true;
+    const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
+      .then((info) => { if (current) setText(tomorrowAlert(info)); })
+      .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
+    read();
+    // Portail laissé ouvert : la date change à minuit.
+    const timer = window.setInterval(read, 10 * 60 * 1000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [refresh]);
+  if (!text) return null;
+  return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
 }
 
 // Trajets sans prix, lus sur le serveur : aucun prix n'est proposé ici.
