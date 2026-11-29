@@ -1,14 +1,17 @@
 """Clôture de caisse : période du service, montant attendu (espèces de l'agent), corrections, pas de doublon."""
+import threading
 from datetime import timedelta
 from decimal import Decimal
 
-from django.test import override_settings
+from django.db import connection, transaction
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from apps.core.models import Booking, CashHandover, Parcel, PaymentMethod, Transaction, User
-
+from apps.core.cash_closing import close_cash
+from apps.core.models import Booking, CashHandover, Parcel, PaymentMethod, Transaction, Trip, User
 from apps.core.payments import settle_booking_payment
+from apps.core.services import generate_trip_seats
 
 from .factories import build_operational_context
 from .test_payment_security import make_booking
@@ -189,3 +192,86 @@ class CashBreakdownTests(APITestCase):
         importlib.import_module("apps.core.migrations.0040_backfill_collected_by").backfill(apps, None)
         self.assertEqual(Transaction.objects.get(ticket__isnull=False).collected_by, self.agent)
         self.assertEqual(Transaction.objects.get(parcel__isnull=False).collected_by, self.other)
+
+
+class ConcurrentClosingTests(TransactionTestCase):
+    """Une clôture pendant un encaissement : l'argent entre dans cette clôture ou dans la suivante, jamais dans aucune."""
+
+    def setUp(self):
+        self.c = build_operational_context()
+        self.cash = PaymentMethod.objects.create(code="CASH", label="Espèces TEST", active=True)
+        self.agent = User.objects.create_user(username="test-agent", password="secret", role=User.Role.COUNTER)
+
+    def closed_during(self, collect, start_payment):
+        """Encaisse dans une transaction gardée ouverte, clôture pendant ce temps, puis clôture encore."""
+        recorded, finish, errors = threading.Event(), threading.Event(), []
+
+        def pay():
+            try:
+                with transaction.atomic():
+                    collect(start_payment)
+                    recorded.set()
+                    finish.wait(10)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+                recorded.set()
+            finally:
+                connection.close()
+
+        def close():
+            try:
+                close_cash(agent=self.agent, declared=0, received_by=self.c["admin"])
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        payer, closer = threading.Thread(target=pay), threading.Thread(target=close)
+        payer.start()
+        self.assertTrue(recorded.wait(10))
+        closer.start()
+        closer.join(1)  # sans verrou partagé, la clôture se termine ici sans voir l'encaissement
+        finish.set()
+        payer.join(10)
+        closer.join(10)
+        self.assertEqual(errors, [])
+        close_cash(agent=self.agent, declared=0, received_by=self.c["admin"])
+        return sum(CashHandover.objects.values_list("expected_fcfa", flat=True))
+
+    def setup_first_closing(self):
+        close_cash(agent=self.agent, declared=0, received_by=self.c["admin"])
+
+    def test_ticket_cash(self):
+        self.setup_first_closing()
+        booking = make_booking(self.c, seats=1)
+        total = self.closed_during(lambda target: settle_booking_payment(target, payment_method=self.cash, actor=self.agent), booking)
+        self.assertEqual(total, 1000)
+
+    def test_parcel_cash(self):
+        from apps.core.parcel_payments import pay_in_cash
+
+        self.setup_first_closing()
+        parcel = Parcel.objects.create(
+            sender_name="TEST", sender_phone="0", recipient_name="TEST", recipient_phone="0", origin=self.c["origin"],
+            destination=self.c["destination"], description="TEST", amount=2000)
+        total = self.closed_during(lambda target: pay_in_cash(target, payment_method=self.cash, actor=self.agent), parcel)
+        self.assertEqual(total, 2000)
+
+    def test_report_cash(self):
+        from apps.core.ticket_reports import start_report
+
+        self.setup_first_closing()
+        settled = make_booking(self.c, seats=1)
+        settle_booking_payment(settled, payment_method=self.cash, actor=self.c["admin"])
+        ticket = settled.tickets.get()
+        old = timezone.now() - timedelta(days=1)
+        Trip.objects.filter(pk=ticket.trip_id).update(departure_at=old)
+        new = Trip.objects.create(route=self.c["route"], vehicle=self.c["vehicle"], departure_at=timezone.now() + timedelta(days=2))
+        generate_trip_seats(new)
+        ticket = type(ticket).objects.get(pk=ticket.pk)
+        controller = User.objects.create_user(username="test-ctrl", password="secret", role=User.Role.CONTROLLER)
+        self.agent = controller
+        self.setup_first_closing()
+        total = self.closed_during(
+            lambda target: start_report(target, user=controller, trip_id=new.pk, payment_method=self.cash, channel="CONTROLLER"), ticket)
+        self.assertEqual(total, 1000)

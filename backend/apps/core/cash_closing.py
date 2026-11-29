@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
+from .cash_lock import lock_for_closing
 from .models import CashHandover, TicketReport, Transaction, User
 from .payments import ONLINE_PROVIDERS
 
@@ -79,6 +80,7 @@ def _declared(value):
 def close_cash(*, agent, declared, received_by, note=""):
     if agent.role not in CLOSING_ROLES:
         raise ValidationError("La clôture concerne un agent du guichet ou un contrôleur.")
+    lock_for_closing(agent)  # aucun encaissement en cours ne peut échapper à cette clôture et à la suivante
     User.objects.select_for_update().get(pk=agent.pk)  # deux clôtures simultanées du même agent : l'une attend
     declared = _declared(declared)
     start, end = period_start_for(agent), timezone.now()

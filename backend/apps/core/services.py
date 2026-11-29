@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError as ApiValidationError
 
+from .cash_lock import lock_for_collection
 from .models import (
     TripStopArrival,
     BoardingPoint,
@@ -1319,6 +1320,8 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
     if locked.reservation_expires_at and locked.reservation_expires_at <= timezone.now():
         transition_ticket(locked, Ticket.Status.EXPIRED, actor=actor)
         raise ValidationError("La réservation temporaire a expiré.")
+    collector = receipt.recorded_by if receipt.source == PaymentReceipt.Source.COUNTER and is_cash(payment_method) else None
+    lock_for_collection(collector)
     payment = Transaction.objects.create(
         payment_method=payment_method,
         amount=locked.amount,
@@ -1326,7 +1329,7 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
         status=Transaction.Status.SUCCEEDED,
         ticket=locked,
         external_reference=external_reference,
-        collected_by=receipt.recorded_by if receipt.source == PaymentReceipt.Source.COUNTER and is_cash(payment_method) else None,
+        collected_by=collector,
     )
     locked = transition_ticket(locked, Ticket.Status.PAID, actor=actor, note=f"Paiement {payment.reference}")
     locked = transition_ticket(locked, Ticket.Status.ISSUED, actor=actor, note="Émission après paiement confirmé")

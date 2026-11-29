@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from . import payments
+from .cash_lock import lock_for_collection
 from .models import (
     ClientNotification, PaymentAttempt, PaymentIncident, PaymentMethod, Seat, Ticket, TicketControl, TicketReport,
     TicketStatusHistory, Trip, User,
@@ -245,6 +246,8 @@ def _with_checkout(report, space):
 
 def _apply(report, ticket):
     """Change le billet de départ et de place. Appelé sous verrou, une seule fois par report."""
+    if report.cash:
+        lock_for_collection(report.actor)
     old = ticket.trip
     ticket.trip, ticket.seat = report.new_trip, report.seat
     ticket.save(update_fields=["trip", "seat", "updated_at"])
