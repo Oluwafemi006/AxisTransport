@@ -897,8 +897,8 @@ Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initi
 **8 bis. Premier voyage le vendredi 4 décembre 2026** (ventes ouvertes le 1er ; décision d'Eddy du 29/11/2026). Dans cet ordre :
 1. « Générer » avec le planning complet.
 2. Dans la liste des départs, **annuler chaque départ antérieur au 4** qui n'a aucun billet (planning par défaut : mardi 1er et jeudi 3). S'il a un billet, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
-3. Dans le planning, **désactiver mardi et jeudi**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les mardis et jeudis suivants, déjà créés, restent en vente.
-4. Le **jeudi 3 après 07:00** : réactiver mardi et jeudi, puis « Générer ».
+3. **Noter le parcours, le bus et l'heure** de mardi et jeudi (désactiver un jour les efface), puis **désactiver ces deux jours**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les mardis et jeudis suivants, déjà créés, restent en vente.
+4. Le **jeudi 3 après 07:00** : réactiver mardi et jeudi **en ressaisissant parcours, bus et heure**, puis « Générer ».
 
 Jusque-là, « Aucun départ demain » est **normal** du 30 novembre au 2 décembre ; le **jeudi 3**, le bandeau doit avoir disparu. La vente de contrôle de l'étape 9 se fait sur le départ du 4.
 
