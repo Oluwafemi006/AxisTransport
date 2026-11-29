@@ -892,7 +892,15 @@ curl -s https://api.axistransportlogistique.com/api/v1/health/
 ```
 Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
 
-**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer », puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Le bandeau « Aucun départ demain » doit avoir disparu.
+**8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer », puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Pour le bandeau, voir 8 bis.
+
+**8 bis. Premier voyage le vendredi 4 décembre 2026** (ventes ouvertes le 1er ; décision d'Eddy du 29/11/2026). Dans cet ordre :
+1. « Générer » avec le planning complet.
+2. Dans la liste des départs, **annuler chaque départ antérieur au 4** qui n'a aucun billet (planning par défaut : mardi 1er et jeudi 3). S'il a un billet, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
+3. Dans le planning, **désactiver mardi et jeudi**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les mardis et jeudis suivants, déjà créés, restent en vente.
+4. Le **jeudi 3 après 07:00** : réactiver mardi et jeudi, puis « Générer ».
+
+Jusque-là, « Aucun départ demain » est **normal** du 30 novembre au 2 décembre ; le **jeudi 3**, le bandeau doit avoir disparu. La vente de contrôle de l'étape 9 se fait sur le départ du 4.
 
 **9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
 
