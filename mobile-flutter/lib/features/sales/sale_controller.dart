@@ -134,6 +134,7 @@ class SaleController extends ChangeNotifier {
   Future<void> sell({
     required String passengerName,
     required String passengerPhone,
+    String emergencyContact = '',
   }) async {
     if (_running) return;
     final currentTrip = trip, currentSeat = seat, currentQuote = quote;
@@ -153,6 +154,7 @@ class SaleController extends ChangeNotifier {
         passengerName: passengerName.trim(),
         passengerPhone: passengerPhone.trim(),
         paymentMethod: currentQuote.paymentMethod,
+        emergencyContact: emergencyContact.trim(),
         origin: currentTrip.originId?.toString(),
         destination: currentTrip.destinationId?.toString(),
         boardingPointId: boardingPointId,

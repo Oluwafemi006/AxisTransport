@@ -28,6 +28,7 @@ class BookingReviewScreen extends ConsumerStatefulWidget {
 class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen>
     with WidgetsBindingObserver {
   PaymentMethod? _selectedMethod;
+  bool _termsAccepted = false;
 
   /// Vérification répétée en cours après le retour de la page de paiement.
   bool _confirming = false;
@@ -851,8 +852,27 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (pending == null)
+                    Material(
+                      type: MaterialType.transparency,
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            key: const Key('accept-terms'),
+                            value: _termsAccepted,
+                            onChanged: (value) => setState(() => _termsAccepted = value ?? false),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'J’accepte les conditions de vente : aucun remboursement, billet valable 15 jours, report à 1 000 FCFA.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (pending == null)
                     AxisButton(
-                      onPressed: isBusy || quote == null ? null : _payNow,
+                      onPressed: isBusy || quote == null || !_termsAccepted ? null : _payNow,
                       icon: const Icon(Icons.lock_outline_rounded),
                       label: isBusy
                           ? 'Patientez…'

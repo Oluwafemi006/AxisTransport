@@ -414,7 +414,11 @@ void main() {
       find.byKey(const Key('passenger-name-1')),
       'Sena Test',
     );
+    await tester.ensureVisible(find.byKey(const Key('emergency-contact')));
+    await tester.enterText(find.byKey(const Key('emergency-contact')), '90000098');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continuer vers les sièges'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continuer vers les sièges'));
     await tester.pumpAndSettle();
 

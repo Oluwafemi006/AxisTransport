@@ -231,6 +231,9 @@ class BookingCheckoutNotifier extends AsyncNotifier<BookingCheckoutState> {
         .reserveBooking(
           trip: draft.trip!.id,
           contactPhone: contactPhone,
+          emergencyContact: draft.emergencyContact,
+          // Montant affiché : le serveur refuse si le prix a changé entre-temps (minuit, réglage).
+          expectedAmount: state.value?.tripQuotes.firstOrNull?.amount.round(),
           origin: draft.originId != null ? '${draft.originId}' : null,
           destination: draft.destinationId != null ? '${draft.destinationId}' : null,
           boardingPointId: draft.boardingPointId,
@@ -263,6 +266,7 @@ class BookingCheckoutNotifier extends AsyncNotifier<BookingCheckoutState> {
       final reservation = await client.reserveBooking(
         trip: draft.trip!.id,
         contactPhone: contactPhone,
+        emergencyContact: draft.emergencyContact,
         origin: draft.originId != null ? '${draft.originId}' : null,
         destination: draft.destinationId != null ? '${draft.destinationId}' : null,
         boardingPointId: draft.boardingPointId,

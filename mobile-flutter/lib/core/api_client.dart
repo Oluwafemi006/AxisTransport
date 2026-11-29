@@ -476,6 +476,8 @@ class ApiClient {
     required int trip,
     required String contactPhone,
     String contactEmail = '',
+    String emergencyContact = '',
+    int? expectedAmount,
     String? origin,
     String? destination,
     int? boardingPointId,
@@ -488,6 +490,9 @@ class ApiClient {
         'trip': trip,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
+        'emergency_contact': emergencyContact,
+        // ignore: use_null_aware_elements
+        if (expectedAmount != null) 'expected_amount': expectedAmount,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
         if (destination != null && destination.isNotEmpty) 'destination': destination,
         // ignore: use_null_aware_elements
@@ -691,6 +696,7 @@ class ApiClient {
     required String passengerName,
     required String passengerPhone,
     required int paymentMethod,
+    String emergencyContact = '',
     String? origin,
     String? destination,
     int? boardingPointId,
@@ -705,6 +711,7 @@ class ApiClient {
         'passenger_name': passengerName,
         'passenger_phone': passengerPhone,
         'payment_method': paymentMethod,
+        'emergency_contact': emergencyContact,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
         if (destination != null && destination.isNotEmpty) 'destination': destination,
         // ignore: use_null_aware_elements

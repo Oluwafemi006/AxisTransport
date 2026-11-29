@@ -54,6 +54,8 @@ class _Api extends ApiClient {
     required String contactPhone,
     String contactEmail = '',
     String buyerIfu = '',
+    String emergencyContact = '',
+    int? expectedAmount,
     String? origin,
     String? destination,
     int? boardingPointId,

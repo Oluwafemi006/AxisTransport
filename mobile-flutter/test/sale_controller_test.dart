@@ -97,6 +97,7 @@ class _Api extends ApiClient {
     required String passengerName,
     required String passengerPhone,
     required int paymentMethod,
+    String emergencyContact = '',
     String? origin,
     String? destination,
     int? boardingPointId,

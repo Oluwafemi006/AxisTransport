@@ -17,7 +17,11 @@ class BookingDraft {
     this.alightingPointId,
     this.boardingPointName,
     this.alightingPointName,
+    this.emergencyContact = '',
   });
+
+  /// Téléphone d'un proche, demandé à chaque achat.
+  final String emergencyContact;
 
   final Trip? trip;
 
@@ -58,7 +62,9 @@ class BookingDraft {
     bool clearAlightingPoint = false,
     String? boardingPointName,
     String? alightingPointName,
+    String? emergencyContact,
   }) => BookingDraft(
+    emergencyContact: emergencyContact ?? this.emergencyContact,
     trip: trip ?? this.trip,
     passengers: passengers ?? this.passengers,
     seatsByPassenger: seatsByPassenger ?? this.seatsByPassenger,
@@ -138,6 +144,9 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
       alightingPointName: alightingPointName,
     );
   }
+
+  void setEmergencyContact(String value) =>
+      state = state.copyWith(emergencyContact: value.trim());
 
   void setPassengers(List<Passenger> passengers) {
     final passengerIds = passengers.map((item) => item.id).toSet();
