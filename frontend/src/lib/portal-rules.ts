@@ -480,6 +480,9 @@ export function rentalIdentityError(values: RentalIdentity): string | null {
   return null;
 }
 
+// Version du texte des conditions de vente accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
+export const SALES_TERMS_VERSION = "2026-11-29";
+
 // Trajet non réservable en ligne : mot pour mot le texte de l'application.
 export const CONTACT_AGENCY_MESSAGE = "Ce trajet ne se réserve pas en ligne. Contactez l’agence.";
 

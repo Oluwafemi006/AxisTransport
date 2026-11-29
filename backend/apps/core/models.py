@@ -1535,6 +1535,26 @@ class RentalChange(models.Model):
         return self.detail
 
 
+class SaleTermsAcceptance(models.Model):
+    """Acceptation des conditions de vente par le client : date, version du texte et canal. Jamais modifiée."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, null=True, blank=True, related_name="terms_acceptances")
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, null=True, blank=True, related_name="terms_acceptances")
+    version = models.CharField(max_length=20)
+    channel = models.CharField(max_length=8)
+    app_version = models.CharField(max_length=32, blank=True)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-accepted_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(booking__isnull=False) & Q(ticket__isnull=True)) | (Q(booking__isnull=True) & Q(ticket__isnull=False)),
+                name="terms_exactly_one_target",
+            ),
+        ]
+
+
 class EmergencyContactChange(models.Model):
     """Journal des contacts d'urgence modifiés par le personnel (sans recopier les numéros)."""
 

@@ -482,7 +482,7 @@ class _SegmentCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  formatMoney(segment.priceFcfa, 'FCFA'),
+                  formatMoney(segment.advancePriceFcfa ?? segment.priceFcfa, 'FCFA'),
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
@@ -490,6 +490,10 @@ class _SegmentCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AxisSpacing.s4),
+            for (final line in segment.priceLines((amount) => formatMoney(amount, 'FCFA')))
+              Text(line, style: theme.textTheme.bodySmall?.copyWith(color: axis.ink)),
+            if (!segment.onlineBoarding)
+              Text('Contactez l’agence pour ce trajet', style: theme.textTheme.bodySmall?.copyWith(color: axis.warningText)),
             Text(
               segment.nextDepartureLabel,
               style: theme.textTheme.bodySmall?.copyWith(

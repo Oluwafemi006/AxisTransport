@@ -1065,7 +1065,7 @@ def reserve_booking(
         refusal = online_refusal(locked_trip, origin_loc, dest_loc)
         if refusal:
             raise refusal
-    fare = sale_fare(locked_trip, origin_loc, dest_loc, public=public_sale)
+    fare = sale_fare(locked_trip, origin_loc, dest_loc)
     check_expected_amount(expected_amount, fare.amount * len(passengers))
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
@@ -1243,7 +1243,7 @@ def reserve_ticket(
         refusal = online_refusal(trip, origin_loc, dest_loc)
         if refusal:
             raise refusal
-    fare = sale_fare(trip, origin_loc, dest_loc, public=public_sale)
+    fare = sale_fare(trip, origin_loc, dest_loc)
     check_expected_amount(expected_amount, fare.amount)
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(

@@ -70,7 +70,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
-from .sales_rules import SaleRefused, check_emergency_contact, is_controller, sale_fare
+from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
 from .permissions import (
     IsAxisAdmin,
     IsClient,
@@ -1811,6 +1811,7 @@ class TicketViewSet(viewsets.ModelViewSet):
             a_point = data.get("alighting_point_id")
             if a_point is None:
                 a_point = data.get("alighting_point")
+            terms = check_terms(request, data) if request.user.role == User.Role.CLIENT else ""
             ticket = reserve_ticket(
                 trip=data["trip"],
                 seat=data["seat"],
@@ -1824,11 +1825,14 @@ class TicketViewSet(viewsets.ModelViewSet):
                 alighting_point=a_point,
                 # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
                 public_sale=request.user.role == User.Role.CLIENT,
-                emergency_contact=check_emergency_contact(data.get("emergency_contact")),
+                emergency_contact=check_emergency_contact(
+                    data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
+                ),
                 expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.role in {User.Role.COUNTER, User.Role.ADMIN})
+        record_terms(request, terms, ticket=ticket)
         return Response(TicketSerializer(ticket, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -1989,6 +1993,8 @@ class BookingViewSet(viewsets.ModelViewSet):
                 check_online_booking_limits(
                     customer=customer, contact_phone=data.get("contact_phone", ""), seats=len(data["passengers"])
                 )
+            staff_sale = request.user.is_authenticated and request.user.is_axis_staff
+            terms = "" if staff_sale else check_terms(request, data)
             booking, guest_token = reserve_booking(
                 trip=data["trip"],
                 passengers=data["passengers"],
@@ -2002,11 +2008,14 @@ class BookingViewSet(viewsets.ModelViewSet):
                 # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
                 public_sale=not (request.user.is_authenticated and request.user.is_axis_staff),
                 controller_sale=is_controller(request.user),
-                emergency_contact=check_emergency_contact(data.get("emergency_contact")),
+                emergency_contact=check_emergency_contact(
+                    data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
+                ),
                 expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.is_authenticated and request.user.role != User.Role.CLIENT)
+        record_terms(request, terms, booking=booking)
         booking = self.queryset.get(pk=booking.pk)
         extra = {"guest_access_token": guest_token} if guest_token else {}
         return Response(
@@ -2749,7 +2758,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             for index, start in enumerate(stops):
                 for end in stops[index + 1:]:
                     try:
-                        fare = sale_fare(trip, start, end, public=False)
+                        fare = sale_fare(trip, start, end)
                     except SegmentFareMissing:
                         continue
                     target = SimpleNamespace(amount=fare.amount, currency=fare.currency)
@@ -2992,7 +3001,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
                         controller_sale=is_controller(request.user),
-                        emergency_contact=check_emergency_contact(request.data.get("emergency_contact")),
+                        emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),
                         origin=origin,
                         destination=destination,
                         boarding_point=boarding_point,

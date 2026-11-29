@@ -1,18 +1,19 @@
 """Règles de vente : deux prix, trajets réservables en ligne, montée en cours de ligne, places, contact d'urgence."""
 from datetime import datetime, timedelta
+from io import StringIO
 from unittest import mock
 
 from django.core.exceptions import ValidationError
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.core.axis import AXIS_FARES, AXIS_STOPS, axis_routes, set_line_stops, set_route_stops
 from apps.core.models import (
-    Booking, LineStop, Location, PaymentMethod, Seat, SegmentFare, SegmentFareChange, SystemSetting, Ticket, Trip, User, Vehicle,
+    Booking, LineStop, Location, PaymentMethod, SaleTermsAcceptance, Seat, SegmentFare, SegmentFareChange, SystemSetting, Ticket, Trip, User, Vehicle,
 )
-from apps.core.sales_rules import FULL_MESSAGE, ordinary_remaining
+from apps.core.sales_rules import FULL_MESSAGE, TERMS_VERSIONS, ordinary_remaining
 from apps.core.services import generate_trip_seats, recover_expired_booking_seats, release_expired_holds, reserve_booking
 
 URL = "/api/v1/client/bookings/"
@@ -22,7 +23,7 @@ def local(day, hour, minute=0, second=0):
     return timezone.make_aware(datetime(2027, 3, day, hour, minute, second))
 
 
-@override_settings(AXIS_ONLINE_CUTOFF_DEFAULT="06:00", AXIS_EMERGENCY_CONTACT_DEFAULT=True)
+@override_settings(AXIS_ONLINE_CUTOFF_DEFAULT="06:00", AXIS_EMERGENCY_CONTACT_DEFAULT=True, AXIS_TERMS_REQUIRED_DEFAULT=True)
 class SalesRulesTests(APITestCase):
     def setUp(self):
         for name in AXIS_STOPS:
@@ -58,7 +59,7 @@ class SalesRulesTests(APITestCase):
 
     def book(self, a, b, trip=None, passengers=1, **extra):
         data = {"trip": (trip or self.out).pk, "origin": str(self.places[a].pk), "destination": str(self.places[b].pk),
-                "contact_phone": "90000099", "emergency_contact": "90000098",
+                "contact_phone": "90000099", "emergency_contact": "90000098", "terms_version": TERMS_VERSIONS[-1],
                 "passengers": [{"full_name": "Passager TEST"}] * passengers, **extra}
         return self.client.post(URL, data, format="json")
 
@@ -131,6 +132,7 @@ class SalesRulesTests(APITestCase):
             for url in ("/api/v1/client/tickets/", "/api/v1/tickets/"):
                 response = self.client.post(url, {
                     "trip": self.out.pk, "seat": self.seat(20).pk, "passenger_name": "TEST", "emergency_contact": "90000098",
+                    "terms_version": TERMS_VERSIONS[-1],
                     "origin": str(self.places["Savè"].pk), "destination": str(self.places["Bohicon"].pk)}, format="json")
                 self.assertEqual((response.status_code, response.data.get("code")), (400, "online_not_bookable"), url)
 
@@ -209,7 +211,7 @@ class SalesRulesTests(APITestCase):
             self.assertEqual(self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(1)).status_code, 201)
         with self.at(local(8, 12)):
             response = self.client.post(URL, {"trip": self.out.pk, "contact_phone": "90000099", "emergency_contact": "90000098",
-                                               "passengers": [{"full_name": "TEST", "seat": self.seat(2).pk}]}, format="json")
+                                               "terms_version": TERMS_VERSIONS[-1], "passengers": [{"full_name": "TEST", "seat": self.seat(2).pk}]}, format="json")
             self.assertEqual(response.data["code"], "seat_reserved")
 
     def test_automatic_assignment_never_takes_reserved_seats_and_stops_at_forty(self):
@@ -341,3 +343,98 @@ class SalesRulesTests(APITestCase):
             for f in SegmentFare.objects.all() if f.online_forward or f.online_backward
         }
         self.assertEqual(opened, {("Parakou", "Bohicon", True, False), ("Parakou", "Cotonou", True, True)})
+
+    # ── Transition de l'application (lot correctif) ──
+    OLD_APPS = ({"HTTP_X_AXIS_CLIENT": "app-mobile"}, {"HTTP_USER_AGENT": "Dart/3.9 (dart:io)"})
+    NEW_APP = {"HTTP_X_AXIS_CLIENT": "app-mobile", "HTTP_X_AXIS_APP_VERSION": "TEST"}
+
+    def bare(self, headers, **extra):
+        return self.client.post(URL, {
+            "trip": self.out.pk, "origin": str(self.places["Parakou"].pk), "destination": str(self.places["Cotonou"].pk),
+            "contact_phone": "90000099", "passengers": [{"full_name": "Passager TEST"}], **extra}, format="json", **headers)
+
+    def test_old_app_still_sells_without_emergency_contact_nor_terms(self):
+        with self.at(local(8, 12)):
+            for headers in self.OLD_APPS:
+                response = self.bare(headers)
+                self.assertEqual(response.status_code, 201, response.data)
+        self.assertFalse(SaleTermsAcceptance.objects.exists())
+
+    def test_site_and_new_app_must_send_both(self):
+        with self.at(local(8, 12)):
+            for headers in ({}, self.NEW_APP):
+                self.assertEqual(self.bare(headers, terms_version=TERMS_VERSIONS[-1]).data["code"], "emergency_contact_required")
+                for version in ("", "2000-01-01"):
+                    response = self.bare(headers, emergency_contact="90000098", terms_version=version)
+                    self.assertEqual((response.status_code, response.data["code"]), (400, "terms_required"))
+            self.assertFalse(Booking.objects.exists())
+
+    def test_old_app_cannot_claim_an_unknown_terms_version(self):
+        with self.at(local(8, 12)):
+            self.assertEqual(self.bare(self.OLD_APPS[0], terms_version="2000-01-01").data["code"], "terms_required")
+
+    def test_tolerance_can_be_closed_and_never_covers_staff(self):
+        with self.at(local(10, 8)):
+            self.client.credentials(**self.OLD_APPS[0])
+            response = self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(20), emergency_contact="")
+            self.assertEqual(response.data["code"], "emergency_contact_required")
+        SystemSetting.objects.create(key="legacy_app_tolerated", value=False)
+        with self.at(local(8, 12)):
+            self.assertEqual(self.bare(self.OLD_APPS[0]).status_code, 400)
+
+    def test_acceptance_is_recorded_with_version_and_channel(self):
+        with self.at(local(8, 12)):
+            for headers, channel, version in (({}, "site", ""), (self.NEW_APP, "app", "TEST")):
+                response = self.bare(headers, emergency_contact="90000098", terms_version=TERMS_VERSIONS[-1])
+                self.assertEqual(response.status_code, 201, response.data)
+                row = SaleTermsAcceptance.objects.get(booking_id=response.data["id"])
+                self.assertEqual((row.version, row.channel, row.app_version), (TERMS_VERSIONS[-1], channel, version))
+            self.client.force_authenticate(self.staff["CLIENT"])
+            response = self.client.post("/api/v1/client/tickets/", {
+                "trip": self.out.pk, "seat": self.seat(20).pk, "passenger_name": "TEST", "emergency_contact": "90000098",
+                "terms_version": TERMS_VERSIONS[-1]}, format="json")
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertTrue(SaleTermsAcceptance.objects.filter(ticket_id=response.data["id"]).exists())
+
+    def test_counter_pays_the_full_fare_in_advance_and_the_segment_fare_on_travel_day(self):
+        for trip, city, end, day_price in ((self.out, "Savè", "Cotonou", 6000), (self.back, "Bohicon", "Parakou", 6000)):
+            travel = 10 if trip == self.out else 11
+            for role, seat in (("COUNTER", 20), ("ADMIN", 21)):
+                with self.at(local(travel - 1, 23, 59)):
+                    options = self.staff_price(role, trip, city, end)
+                    self.assertEqual(self.sell(role, city, end, self.seat(seat, trip), trip).status_code, 201)
+                    self.assertEqual((options, Booking.objects.latest("pk").amount), (6500, 6500))
+                with self.at(local(travel, 0, 0, 1)):
+                    options = self.staff_price(role, trip, city, end)
+                    self.assertEqual(self.sell(role, city, end, self.seat(seat + 5, trip), trip).status_code, 201)
+                    self.assertEqual((options, Booking.objects.latest("pk").amount), (day_price, day_price))
+
+    def staff_price(self, role, trip, city, end):
+        """Prix montré à l'agent : le même que celui facturé."""
+        self.client.force_authenticate(self.staff[role])
+        rows = self.client.get("/api/v1/staff/sales/options/").json()["trips"]
+        segment = next(s for t in rows if t["id"] == trip.pk for s in t["segments"] if (s["origin"], s["destination"]) == (city, end))
+        self.client.force_authenticate(None)
+        return int(float(segment["quotes"][0]["total"]))
+
+    def test_unpriced_segment_is_sold_in_advance_only(self):
+        with self.at(local(9, 12)):
+            self.assertEqual(self.sell("COUNTER", "Dassa", "Cotonou", self.seat(20)).status_code, 201)
+        with self.at(local(10, 8)):
+            response = self.sell("CONTROLLER", "Dassa", "Cotonou", self.seat(21))
+            self.assertEqual(response.data["code"], "segment_fare_missing")
+        self.client.force_authenticate(self.staff["ADMIN"])
+        rows = self.client.get("/api/v1/segment-fares/missing/").json()
+        self.assertIn(("Dassa", "Cotonou"), [(r["origin"], r["destination"]) for r in rows])
+
+    def test_axis_commands_refuse_once_sales_exist(self):
+        for command in ("apply_axis", "apply_axis_fares"):
+            call_command(command, stdout=StringIO())
+        before = list(SegmentFare.objects.order_by("pk").values_list("amount", "same_day_amount", "online_forward", "online_backward"))
+        with self.at(local(8, 12)):
+            self.book("Parakou", "Cotonou")
+        for command in ("apply_axis", "apply_axis_fares", "init_weekly_schedule"):
+            with self.assertRaisesMessage(CommandError, "des ventes existent"):
+                call_command(command, stdout=StringIO())
+        after = list(SegmentFare.objects.order_by("pk").values_list("amount", "same_day_amount", "online_forward", "online_backward"))
+        self.assertEqual(before, after)

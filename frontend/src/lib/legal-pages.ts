@@ -78,6 +78,7 @@ ${contactBlock(contact)}
 <li><strong>Votre compte</strong> : identifiant, prénom, nom, téléphone, e-mail et mot de passe (gardé sous forme chiffrée, jamais lisible). Pour vous connecter, retrouver vos billets et vous envoyer les codes et liens de sécurité (vérification de l’e-mail, mot de passe oublié).</li>
 <li><strong>Billets</strong> : nom et téléphone de chaque passager, téléphone et e-mail de contact, trajet, date, siège, points de montée et de descente, montant. Pour émettre le billet, le contrôler à la montée et vous joindre en cas de changement.</li>
 <li><strong>Contact d’urgence</strong> : le numéro d’un proche, demandé à chaque achat de billet. Pour le prévenir en cas d’urgence ; le personnel peut le corriger. Il est effacé à la suppression du compte.</li>
+<li><strong>Conditions de vente</strong> : la date, la version du texte accepté et le canal (site ou application) sont enregistrés avec l’achat.</li>
 <li><strong>Réservation sans compte</strong> : les mêmes informations ; votre navigateur garde un lien vers la réservation pendant le paiement.</li>
 <li><strong>Colis</strong> : nom et téléphone de l’expéditeur et du destinataire, description, 1 à 3 photos prises au dépôt, départ et arrivée, identité de la personne qui retire le colis. Pour suivre le colis et le remettre à la bonne personne.</li>
 <li><strong>Locations</strong> : véhicule, dates, option chauffeur, nom et prénoms du conducteur, numéros du CIP et du permis de conduire, et le cas échéant une photo de ces pièces enregistrée par l’agence, zone de circulation, montant et caution. Pour vérifier l’identité du conducteur et suivre le véhicule loué.</li>
@@ -188,6 +189,7 @@ export function accountDeletionPage(contact: PrivacyContact): string {
 
 export function salesTermsPage(contact: PrivacyContact): string {
   return page("Conditions de vente", `
+<p>Version du 29 novembre 2026.</p>
 <p>Ces conditions s’appliquent aux billets de car vendus par ${companyName(contact)}, en ligne, au guichet ou à bord.</p>
 <h2>Prix</h2>
 <p>Le prix affiché est le prix payé. Le prix d’une réservation et celui du jour du voyage peuvent être différents ; le jour du voyage commence à minuit, heure du Bénin.</p>

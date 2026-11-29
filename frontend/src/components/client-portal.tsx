@@ -4,7 +4,7 @@ import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { apiFetch, apiList, changeMyPassword, clearTokens, deleteMyAccount, formatDate, getAccessToken, money, updateMyEmail, sendEmailCode, verifyEmailCode } from "@/lib/api";
-import { BOARDING_POINT_HELP, CONTACT_AGENCY_MESSAGE, segmentPriceLines, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, placeChoices, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
+import { BOARDING_POINT_HELP, CONTACT_AGENCY_MESSAGE, SALES_TERMS_VERSION, segmentPriceLines, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, placeChoices, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
 import type { Booking, Checkout, Contact, Location, NextAvailable, Parcel, ParcelTracking, PaymentMethod, RentalBooking, Seat, Ticket, Trip, User, Vehicle } from "@/lib/types";
 import { LoginCard } from "./login-card";
 import { ClientTabBar, type ClientTab } from "./client-tab-bar";
@@ -1111,6 +1111,7 @@ function Tickets({
       trip: Number(tripId),
       contact_phone: contactPhone || passengers[0]?.phone || "",
       emergency_contact: emergencyContact.trim(),
+      terms_version: termsAccepted ? SALES_TERMS_VERSION : "",
       // Montant affiché : le serveur refuse si le prix a changé entre-temps (minuit, réglage).
       expected_amount: tripQuotes[0] ? Math.round(Number(tripQuotes[0].amount)) : undefined,
       origin: orig || undefined,

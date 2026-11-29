@@ -185,7 +185,7 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
 
 | Tronçon | Prix (FCFA) |
 |---|---|
-| Parakou ↔ Cotonou | 7 500 |
+| Parakou ↔ Cotonou | 6 500 (7 000 le jour du voyage) |
 | Parakou ↔ Bohicon | 6 000 |
 | Parakou ↔ Glazoué | 5 000 |
 | Parakou ↔ Dassa | 5 000 |
@@ -200,7 +200,9 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
 - Source unique dans le code : `backend/apps/core/axis.py` (arrêts, tarifs, points).
 - Modification d'un prix : portail `/admin`, onglet « Tarifs par tronçon », avec historique (qui, quand, ancien et nouveau prix).
 - Une réservation ou un billet garde le prix enregistré au moment de la vente.
-- **Montée en ligne au terminus seulement** (validé par le boss) : à l'aller depuis Parakou, au retour depuis Cotonou, seules montées dont l'heure affichée est exacte. Les montées à Savè, Glazoué, Dassa et Bohicon se vendent à bord, par le contrôleur (et au guichet) ; l'accueil (site et app) ne les propose plus et une réservation en ligne est refusée (« La montée à … se fait à bord, auprès du contrôleur. »). La descente à un arrêt intermédiaire reste achetable en ligne.
+- **Vente en ligne** : seuls Parakou→Bohicon, Parakou→Cotonou et Cotonou→Parakou sont ouverts (réglage par trajet et par sens, « Tarifs par tronçon »). Une montée en cours de ligne vers un terminus se réserve jusqu'à la veille au prix du trajet complet, en ligne comme au guichet ; le jour du voyage, seul le personnel la vend, au prix du tronçon. Codes de refus : `online_not_bookable`, `online_intermediate_same_day`, `online_cutoff_passed`, `price_changed`, `seat_reserved`, `trip_full`, `emergency_contact_required`, `terms_required`.
+- **Transition de l'application** : la nouvelle envoie `X-Axis-App-Version`. Une application sans cet en-tête (`X-Axis-Client: app-mobile` seul, ou client HTTP Dart) achète encore sans contact d'urgence ni acceptation des conditions, tant que « Accepter l'ancienne application » est coché (`legacy_app_tolerated`, /admin). Le site et le personnel n'ont jamais cette dispense : **un contrôleur doit avoir la nouvelle application pour vendre**. Un en-tête peut être imité : décocher la dispense dès que la nouvelle version est installée. `emergency_contact_required` (/admin) suspend l'obligation pour tous, en dépannage seulement.
+- **Conditions de vente** : `SaleTermsAcceptance` garde date, version, canal et réservation ou billet. Changer le texte = nouvelle version dans `sales_rules.TERMS_VERSIONS`, `portal-rules.ts` et `api_client.dart`.
 - Sièges : toujours bloqués pour tout le voyage (un siège vendu sur un tronçon n'est pas revendu au-delà de l'arrêt de descente).
 
 ### Démarrage : ce qui est réécrit ou non
@@ -209,6 +211,7 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
   - `load_segment_fares` n'ajoute que les tarifs manquants. Sur une base encore à l'**ancien axe**, elle s'arrête avec un avertissement (« lancez apply_axis ») sans empêcher le démarrage du backend.
   - `init_weekly_schedule` crée les parcours et leurs arrêts seulement s'ils n'existent pas, et seulement les jours de planning absents : **un horaire ou un jour saisi dans l'admin n'est jamais réécrit**. Aucune heure aux escales (`offset_minutes` vides).
   - `load_boarding_points` crée les points de l'axe uniquement pour une ville qui n'a **aucun** point (actif ou non) : un point renommé, désactivé ou supprimé dans l'admin n'est jamais recréé.
+- **Dès qu'une réservation ou un billet existe**, `apply_axis`, `apply_axis_fares` et `init_weekly_schedule` refusent de tourner. Le démarrage continue (avertissement), mais **ne génère plus les départs des semaines suivantes** : utiliser « Générer » dans le planning de `/admin`.
 - Le passage d'une base existante au nouvel axe se fait **uniquement** par les deux commandes ci-dessous, jamais au démarrage.
 
 ### Mise en production du nouvel axe (une seule fois, sur le VPS, dans `~/axis`)
@@ -831,7 +834,7 @@ Un tronçon sans tarif renvoie désormais une erreur 400 `segment_fare_missing`,
 
 But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=sandbox`), obtenir un départ réservable et payer un billet en mode test. **Aucune donnée de démonstration** : `seed_demo` n'est ni nécessaire ni autorisé (il refuse de tourner sur le serveur). Tout se crée dans le portail `https://axistransportlogistique.com/admin`, avec le compte administrateur de l'étape 10.
 
-**Ce qui existe déjà après le premier démarrage** : les villes Cotonou et Parakou (actives), les parcours Parakou → Cotonou et Cotonou → Parakou, le car « Yutong » sans capacité, les 8 prix par tronçon (Parakou ↔ Cotonou : 7 500 FCFA), le moyen de paiement FedaPay, la TVA 18 % incluse. Savè, Glazoué, Dassa et Bohicon sont créées inactives : `apply_axis` les active (section 2 ter).
+**Ce qui existe déjà après le premier démarrage** : les villes Cotonou et Parakou (actives), les parcours Parakou → Cotonou et Cotonou → Parakou, le car « Yutong » sans capacité, les 8 prix par tronçon (Parakou ↔ Cotonou : 6 500 FCFA, 7 000 le jour du voyage), le moyen de paiement FedaPay, la TVA 18 % incluse. Savè, Glazoué, Dassa et Bohicon sont créées inactives : `apply_axis` les active (section 2 ter).
 
 **À créer dans `/admin`** (valeurs réelles décidées par l'agence ; rien n'est proposé ici) :
 
@@ -843,7 +846,7 @@ But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=
 
 **Réserver et payer en mode test** (téléphone ou PC, navigateur ordinaire) :
 
-6. Ouvrir `https://axistransportlogistique.com`, « Créer un compte » (compte client de test), rechercher Parakou → Cotonou à la date du départ de test, choisir un siège. Le bouton doit afficher **« Payer 7 500 FCFA »** (prix affiché = montant payé).
+6. Ouvrir `https://axistransportlogistique.com`, « Créer un compte » (compte client de test), rechercher Parakou → Cotonou à la date du départ de test, choisir un siège. Le bouton doit afficher **« Payer 6 500 FCFA »** (7 000 le jour du départ) (prix affiché = montant payé).
 7. Sur la page FedaPay de test, choisir le Mobile Money et utiliser un numéro de test. Numéros communiqués par Eddy (documentation FedaPay, non vérifiés ici) :
 
    | Numéro | Opérateur | Résultat attendu |
@@ -853,7 +856,7 @@ But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=
    | `64000001` | Moov | paiement réussi |
    | `64000000` | Moov | paiement refusé |
 
-8. Vérifications après un paiement réussi : le billet affiche « Payé », 7 500 FCFA, la vente « Vente en ligne », le mode de paiement ; il apparaît dans « Vos billets » ; dans `/admin`, l'onglet « Incidents de paiement » reste vide (webhook bien reçu). Si le billet reste « réservé » : bouton « Vérifier mon paiement » ; le rattrapage automatique le confirme aussi en moins d'une minute. Contrôle : depuis l'app du contrôleur (compte créé par l'admin dans « Équipe & rôles »), scanner le QR le jour du départ.
+8. Vérifications après un paiement réussi : le billet affiche « Payé », le montant payé, la vente « Vente en ligne », le mode de paiement ; il apparaît dans « Vos billets » ; dans `/admin`, l'onglet « Incidents de paiement » reste vide (webhook bien reçu). Si le billet reste « réservé » : bouton « Vérifier mon paiement » ; le rattrapage automatique le confirme aussi en moins d'une minute. Contrôle : depuis l'app du contrôleur (compte créé par l'admin dans « Équipe & rôles »), scanner le QR le jour du départ.
 9. Fin du test : **Trajets & planning** → « Annuler » sur le départ de test ; il n'est plus proposé aux clients. Les billets et paiements de test restent en base (sandbox : aucun argent réel).
 10. Avant l'ouverture réelle : passer `FEDAPAY_ENVIRONMENT=live` avec la clé et le webhook live (étape 11 de 5.0), vérifier chez FedaPay que les frais sont supportés par l'agence, puis créer les vrais départs.
 

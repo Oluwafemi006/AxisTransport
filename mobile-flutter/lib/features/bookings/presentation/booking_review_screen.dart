@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/formatters.dart';
 import '../../../core/models.dart';
@@ -12,6 +13,7 @@ import '../../../core/theme/axis_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../shared/payment_link.dart';
 import '../../passengers/domain/passenger.dart';
+import '../../profile/profile_menu.dart' show siteUrlFromApi;
 import '../application/booking_checkout.dart';
 import '../application/booking_draft.dart';
 
@@ -867,6 +869,15 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen>
                               style: theme.textTheme.bodySmall,
                             ),
                           ),
+                          if (siteUrlFromApi().isNotEmpty)
+                            TextButton(
+                              key: const Key('read-terms'),
+                              onPressed: () => launchUrl(
+                                Uri.parse('${siteUrlFromApi()}/conditions-de-vente'),
+                                mode: LaunchMode.externalApplication,
+                              ),
+                              child: const Text('Lire'),
+                            ),
                         ],
                       ),
                     ),

@@ -1,3 +1,4 @@
+import '../../../shared/contact_actions.dart';
 import '../../../core/widgets/system_insets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -609,6 +610,8 @@ class _TripResultCard extends ConsumerWidget {
                     fontWeight: FontWeight.w600,
                   ),
             ),
+            const SizedBox(height: AxisSpacing.s8),
+            const ContactActions(),
           ],
           const SizedBox(height: AxisSpacing.s12),
           AxisButton(

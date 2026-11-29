@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.core.axis import AXIS_FARES, AXIS_STOPS
+from apps.core.axis import AXIS_FARES, AXIS_STOPS, new_fare_values
 from apps.core.models import LineStop, Location, SegmentFare, SegmentFareChange
 
 # Arrêts et tarifs de l'axe : définis dans apps/core/axis.py (une seule source).
@@ -42,7 +42,7 @@ class Command(BaseCommand):
         created_fares, kept = 0, 0
         for (first, second), amount in FARES.items():
             a, b = sorted((stops[first], stops[second]), key=lambda item: item.position)
-            fare, created = SegmentFare.objects.get_or_create(start=a, end=b, defaults={"amount": amount})
+            fare, created = SegmentFare.objects.get_or_create(start=a, end=b, defaults=new_fare_values((first, second)))
             if created:
                 SegmentFareChange.objects.create(fare=fare, old_amount=None, new_amount=amount)
                 created_fares += 1

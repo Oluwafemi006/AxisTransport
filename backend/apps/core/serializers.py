@@ -419,8 +419,7 @@ class TripSerializer(serializers.ModelSerializer):
                 fare = None
                 try:
                     if origin_loc and dest_loc and origin_loc.pk != dest_loc.pk:
-                        staff = getattr(request.user, "is_axis_staff", False)
-                        fare = sale_fare(obj, origin_loc, dest_loc, public=not staff)
+                        fare = sale_fare(obj, origin_loc, dest_loc)
                 except SegmentFareMissing as exc:
                     raise exc.api_error()
                 if fare is not None:
@@ -734,6 +733,7 @@ class TicketCreateSerializer(serializers.Serializer):
     destination = serializers.CharField(max_length=120, required=False, allow_blank=True)
     # Contrôlé par sales_rules.check_emergency_contact, pour renvoyer un code d'erreur stable.
     emergency_contact = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    terms_version = serializers.CharField(max_length=20, required=False, allow_blank=True)
     expected_amount = serializers.IntegerField(required=False, allow_null=True)
     boarding_point_id = serializers.IntegerField(required=False, allow_null=True)
     alighting_point_id = serializers.IntegerField(required=False, allow_null=True)
@@ -764,6 +764,7 @@ class BookingCreateSerializer(serializers.Serializer):
     destination = serializers.CharField(max_length=120, required=False, allow_blank=True)
     # Contrôlé par sales_rules.check_emergency_contact, pour renvoyer un code d'erreur stable.
     emergency_contact = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    terms_version = serializers.CharField(max_length=20, required=False, allow_blank=True)
     expected_amount = serializers.IntegerField(required=False, allow_null=True)
     boarding_point_id = serializers.IntegerField(required=False, allow_null=True)
     alighting_point_id = serializers.IntegerField(required=False, allow_null=True)

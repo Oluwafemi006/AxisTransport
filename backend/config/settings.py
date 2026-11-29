@@ -242,6 +242,7 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 5
 # Valeurs de départ des réglages de vente, tant que l'admin ne les a pas saisis (sales_rules.py).
 AXIS_ONLINE_CUTOFF_DEFAULT = "06:00"  # provisoire, à confirmer par l'agence
 AXIS_EMERGENCY_CONTACT_DEFAULT = True
+AXIS_TERMS_REQUIRED_DEFAULT = True
 
 # HTTPS derrière Caddy (variante B) : cookies sécurisés et HSTS. Laissé désactivé en HTTP (variante A, essais).
 AXIS_HTTPS = os.environ.get("AXIS_HTTPS", "false").lower() == "true"

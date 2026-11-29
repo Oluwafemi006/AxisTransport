@@ -14,5 +14,6 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update({"booking_address": "10000/hour"
 # Les anciens tests réservent le jour même et sans contact d'urgence ; test_sales_rules rétablit les vraies valeurs.
 AXIS_ONLINE_CUTOFF_DEFAULT = "23:59"
 AXIS_EMERGENCY_CONTACT_DEFAULT = False
+AXIS_TERMS_REQUIRED_DEFAULT = False
 AXIS_BOOKING_MAX_HELD = 1000
 AXIS_BOOKING_MAX_HELD_SEATS = 100000

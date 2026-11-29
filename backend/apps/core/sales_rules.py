@@ -69,11 +69,14 @@ def _priced(fare, amount):
     return SimpleNamespace(id=fare.id, name=fare.label, label=fare.label, amount=Decimal(amount), currency=fare.currency)
 
 
-def sale_fare(trip, origin, destination, *, public, at=None):
-    """Prix facturé. Public, montée intermédiaire avant le jour du voyage : prix de réservation du trajet complet."""
+def sale_fare(trip, origin, destination, *, at=None):
+    """
+    Prix facturé, le même pour le public et le personnel. Montée intermédiaire vers le terminus avant le jour
+    du voyage : prix de réservation du trajet complet ; le jour du voyage : prix du tronçon.
+    """
     from .services import resolve_segment_fare
 
-    if public and is_intermediate_boarding(trip, origin, destination) and not is_travel_day(trip, at):
+    if is_intermediate_boarding(trip, origin, destination) and not is_travel_day(trip, at):
         full = resolve_segment_fare(trip.route.origin, trip.route.destination)
         return _priced(full, full.amount)
     fare = resolve_segment_fare(origin, destination)
@@ -168,11 +171,60 @@ def check_seats(trip, seats, chosen_ids, unassigned, *, controller=False):
 # ─── Contact d'urgence ───────────────────────────────────────────────────────
 
 
-def check_emergency_contact(value):
-    """Téléphone du contact d'urgence, obligatoire à chaque achat (« emergency_contact_required » pour suspendre)."""
+MOBILE_APP_HEADER = "HTTP_X_AXIS_CLIENT"
+APP_VERSION_HEADER = "HTTP_X_AXIS_APP_VERSION"
+# Versions du texte des conditions de vente encore acceptées ; la dernière est celle affichée aujourd'hui.
+TERMS_VERSIONS = ("2026-11-29",)
+
+
+def sale_channel(request):
+    """(« app » ou « site », version de l'application). Les toutes premières applications se voient au client HTTP Dart."""
+    if request is None:
+        return "site", ""
+    app = request.META.get(MOBILE_APP_HEADER, "").strip().lower() == "app-mobile"
+    app = app or request.META.get("HTTP_USER_AGENT", "").startswith("Dart/")
+    return ("app", request.META.get(APP_VERSION_HEADER, "").strip()[:32]) if app else ("site", "")
+
+
+def is_legacy_app(request):
+    """Application publiée avant l'en-tête de version, tant que l'admin la tolère (« legacy_app_tolerated »)."""
+    channel, version = sale_channel(request)
+    return channel == "app" and not version and _setting("legacy_app_tolerated", True) is not False
+
+
+def check_terms(request, data):
+    """
+    Conditions de vente acceptées par le client qui achète lui-même : renvoie la version acceptée.
+    Vide seulement pour une ancienne application tolérée, qui n'a pas la case à cocher.
+    """
+    version = str(data.get("terms_version") or "").strip()
+    if version in TERMS_VERSIONS:
+        return version
+    if not version and (is_legacy_app(request) or not settings.AXIS_TERMS_REQUIRED_DEFAULT):
+        return ""
+    raise SaleRefused("terms_required", "Acceptez les conditions de vente pour continuer. Si la case n'apparaît pas, rechargez la page ou mettez l'application à jour.")
+
+
+def record_terms(request, version, *, booking=None, ticket=None):
+    from .models import SaleTermsAcceptance
+
+    if version:
+        channel, app_version = sale_channel(request)
+        SaleTermsAcceptance.objects.create(
+            version=version, channel=channel, app_version=app_version, booking=booking, ticket=ticket
+        )
+
+
+def check_emergency_contact(value, request=None, *, staff=False):
+    """
+    Téléphone du contact d'urgence (« emergency_contact_required » pour suspendre l'obligation).
+    Toujours exigé du site et du personnel ; d'un client, l'ancienne application publiée en est dispensée.
+    """
     from .services import is_plausible_phone
 
     text = str(value or "").strip()
+    if not text and not staff and is_legacy_app(request):
+        return ""
     if not text and _setting("emergency_contact_required", settings.AXIS_EMERGENCY_CONTACT_DEFAULT) is False:
         return ""
     if not is_plausible_phone(text) or len(text) > 32:

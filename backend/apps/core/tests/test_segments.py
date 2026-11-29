@@ -31,7 +31,7 @@ SEGMENTS = "/api/v1/client/segments/"
 TRIPS = "/api/v1/client/trips/"
 ORDER = ["Parakou", "Savè", "Glazoué", "Dassa", "Bohicon", "Cotonou"]
 GRID = {
-    ("Parakou", "Cotonou"): 7500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000, ("Parakou", "Dassa"): 5000,
+    ("Parakou", "Cotonou"): 6500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000, ("Parakou", "Dassa"): 5000,
     ("Parakou", "Savè"): 3500, ("Savè", "Cotonou"): 6000, ("Savè", "Bohicon"): 3000, ("Bohicon", "Cotonou"): 3000,
 }
 
@@ -269,7 +269,8 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         rows = self.segments_of_trip()
         self.assertEqual(
             [(row["origin"], row["destination"], int(float(row["quotes"][0]["total"]))) for row in rows],
-            priced_pairs(ORDER),
+            # Départ d'aujourd'hui : prix « jour du voyage » du trajet complet.
+            [(a, b, 7000 if (a, b) == ("Parakou", "Cotonou") else n) for a, b, n in priced_pairs(ORDER)],
         )
 
     def test_pair_without_fare_is_not_offered(self):
@@ -581,7 +582,8 @@ class CounterWebSaleTests(SegmentsTestCase):
         pairs = {(row["origin"], row["destination"]) for row in options[0]["segments"]}
         self.assertIn(("Savè", "Bohicon"), pairs)
         self.assertNotIn(("Glazoué", "Dassa"), pairs)
-        self.assertFalse(any(origin in {"Glazoué", "Dassa"} for origin, _ in pairs))
+        # Sans prix propre : vendus seulement à l'avance vers le terminus, au prix du trajet complet.
+        self.assertEqual({end for origin, end in pairs if origin in {"Glazoué", "Dassa"}}, {"Cotonou"})
         seat = self.trip.seats.order_by("number").first()
         response = self.client.post(
             "/api/v1/staff/sales/sell/",

@@ -70,7 +70,8 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
                 continue
             booking = ticket.booking
             rows.append({
-                "ticket": ticket.pk, "seat": ticket.seat.number, "name": ticket.passenger_name, "city": origin.name,
+                "ticket": ticket.pk, "booking": ticket.booking_id,
+                "emergency_contact": booking.emergency_contact if booking else ticket.emergency_contact, "seat": ticket.seat.number, "name": ticket.passenger_name, "city": origin.name,
                 "phone": ticket.passenger_phone or (booking.contact_phone if booking else ""),
                 "checked": ticket.status == Ticket.Status.CHECKED,
             })
@@ -95,7 +96,7 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
             if request.user.role == User.Role.CONTROLLER and timezone.localdate(booking.trip.departure_at) != timezone.localdate():
                 raise PermissionDenied("Le contrôleur modifie seulement les réservations du jour.")
             try:
-                value = check_emergency_contact(request.data.get("emergency_contact"))
+                value = check_emergency_contact(request.data.get("emergency_contact"), request, staff=True)
             except (SaleRefused, DjangoValidationError) as exc:
                 raise exc.api_error()
             if value != booking.emergency_contact:

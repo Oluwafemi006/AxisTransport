@@ -136,6 +136,7 @@ export function AdminPortal() {
       {error && <Notice notice={{ text: error, tone: "error" }} className="mb-5" />}
       {dashboard && !holdMinutesConfigured(settings) && <Notice notice={{ text: "Aucune réservation possible : la durée de blocage d’un siège n’est pas saisie. Renseignez-la dans l’onglet « Tarifs & règles », bloc « Blocage d’un siège ».", tone: "error" }} className="mb-5" />}
       {dashboard && !offlinePaymentConfigured(payments) && <Notice notice={{ text: "Aucune vente en espèces possible au guichet : aucun moyen de paiement hors ligne n’est actif. Ajoutez-le dans l’onglet « Tarifs & règles », bloc « Moyens de paiement ».", tone: "error" }} className="mb-5" />}
+      {tab === "dashboard" && dashboard && <MissingFaresAlert />}
       {!dashboard ? <Loading /> : (
         <>
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
@@ -280,7 +281,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   // Édition d'un jour du planning hebdomadaire par défaut
   const [editingSchedule, setEditingSchedule] = useState<WeeklySchedule | null>(null);
-  const [scheduleForm, setScheduleForm] = useState({ is_active: true, route: "", vehicle: "", departure_time: "08:00", notes: "" });
+  const [scheduleForm, setScheduleForm] = useState({ is_active: true, route: "", vehicle: "", departure_time: "07:00", notes: "" });
 
   function openEditSchedule(sched: WeeklySchedule) {
     setEditingSchedule(sched);
@@ -288,7 +289,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       is_active: sched.is_active,
       route: sched.route ? String(sched.route) : "",
       vehicle: sched.vehicle ? String(sched.vehicle) : "",
-      departure_time: sched.departure_time ? sched.departure_time.slice(0, 5) : "08:00",
+      departure_time: sched.departure_time ? sched.departure_time.slice(0, 5) : "07:00",
       notes: sched.notes || "",
     });
   }
@@ -801,6 +802,14 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       </div>
     </div>
   );
+}
+
+// Trajets sans prix, lus sur le serveur : aucun prix n'est proposé ici.
+function MissingFaresAlert() {
+  const [missing, setMissing] = useState<MissingSegmentFare[]>([]);
+  useEffect(() => { apiFetch<MissingSegmentFare[]>("/segment-fares/missing/").then(setMissing).catch(() => undefined); }, []);
+  if (missing.length === 0) return null;
+  return <Notice notice={{ text: `Trajets sans prix, invendables à bord : ${missing.map((row) => `${row.origin} ↔ ${row.destination}`).join(", ")}. Saisissez leur prix dans « Tarifs par tronçon ».`, tone: "error" }} className="mb-5" />;
 }
 
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).
@@ -2004,6 +2013,18 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
             </div>
           </div>
           <div className="card">
+            <SectionHeading eyebrow="Vente de billets" title="Contact d’urgence" />
+            {([
+              ["emergency_contact_required", "Exiger un contact d’urgence à chaque achat", "À ne suspendre qu’en dépannage : décoché, plus aucun achat (site, application, guichet, contrôleur) ne l’exige."],
+              ["legacy_app_tolerated", "Accepter l’ancienne application", "Tant que tous les clients n’ont pas la nouvelle version : l’ancienne achète sans contact d’urgence ni acceptation des conditions. À décocher ensuite."],
+            ] as const).map(([key, label, help]) => (
+              <label key={key} className="mb-3 block text-sm">
+                <span className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.find((item) => item.key === key)?.value !== false} onChange={(e) => { if (e.target.checked || window.confirm(`Décocher « ${label} » ?`)) void saveSetting(key, e.target.checked, label, label); }} />{label}</span>
+                <span className="text-slate-500">{help}</span>
+              </label>
+            ))}
+          </div>
+          <div className="card">
             <SectionHeading eyebrow="Canaux administrables" title="Moyens de paiement" />
             <p className="mb-3 text-xs text-slate-500">Le libellé est ce que voient clients et personnel (ex. « Mobile Money », « Espèces »). Le code ne se modifie pas.</p>
             <div className="mb-4 space-y-2">
@@ -2649,7 +2670,7 @@ function SegmentFarePanel() {
         <SectionHeading eyebrow="Mêmes prix dans les deux sens" title="Tarifs par tronçon" />
         {missing.length > 0 && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
-            <p className="font-semibold">Tronçons sans tarif : non vendables (aucun prix décidé pour ces trajets).</p>
+            <p className="font-semibold">Trajets sans prix : invendables à bord (aucun prix décidé). Ceux qui finissent à un terminus restent réservables avant le jour du voyage, au prix du trajet complet.</p>
             <ul className="mt-1 list-disc pl-5">
               {missing.map((row) => <li key={`${row.origin_id}-${row.destination_id}`}>{row.origin} ↔ {row.destination}</li>)}
             </ul>

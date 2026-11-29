@@ -37,6 +37,7 @@ def plan(clients=(), times=()):
         ("Historique des billets", m.TicketStatusHistory.objects.all()),
         ("Billets", m.Ticket.objects.all()),
         ("Passagers", m.Passenger.objects.all()),
+        ("Acceptations des conditions de vente", m.SaleTermsAcceptance.objects.all()),
         ("Journal des contacts d'urgence", m.EmergencyContactChange.objects.all()),
         ("Réservations", m.Booking.objects.all()),
         ("Photos de colis (en base ; les images restent chez l'hébergeur de photos)", m.ParcelPhoto.objects.all()),

@@ -198,7 +198,7 @@ class SegmentBookingAndPricingTests(APITestCase):
 
     # ── 2. Savè → Cotonou = 6 500 FCFA ──────────────────────────────────────
     def test_save_to_cotonou_pricing_and_booking(self):
-        """Savè → Cotonou : en ligne jusqu'à la veille au prix du trajet complet ; par le personnel au prix du tronçon."""
+        """Savè → Cotonou : en ligne jusqu'à la veille au prix du trajet complet ; le personnel vend au même prix avant le jour du voyage."""
         seat = self.seats[1]
         online = self.client.post(
             CLIENT_BOOKINGS,
@@ -220,7 +220,8 @@ class SegmentBookingAndPricingTests(APITestCase):
             destination=self.cotonou,
             channel=Ticket.Channel.COUNTER,
         )
-        self.assertEqual(booking.amount, Decimal("6500.00"))
+        # Vendu à l'avance par le personnel : prix du trajet complet, comme en ligne.
+        self.assertEqual(booking.amount, Decimal("7500.00"))
         self.assertEqual(booking.origin, self.save)
         self.assertEqual(booking.destination, self.cotonou)
         self.assertEqual(booking.segment_label, "Savè → Cotonou")

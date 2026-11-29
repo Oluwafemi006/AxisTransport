@@ -1,7 +1,7 @@
 """Axe Parakou ↔ Cotonou : arrêts, tarifs et points d'embarquement validés par le boss (transmis par Eddy)."""
 from django.db import transaction
 
-from .models import LineStop, Location, Route, RouteStop
+from .models import Booking, LineStop, Location, Route, RouteStop, Ticket
 
 # Ordre de Parakou vers Cotonou ; le retour suit l'ordre inverse.
 AXIS_STOPS = ["Parakou", "Savè", "Glazoué", "Dassa", "Bohicon", "Cotonou"]
@@ -11,7 +11,7 @@ RETIRED_STOPS = ["Kétou", "Porto-Novo"]
 
 # Prix en francs CFA, identiques dans les deux sens. Aucun autre tronçon n'a de tarif.
 AXIS_FARES = {
-    ("Parakou", "Cotonou"): 7500,
+    ("Parakou", "Cotonou"): 6500,
     ("Parakou", "Bohicon"): 6000,
     ("Parakou", "Glazoué"): 5000,
     ("Parakou", "Dassa"): 5000,
@@ -20,6 +20,30 @@ AXIS_FARES = {
     ("Savè", "Bohicon"): 3000,
     ("Bohicon", "Cotonou"): 3000,
 }
+
+# Prix le jour du voyage ; un trajet absent garde son prix de base.
+AXIS_SAME_DAY_FARES = {("Parakou", "Cotonou"): 7000}
+
+# Réservable en ligne à la création du tarif : (sens aller, sens retour). Tout autre trajet est fermé.
+AXIS_ONLINE = {("Parakou", "Bohicon"): (True, False), ("Parakou", "Cotonou"): (True, True)}
+
+
+def new_fare_values(pair):
+    """Valeurs d'un tarif créé par une commande : jamais ouvert en ligne par défaut."""
+    forward, backward = AXIS_ONLINE.get(pair, (False, False))
+    return {
+        "amount": AXIS_FARES[pair], "same_day_amount": AXIS_SAME_DAY_FARES.get(pair),
+        "online_forward": forward, "online_backward": backward,
+    }
+
+
+def refuse_if_sales_exist(command):
+    """Commandes de mise en place : refusées dès qu'une vente existe, les réglages de l'agence font foi."""
+    from django.core.management.base import CommandError
+
+    if Booking.objects.exists() or Ticket.objects.exists():
+        raise CommandError(f"{command} : des ventes existent. Rien n'a été changé ; modifiez les réglages dans /admin.")
+
 
 # Points créés seulement pour une ville qui n'en a aucun.
 AXIS_BOARDING_POINTS = {

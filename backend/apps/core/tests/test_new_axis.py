@@ -130,7 +130,7 @@ class TransitionTests(TestCase):
         out = run("apply_axis_fares")
         self.assertIn("Parakou ↔ Savè : 4500 → 3500 FCFA (modifié).", out)
         self.assertIn("Savè ↔ Cotonou : 6500 → 6000 FCFA (modifié).", out)
-        self.assertIn("Parakou ↔ Cotonou : 7500 FCFA (inchangé).", out)
+        self.assertIn("Parakou ↔ Cotonou : 7500 → 6500 FCFA (modifié).", out)
         self.assertEqual(out.count("(créé)"), 5)
         for (a, b), amount in {("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000, ("Parakou", "Dassa"): 5000,
                                ("Savè", "Bohicon"): 3000, ("Bohicon", "Cotonou"): 3000, ("Parakou", "Savè"): 3500,
@@ -139,7 +139,7 @@ class TransitionTests(TestCase):
         # Ancien tarif conservé ; Kétou étant hors ligne, l'ordre de la paire s'inverse et il n'est plus utilisable.
         self.assertTrue(SegmentFare.objects.filter(start__location__name="Kétou", end__location__name="Cotonou", amount=4000).exists())
         self.assertEqual(SegmentFare.objects.count(), self.fares_before + 5)
-        self.assertEqual(SegmentFareChange.objects.count(), 7)
+        self.assertEqual(SegmentFareChange.objects.count(), 8)
         for pair in (("Savè", "Glazoué"), ("Glazoué", "Dassa"), ("Dassa", "Bohicon"), ("Glazoué", "Cotonou")):
             with self.assertRaises(SegmentFare.DoesNotExist):
                 fare(*pair)
@@ -178,4 +178,11 @@ class FreshDatabaseTests(TestCase):
         self.assertEqual(route_names(forward), AXIS_STOPS)
         self.assertEqual(SegmentFare.objects.count(), 8)
         self.assertEqual(fare("Parakou", "Glazoué"), 5000)
+        self.assertEqual(fare("Parakou", "Cotonou"), 6500)
+        # Base neuve : seuls les trajets décidés sont ouverts en ligne, jamais par défaut.
+        opened = {
+            (f.start.location.name, f.end.location.name, f.online_forward, f.online_backward)
+            for f in SegmentFare.objects.all() if f.online_forward or f.online_backward
+        }
+        self.assertEqual(opened, {("Parakou", "Bohicon", True, False), ("Parakou", "Cotonou", True, True)})
         self.assertFalse(Location.objects.filter(name__in=["Kétou", "Porto-Novo"]).exists())

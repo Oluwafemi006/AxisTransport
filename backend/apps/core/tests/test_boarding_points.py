@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from apps.core.models import SegmentFare
 from apps.core.models import (
     BoardingPoint,
     Booking,
@@ -117,7 +118,7 @@ class BoardingPointsTests(APITestCase):
         self.assertFalse(points[0].active)
         self.assertFalse(BoardingPoint.objects.filter(location=self.parakou, name="Parc ALBARIKA").exists())
 
-    def test_single_point_preselected_cotonou_choice_required_and_full_fare_7500(self):
+    def test_single_point_preselected_cotonou_choice_required_and_full_fare_6500(self):
         seat = self.trip.seats.first()
         # Calavi et Agontikon à Cotonou : le choix du point de débarquement est obligatoire.
         without_choice = self.client.post(
@@ -142,7 +143,7 @@ class BoardingPointsTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(Decimal(str(response.data["amount"])), Decimal("7500"))
+        self.assertEqual(Decimal(str(response.data["amount"])), Decimal("6500"))
         self.assertEqual(response.data["boarding_point_name"], "Parc ALBARIKA")
         self.assertEqual(response.data["alighting_point_name"], "Calavi")
         self.assertEqual(response.data["boarding_display"], "Parakou – Parc ALBARIKA")
@@ -154,6 +155,8 @@ class BoardingPointsTests(APITestCase):
         self.assertEqual(ticket_data["print_info"]["alighting_display"], "Cotonou – Calavi")
 
     def test_segment_parakou_save_keeps_3500_fare_and_boarding_point_snapshot_on_rename(self):
+        # Parakou → Savè ouvert en ligne par l'admin pour ce test (fermé par défaut).
+        SegmentFare.objects.filter(end__location=self.save).update(online_forward=True)
         albarika = BoardingPoint.objects.get(location=self.parakou, name="Parc ALBARIKA")
         seat = self.trip.seats.first()
         response = self.client.post(
