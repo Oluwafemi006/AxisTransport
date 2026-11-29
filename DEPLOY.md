@@ -894,13 +894,13 @@ Attendu : six services `Up`, `"status":"ok"`. « Planning hebdomadaire non initi
 
 **8. Planning, dans `/admin`** : contrôler jour par jour **l'heure, le sens et le bus** du planning hebdomadaire (un horaire déjà enregistré n'a pas été remplacé par 07:00), puis « Générer », puis contrôler la liste des départs : un seul par jour prévu, avec ses sièges. Pour le bandeau, voir 8 bis.
 
-**8 bis. Premier voyage le vendredi 4 décembre 2026** (ventes ouvertes le 1er ; décision d'Eddy du 29/11/2026). Dans cet ordre :
-1. « Générer » avec le planning complet.
-2. Dans la liste des départs, **annuler chaque départ antérieur au 4** qui n'a aucun billet (planning par défaut : mardi 1er et jeudi 3). S'il a un billet, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
-3. **Noter le parcours, le bus et l'heure** de mardi et jeudi (désactiver un jour les efface), puis **désactiver ces deux jours**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les mardis et jeudis suivants, déjà créés, restent en vente.
-4. Le **jeudi 3 après 07:00** : réactiver mardi et jeudi **en ressaisissant parcours, bus et heure**, puis « Générer ».
+**8 bis. Premier voyage : vendredi 4 ou samedi 5 décembre 2026, au départ de Parakou** (date **à renseigner**, Eddy, 29/11/2026). Le planning par défaut prévoit vendredi Cotonou → Parakou et samedi Parakou → Cotonou.
+1. « Générer » avec le planning complet, puis **annuler les départs des 1er, 3, 4 et 5** qui n'ont aucun billet. S'il y en a un, s'arrêter : annuler un départ ne rembourse ni ne reporte ses billets.
+2. **Noter parcours, bus et heure** de mardi, jeudi, vendredi et samedi (désactiver un jour les efface), puis **désactiver ces quatre jours**, sinon « Générer » (ou un redémarrage tant qu'aucune vente n'existe) recrée ces départs. Les semaines suivantes, déjà créées, restent en vente.
+3. Date décidée, ajouter **un seul** départ à la main, Parakou → Cotonou : le vendredi 4, **ou** le samedi 5. Si c'est le vendredi, le car est à Cotonou samedi : pas de Parakou → Cotonou le 5 avec ce car. Dans les deux cas, dimanche 6 Cotonou → Parakou s'enchaîne.
+4. Le **samedi 5 après 07:00** : réactiver les quatre jours **en ressaisissant parcours, bus et heure**, puis « Générer ».
 
-Jusque-là, « Aucun départ demain » est **normal** du 30 novembre au 2 décembre ; le **jeudi 3**, le bandeau doit avoir disparu. La vente de contrôle de l'étape 9 se fait sur le départ du 4.
+« Aucun départ demain » est **normal** jusqu'à la veille du premier voyage, où le bandeau doit avoir disparu ; si le premier voyage est le vendredi, il réapparaît normalement le 4. La vente de contrôle (étape 9) se fait sur le premier départ en vente.
 
 **9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
 
