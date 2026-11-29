@@ -239,6 +239,10 @@ AXIS_BOOKING_MAX_HELD_SEATS = int(os.environ.get("AXIS_BOOKING_MAX_HELD_SEATS", 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440  # 2,5 Mo (valeur Django par défaut, écrite pour être visible)
 DATA_UPLOAD_MAX_NUMBER_FILES = 5
 
+# Valeurs de départ des réglages de vente, tant que l'admin ne les a pas saisis (sales_rules.py).
+AXIS_ONLINE_CUTOFF_DEFAULT = "06:00"  # provisoire, à confirmer par l'agence
+AXIS_EMERGENCY_CONTACT_DEFAULT = True
+
 # HTTPS derrière Caddy (variante B) : cookies sécurisés et HSTS. Laissé désactivé en HTTP (variante A, essais).
 AXIS_HTTPS = os.environ.get("AXIS_HTTPS", "false").lower() == "true"
 if AXIS_HTTPS:

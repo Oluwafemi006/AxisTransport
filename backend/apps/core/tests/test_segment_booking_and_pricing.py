@@ -198,7 +198,7 @@ class SegmentBookingAndPricingTests(APITestCase):
 
     # ── 2. Savè → Cotonou = 6 500 FCFA ──────────────────────────────────────
     def test_save_to_cotonou_pricing_and_booking(self):
-        """Savè → Cotonou : vendu à bord par le personnel ; refusé en ligne (montée au terminus seulement)."""
+        """Savè → Cotonou : en ligne jusqu'à la veille au prix du trajet complet ; par le personnel au prix du tronçon."""
         seat = self.seats[1]
         online = self.client.post(
             CLIENT_BOOKINGS,
@@ -207,12 +207,12 @@ class SegmentBookingAndPricingTests(APITestCase):
                 "origin": self.save.pk,
                 "destination": self.cotonou.pk,
                 "contact_phone": "97000002",
-                "passengers": [{"full_name": "TEST En ligne", "phone": "97000002", "seat": seat.pk}],
+                "passengers": [{"full_name": "TEST En ligne", "phone": "97000002", "seat": self.seats[4].pk}],
             },
             format="json",
         )
-        self.assertEqual(online.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("se fait à bord", str(online.data))
+        self.assertEqual(online.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(online.data["amount"]), Decimal("7500"))  # prix du trajet complet
         booking, _ = reserve_booking(
             trip=self.trip,
             passengers=[{"full_name": "TEST À bord", "seat": seat}],
@@ -258,7 +258,7 @@ class SegmentBookingAndPricingTests(APITestCase):
             format="json",
         )
         self.assertEqual(online.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("se fait à bord", str(online.data))
+        self.assertEqual(online.data["code"], "online_not_bookable")
         booking, _ = reserve_booking(
             trip=self.trip,
             passengers=[{"full_name": "TEST À bord", "seat": seat}],

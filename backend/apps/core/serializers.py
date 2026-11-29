@@ -40,7 +40,9 @@ from .models import (
     RouteStop,
 )
 from .payments import ONLINE_PROVIDERS, payment_quote
+from .sales_rules import controller_seat_ids, is_controller, online_sale_info, ordinary_remaining, sale_fare
 from .services import (
+    resolve_location,
     SegmentFareMissing,
     boarding_lead_minutes,
     boarding_time,
@@ -312,6 +314,19 @@ class SeatSerializer(serializers.ModelSerializer):
             "hold_expires_at",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Places du contrôleur : occupées aux yeux de tous les autres.
+        request = self.context.get("request")
+        if instance.status == Seat.Status.AVAILABLE and not is_controller(getattr(request, "user", None)):
+            cache = self.context.setdefault("_controller_seats", {}) if isinstance(self.context, dict) else {}
+            if instance.trip_id not in cache:
+                cache[instance.trip_id] = controller_seat_ids(instance.trip)
+            if instance.pk in cache[instance.trip_id]:
+                data["status"] = Seat.Status.PAID
+                data["status_display"] = "Occupé"
+        return data
+
 
 def serialized_boarding_at(serializer, trip):
     """Heure d'embarquement d'un trajet ; le réglage n'est lu qu'une fois par réponse."""
@@ -327,6 +342,7 @@ class TripSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     available_seats = serializers.SerializerMethodField()
     current_fare = serializers.SerializerMethodField()
+    online_sale = serializers.SerializerMethodField()
     boarding_at = serializers.SerializerMethodField()
 
     class Meta:
@@ -345,13 +361,27 @@ class TripSerializer(serializers.ModelSerializer):
             "note",
             "available_seats",
             "current_fare",
+            "online_sale",
             "created_at",
             "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]
 
     def get_available_seats(self, obj):
-        return obj.seats.filter(status=Seat.Status.AVAILABLE).count()
+        # Places vendables : sans celles du contrôleur, dans la limite du véhicule.
+        return ordinary_remaining(obj)
+
+    def get_online_sale(self, obj):
+        """Achat en ligne possible ou non pour le trajet demandé, avec le message à afficher."""
+        params = getattr(self.context.get("request"), "query_params", {}) if isinstance(self.context, dict) else {}
+        origin = resolve_location(params.get("origin")) if params.get("origin") else obj.route.origin
+        destination = resolve_location(params.get("destination")) if params.get("destination") else obj.route.destination
+        if origin is None or destination is None or origin.pk == destination.pk:
+            return None
+        try:
+            return online_sale_info(obj, origin, destination)
+        except ImproperlyConfigured:
+            return None
 
     def get_boarding_at(self, obj):
         boarding = serialized_boarding_at(self, obj)
@@ -385,8 +415,12 @@ class TripSerializer(serializers.ModelSerializer):
             origin_param = request.query_params.get("origin")
             dest_param = request.query_params.get("destination")
             if origin_param and dest_param:
+                origin_loc, dest_loc = resolve_location(origin_param), resolve_location(dest_param)
+                fare = None
                 try:
-                    fare = require_segment_fare(origin_param, dest_param)
+                    if origin_loc and dest_loc and origin_loc.pk != dest_loc.pk:
+                        staff = getattr(request.user, "is_axis_staff", False)
+                        fare = sale_fare(obj, origin_loc, dest_loc, public=not staff)
                 except SegmentFareMissing as exc:
                     raise exc.api_error()
                 if fare is not None:
@@ -698,6 +732,9 @@ class TicketCreateSerializer(serializers.Serializer):
     channel = serializers.ChoiceField(choices=Ticket.Channel.choices, required=False)
     origin = serializers.CharField(max_length=120, required=False, allow_blank=True)
     destination = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    # Contrôlé par sales_rules.check_emergency_contact, pour renvoyer un code d'erreur stable.
+    emergency_contact = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    expected_amount = serializers.IntegerField(required=False, allow_null=True)
     boarding_point_id = serializers.IntegerField(required=False, allow_null=True)
     alighting_point_id = serializers.IntegerField(required=False, allow_null=True)
     boarding_point = serializers.IntegerField(required=False, allow_null=True)
@@ -725,6 +762,9 @@ class BookingCreateSerializer(serializers.Serializer):
     trip = serializers.PrimaryKeyRelatedField(queryset=Trip.objects.all())
     origin = serializers.CharField(max_length=120, required=False, allow_blank=True)
     destination = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    # Contrôlé par sales_rules.check_emergency_contact, pour renvoyer un code d'erreur stable.
+    emergency_contact = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    expected_amount = serializers.IntegerField(required=False, allow_null=True)
     boarding_point_id = serializers.IntegerField(required=False, allow_null=True)
     alighting_point_id = serializers.IntegerField(required=False, allow_null=True)
     boarding_point = serializers.IntegerField(required=False, allow_null=True)
@@ -1116,7 +1156,8 @@ class SegmentFareSerializer(serializers.ModelSerializer):
         model = SegmentFare
         fields = [
             "id", "start_name", "end_name", "start_position", "end_position", "label",
-            "amount", "currency", "active", "updated_at", "updated_by_name",
+            "amount", "same_day_amount", "online_forward", "online_backward",
+            "currency", "active", "updated_at", "updated_by_name",
         ]
         read_only_fields = [field for field in fields if field != "amount"]
 

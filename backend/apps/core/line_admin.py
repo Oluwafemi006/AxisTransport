@@ -103,7 +103,10 @@ def create_segment_fare(origin_id, destination_id, amount, *, actor):
     if fare is not None and fare.active:
         raise ValidationError(f"{fare.label} a déjà un tarif : modifiez son prix dans la grille.")
     if fare is None:
-        fare = SegmentFare.objects.create(start=first, end=second, amount=amount, currency="XOF", updated_by=actor)
+        fare = SegmentFare.objects.create(start=first, end=second, amount=amount, currency="XOF", updated_by=actor,
+            # Un nouveau trajet n'est pas vendu en ligne tant que l'admin ne l'a pas ouvert.
+            online_forward=False, online_backward=False,
+        )
         SegmentFareChange.objects.create(fare=fare, changed_by=actor, old_amount=None, new_amount=amount,
                                          note="Tarif créé")
     else:
@@ -113,6 +116,41 @@ def create_segment_fare(origin_id, destination_id, amount, *, actor):
         SegmentFareChange.objects.create(fare=fare, changed_by=actor, old_amount=old, new_amount=amount,
                                          note="Tarif rétabli")
     return fare
+
+
+@transaction.atomic
+def update_segment_fare_rules(fare, data, *, actor):
+    """Prix de base, prix du jour du voyage (vide = prix de base) et réservation en ligne par sens, journalisés."""
+    locked = SegmentFare.objects.select_for_update().get(pk=fare.pk)
+    old, notes, fields = locked.amount, [], ["updated_by", "updated_at"]
+    if "amount" in data:
+        amount = parse_fcfa_amount(data["amount"])
+        if amount != locked.amount:
+            locked.amount = amount
+            fields.append("amount")
+    if "same_day_amount" in data:
+        raw = data["same_day_amount"]
+        value = None if raw in (None, "") else parse_fcfa_amount(raw)
+        if value != locked.same_day_amount:
+            notes.append(f"jour J : {locked.same_day_amount or '—'} devient {value or '—'}")
+            locked.same_day_amount = value
+            fields.append("same_day_amount")
+    for key, label in (("online_forward", "aller"), ("online_backward", "retour")):
+        if key in data:
+            if not isinstance(data[key], bool):
+                raise ValidationError("Réservable en ligne : oui ou non.")
+            if data[key] != getattr(locked, key):
+                setattr(locked, key, data[key])
+                fields.append(key)
+                notes.append(f"en ligne {label} : {'oui' if data[key] else 'non'}")
+    if len(fields) == 2:
+        return locked, False
+    locked.updated_by = actor
+    locked.save(update_fields=fields)
+    SegmentFareChange.objects.create(
+        fare=locked, changed_by=actor, old_amount=old, new_amount=locked.amount, note=" ; ".join(notes)[:200]
+    )
+    return locked, True
 
 
 @transaction.atomic

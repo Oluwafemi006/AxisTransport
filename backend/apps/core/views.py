@@ -70,6 +70,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
+from .sales_rules import SaleRefused, check_emergency_contact, is_controller, sale_fare
 from .permissions import (
     IsAxisAdmin,
     IsClient,
@@ -131,6 +132,7 @@ from .payments import (
 )
 from .photo_storage import VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
 from .rental_admin import manage_rental
+from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
 from .services import (
     ReservationsClosed,
@@ -158,7 +160,7 @@ logger = logging.getLogger(__name__)
 
 
 def service_validation_error(exc, *, staff=False):
-    if isinstance(exc, SegmentFareMissing):
+    if isinstance(exc, (SegmentFareMissing, SaleRefused)):
         return exc.api_error()
     # Réservations fermées (durée de blocage non saisie) : message sans texte technique, adapté au public.
     if isinstance(exc, ReservationsClosed):
@@ -1363,8 +1365,16 @@ class SegmentFareViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
         return Response(segment_catalog(SEGMENT_DIRECTION_FORWARD)["missing_fares"])
 
     def partial_update(self, request, *args, **kwargs):
-        if set(request.data.keys()) - {"amount"}:
-            raise ValidationError({"detail": "Seul le prix d'un tronçon peut être modifié."})
+        rules = {"same_day_amount", "online_forward", "online_backward"}
+        if set(request.data.keys()) - {"amount"} - rules:
+            raise ValidationError({"detail": "Seuls les prix et la réservation en ligne d'un tronçon peuvent être modifiés."})
+        if rules & set(request.data.keys()):
+            try:
+                fare, changed = update_segment_fare_rules(self.get_object(), request.data, actor=request.user)
+            except DjangoValidationError as exc:
+                raise ValidationError({"detail": exc.messages})
+            data = self.get_serializer(self.get_queryset().get(pk=fare.pk)).data
+            return Response({**data, "changed": changed})
         if "amount" not in request.data:
             raise ValidationError({"amount": "Indiquez le nouveau prix."})
         try:
@@ -1812,8 +1822,10 @@ class TicketViewSet(viewsets.ModelViewSet):
                 destination=data.get("destination") or None,
                 boarding_point=b_point,
                 alighting_point=a_point,
-                # Un client achète en ligne : montée au terminus seulement ; le guichet garde tous les arrêts.
-                terminus_boarding_only=request.user.role == User.Role.CLIENT,
+                # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
+                public_sale=request.user.role == User.Role.CLIENT,
+                emergency_contact=check_emergency_contact(data.get("emergency_contact")),
+                expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.role in {User.Role.COUNTER, User.Role.ADMIN})
@@ -1987,8 +1999,11 @@ class BookingViewSet(viewsets.ModelViewSet):
                 destination=data.get("destination") or None,
                 boarding_point=b_point,
                 alighting_point=a_point,
-                # Un client achète en ligne : montée au terminus seulement ; le personnel garde tous les arrêts.
-                terminus_boarding_only=not (request.user.is_authenticated and request.user.is_axis_staff),
+                # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
+                public_sale=not (request.user.is_authenticated and request.user.is_axis_staff),
+                controller_sale=is_controller(request.user),
+                emergency_contact=check_emergency_contact(data.get("emergency_contact")),
+                expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.is_authenticated and request.user.role != User.Role.CLIENT)
@@ -2734,7 +2749,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             for index, start in enumerate(stops):
                 for end in stops[index + 1:]:
                     try:
-                        fare = resolve_segment_fare(start, end)
+                        fare = sale_fare(trip, start, end, public=False)
                     except SegmentFareMissing:
                         continue
                     target = SimpleNamespace(amount=fare.amount, currency=fare.currency)
@@ -2976,6 +2991,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         idempotency_key=key,
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
+                        controller_sale=is_controller(request.user),
+                        emergency_contact=check_emergency_contact(request.data.get("emergency_contact")),
                         origin=origin,
                         destination=destination,
                         boarding_point=boarding_point,

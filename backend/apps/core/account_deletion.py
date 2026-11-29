@@ -70,9 +70,9 @@ def delete_client_account(user, password):
         raise ValidationError({"detail": reason})
     bookings = Booking.objects.filter(customer=user)
     tickets = Ticket.objects.filter(Q(customer=user) | Q(booking__customer=user))
-    tickets.update(passenger_name=ANONYMOUS_NAME, passenger_phone="")
+    tickets.update(passenger_name=ANONYMOUS_NAME, passenger_phone="", emergency_contact="")
     Passenger.objects.filter(booking__in=bookings).update(full_name=ANONYMOUS_NAME, phone="")
-    bookings.update(contact_phone="", contact_email="", buyer_ifu="")
+    bookings.update(contact_phone="", contact_email="", buyer_ifu="", emergency_contact="")
     Parcel.objects.filter(customer=user).update(
         sender_name=ANONYMOUS_NAME, sender_phone="", recipient_name=ANONYMOUS_NAME, recipient_phone="",
         pickup_recipient_identity="",

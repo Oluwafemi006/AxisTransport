@@ -115,7 +115,7 @@ class WaypointDirectionSearchTests(APITestCase):
         # Vérification du tarif segmentaire retourné dans current_fare
         trip_data = next(t for t in trips if t["id"] == self.trip_down.id)
         self.assertIsNotNone(trip_data["current_fare"])
-        self.assertEqual(trip_data["current_fare"]["amount"], 6500)
+        self.assertEqual(trip_data["current_fare"]["amount"], 7500)  # montée en cours de ligne : trajet complet
 
         # Par noms de ville
         response_names = self.client.get("/api/v1/client/trips/?origin=Savè&destination=Cotonou")
@@ -200,8 +200,8 @@ class WaypointDirectionSearchTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         quotes = response.json()
         self.assertTrue(len(quotes) >= 1)
-        # 2 passagers × 6 500 = 13 000 FCFA
-        self.assertEqual(Decimal(str(quotes[0]["amount"])), Decimal("13000"))
+        # Montée en cours de ligne avant le jour du voyage : 2 passagers × 7 500 (trajet complet)
+        self.assertEqual(Decimal(str(quotes[0]["amount"])), Decimal("15000"))
 
     def test_route_model_methods_and_line_stop_fallback(self):
         """Vérifie get_stops_sequence, has_waypoint_direction et le repli sur LineStop si RouteStop absent."""

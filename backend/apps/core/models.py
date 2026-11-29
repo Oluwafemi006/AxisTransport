@@ -285,6 +285,9 @@ class Vehicle(TimeStampedModel):
         blank=True,
         help_text="Liste configurable de sièges, ex. [{\"label\": \"1A\", \"row\": 1, \"column\": 1}]",
     )
+    # Bus : premières places gardées pour le contrôleur, et nombre de places vendables hors celles-ci (vide = toutes).
+    controller_seats = models.PositiveSmallIntegerField(default=0)
+    sellable_seats = models.PositiveSmallIntegerField(null=True, blank=True)
     state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE, db_index=True)
     base_location = models.ForeignKey(
         Location, on_delete=models.PROTECT, related_name="vehicles", null=True, blank=True
@@ -328,6 +331,8 @@ class Vehicle(TimeStampedModel):
         super().clean()
         if self.driver_required and not self.driver_available:
             raise ValidationError({"driver_required": "Un véhicule loué uniquement avec chauffeur doit avoir un chauffeur disponible."})
+        if self.capacity is not None and self.controller_seats + (self.sellable_seats or 0) > self.capacity:
+            raise ValidationError({"sellable_seats": "Places vendables et places du contrôleur dépassent la capacité."})
         labels = self.seat_labels
         if len(labels) != len(set(labels)):
             raise ValidationError({"seat_configuration": "Chaque libellé de siège doit être unique."})
@@ -509,6 +514,11 @@ class SegmentFare(TimeStampedModel):
     amount = models.PositiveIntegerField(help_text="Prix du billet en francs CFA, nombre entier.")
     currency = models.CharField(max_length=3, default="XOF")
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # Prix le jour du voyage ; vide = prix de base.
+    same_day_amount = models.PositiveIntegerField(null=True, blank=True)
+    # Réservable en ligne, par sens : `forward` = de start vers end. Le personnel vend tous les trajets.
+    online_forward = models.BooleanField(default=True)
+    online_backward = models.BooleanField(default=True)
     # Tarif retiré par l'admin : gardé pour l'historique, le tronçon n'est plus vendable.
     active = models.BooleanField(default=True)
 
@@ -542,7 +552,7 @@ class SegmentFareChange(TimeStampedModel):
     old_amount = models.PositiveIntegerField(null=True, blank=True)
     new_amount = models.PositiveIntegerField()
     # Création, retrait ou rétablissement du tarif ; vide pour un changement de prix.
-    note = models.CharField(max_length=80, blank=True)
+    note = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -640,6 +650,11 @@ class Booking(TimeStampedModel):
     customer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="bookings", null=True, blank=True)
     contact_phone = models.CharField(max_length=32, blank=True)
     contact_email = models.EmailField(blank=True)
+    # Téléphone à prévenir en cas d'urgence : demandé à chaque achat, modifiable par le personnel.
+    emergency_contact = models.CharField(max_length=32, blank=True)
+    # Montée en cours de ligne : l'agence a appelé le client pour convenir du lieu.
+    boarding_contacted_at = models.DateTimeField(null=True, blank=True)
+    boarding_contacted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.HELD, db_index=True)
     guest_token_hash = models.CharField(max_length=64, blank=True, editable=False)
     # Vente par un agent (guichet ou contrôleur) : qui a vendu. Vide pour un achat fait par le client lui-même.
@@ -822,6 +837,8 @@ class Ticket(TimeStampedModel):
     customer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="tickets", null=True, blank=True)
     passenger_name = models.CharField(max_length=160)
     passenger_phone = models.CharField(max_length=32, blank=True)
+    # Billet vendu seul (sans réservation) ; sinon le contact d'urgence est sur la réservation.
+    emergency_contact = models.CharField(max_length=32, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.HELD, db_index=True)
     qr_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     channel = models.CharField(max_length=16, choices=Channel.choices, default=Channel.ONLINE)
@@ -1516,6 +1533,17 @@ class RentalChange(models.Model):
 
     def __str__(self):
         return self.detail
+
+
+class EmergencyContactChange(models.Model):
+    """Journal des contacts d'urgence modifiés par le personnel (sans recopier les numéros)."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="emergency_changes")
+    changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
 
 
 class CashHandover(models.Model):

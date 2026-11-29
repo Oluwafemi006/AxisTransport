@@ -448,7 +448,7 @@ class OnlineBoardingTests(SegmentsTestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("La montée à Savè se fait à bord", str(response.data))
+        self.assertEqual(response.data["code"], "online_not_bookable")
         self.assertFalse(Booking.objects.exists())
 
 
@@ -459,19 +459,22 @@ class OnlineBoardingTests(SegmentsTestCase):
         response = self.client.post(
             "/api/v1/tickets/",
             {"trip": trip.pk, "seat": seat.pk, "passenger_name": "TEST", "passenger_phone": "90000098",
-             "origin": self.places["Savè"].pk, "destination": self.places["Cotonou"].pk},
+             "origin": self.places["Savè"].pk, "destination": self.places["Bohicon"].pk},
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("se fait à bord", str(response.data))
+        self.assertEqual(response.data["code"], "online_not_bookable")
 
     def test_scope_all_lists_every_priced_pair_and_flags_onboard_boarding(self):
         rows = self.client.get(SEGMENTS, {"direction": "aller", "scope": "all"}).json()["segments"]
-        self.assertEqual([(r["origin"], r["destination"], r["price_fcfa"]) for r in rows], priced_pairs(ORDER))
+        # Montées en cours de ligne sans prix propre : listées au prix du trajet complet (réservation la veille).
+        self.assertEqual([(r["origin"], r["destination"], r["price_fcfa"]) for r in rows if r["onboard_price_fcfa"]], priced_pairs(ORDER))
         flags = {(r["origin"], r["destination"]): r["online_boarding"] for r in rows}
         self.assertTrue(flags[("Parakou", "Bohicon")])
-        self.assertFalse(flags[("Savè", "Cotonou")])
-        self.assertFalse(flags[("Bohicon", "Cotonou")])
+        # Vers le terminus : réservable jusqu'à la veille ; entre deux arrêts : jamais en ligne.
+        self.assertTrue(flags[("Savè", "Cotonou")])
+        self.assertTrue(flags[("Bohicon", "Cotonou")])
+        self.assertFalse(flags[("Savè", "Bohicon")])
         # Sans le paramètre (accueil, app publiée) : inchangé.
         self.assertEqual({r["origin"] for r in self.segments()["segments"]}, {"Parakou"})
 
