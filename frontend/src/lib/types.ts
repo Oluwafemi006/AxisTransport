@@ -62,6 +62,8 @@ export interface Vehicle {
   name: string;
   registration_number: string | null;
   capacity: number | null;
+  controller_seats?: number;
+  sellable_seats?: number | null;
   seat_configuration: Array<{ label: string; row?: number; column?: number }>;
   state: "ACTIVE" | "MAINTENANCE" | "UNAVAILABLE";
   state_display: string;
@@ -106,6 +108,8 @@ export interface Trip {
   note: string;
   available_seats: number;
   current_fare: Fare | null;
+  // Achat en ligne possible pour le trajet demandé, décidé par le serveur.
+  online_sale?: { allowed: boolean; code: string | null; message: string; notice: string } | null;
 }
 
 export interface WeeklySchedule {
@@ -319,6 +323,10 @@ export interface SegmentFare {
   start_name: string;
   end_name: string;
   amount: number;
+  // Prix le jour du voyage (vide = prix de base) et réservation en ligne par sens.
+  same_day_amount: number | null;
+  online_forward: boolean;
+  online_backward: boolean;
   currency: string;
   updated_at: string;
   updated_by_name: string;

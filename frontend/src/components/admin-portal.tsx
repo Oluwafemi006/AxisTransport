@@ -11,6 +11,7 @@ import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
+import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
 
@@ -140,7 +141,7 @@ export function AdminPortal() {
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
-          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /></>}
+          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
           {tab === "points" && <BoardingPointsPanel locations={locations} onChanged={load} />}
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
@@ -831,6 +832,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [seat, setSeat] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [emergency, setEmergency] = useState("");
   const [methodId, setMethodId] = useState<number | null>(null);
   const [result, setResult] = useState<SaleResult | null>(null);
   // Numéro WhatsApp du client, facultatif : prérempli avec son téléphone, sert seulement à lui envoyer son billet.
@@ -907,7 +909,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setMethodId(null); setSaleKey(null);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -921,6 +923,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     if (!seat) { feedback.failure(null, "Choisissez un siège libre."); return; }
     if (!name.trim()) { feedback.failure(null, "Saisissez le nom du passager."); return; }
     if (!phone.trim()) { feedback.failure(null, "Saisissez le téléphone du passager."); return; }
+    if (!emergency.trim()) { feedback.failure(null, "Saisissez le contact d’urgence."); return; }
     if (boardingPoints.length > 1 && !boardingPointId) { feedback.failure(null, "Choisissez le point d’embarquement."); return; }
     if (alightingPoints.length > 1 && !alightingPointId) { feedback.failure(null, "Choisissez le point de débarquement."); return; }
     const amount = money(quote.total, quote.currency);
@@ -937,6 +940,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           seat: Number(seat),
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
+          emergency_contact: emergency.trim(),
           payment_method: quote.payment_method,
           espace: space,
           origin: String(pair.origin_id),
@@ -1134,6 +1138,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             )}
             <Input label="Nom du passager" value={name} onChange={setName} />
             <Input label="Téléphone du passager" type="tel" value={phone} onChange={setPhone} />
+            <Input label="Contact d’urgence (téléphone d’un proche)" type="tel" value={emergency} onChange={setEmergency} />
             {quotes.length > 0 && (
               <div>
                 <span className="field-label">Paiement</span>
@@ -1734,7 +1739,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
   const [form, setForm] = useState(formOf(vehicle));
   const [uploading, setUploading] = useState(false);
 
-  useEffect(() => { setForm(formOf(vehicle)); }, [vehicle]);
+  const [seatRules, setSeatRules] = useState({ controller: "", sellable: "" });
+  useEffect(() => { setForm(formOf(vehicle)); setSeatRules({ controller: String(vehicle.controller_seats ?? 0), sellable: vehicle.sellable_seats ? String(vehicle.sellable_seats) : "" }); }, [vehicle]);
 
   async function uploadPhoto(file: File | undefined) {
     if (!file) return;
@@ -1762,7 +1768,7 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
 
   async function save() {
     try {
-      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? rentalPayload(form) : {}) }) });
+      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, ...(vehicle.category === "BUS" ? { controller_seats: Number(seatRules.controller || 0), sellable_seats: seatRules.sellable ? Number(seatRules.sellable) : null } : {}), base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? rentalPayload(form) : {}) }) });
       setEditing(false);
       feedback.success(`Véhicule ${vehicle.name} enregistré.`);
       await onChanged();
@@ -1791,6 +1797,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
         <div className="mt-5 space-y-3">
           <Input label="Immatriculation" value={form.registration_number} onChange={(value) => setForm({ ...form, registration_number: value })} required={false} />
           <Input label="Capacité" type="number" value={form.capacity} onChange={(value) => setForm({ ...form, capacity: value })} required={false} />
+          {vehicle.category === "BUS" && <Input label="Premiers sièges réservés au contrôleur" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Places vendables hors sièges du contrôleur (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
           <Select label="Agence de base" value={form.base_location} onChange={(value) => setForm({ ...form, base_location: value })} options={locations.map((l) => [String(l.id), l.name])} required={false} />
           <Select label="État" value={form.state} onChange={(value) => setForm({ ...form, state: value as Vehicle["state"] })} options={[["ACTIVE", "Actif"], ["MAINTENANCE", "Maintenance"], ["UNAVAILABLE", "Indisponible"]]} />
           {vehicle.category === "BUS" && (
@@ -1895,6 +1903,7 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
     await saveSetting("boarding_lead_minutes", minutes, "Minutes entre l'embarquement et le départ", "Avance sur l’heure de départ");
   }
 
+  const [cutoff, setCutoff] = useState(() => String(settings.find((item) => item.key === "online_cutoff_time")?.value ?? ""));
   const [methodDrafts, setMethodDrafts] = useState<Record<number, { label: string; active: boolean }>>({});
   async function saveMethod(item: PaymentMethod) {
     const draft = methodDrafts[item.id];
@@ -1984,6 +1993,14 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
             <div className="flex gap-2">
               <input className="field" type="number" min="0" placeholder="Durée en minutes" value={boardingLead} onChange={(e) => setBoardingLead(e.target.value)} />
               <button onClick={() => void saveBoardingLead()} className="primary-button">Enregistrer</button>
+            </div>
+          </div>
+          <div className="card">
+            <SectionHeading eyebrow="Vente en ligne le jour du voyage" title="Heure limite d’achat" />
+            <p className="mb-3 text-sm text-slate-500">Heure du Bénin. Sans saisie : 06:00 (valeur provisoire, à confirmer).</p>
+            <div className="flex gap-2">
+              <input className="field" type="time" aria-label="Heure limite d’achat en ligne" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
+              <button onClick={() => { if (cutoff) void saveSetting("online_cutoff_time", cutoff, "Heure limite d'achat en ligne le jour du voyage", "Heure limite d’achat"); }} className="primary-button">Enregistrer</button>
             </div>
           </div>
           <div className="card">
@@ -2559,6 +2576,19 @@ function SegmentFarePanel() {
     } finally { setBusy(null); }
   }
 
+  // Prix du jour du voyage (vide = prix de base) et réservation en ligne par sens : contrôlés et journalisés par le serveur.
+  const [dayDrafts, setDayDrafts] = useState<Record<number, string>>({});
+  async function saveRules(fare: SegmentFare, patch: Record<string, unknown>) {
+    setBusy(fare.id);
+    try {
+      await apiFetch(`/segment-fares/${fare.id}/`, { method: "PATCH", body: JSON.stringify(patch) });
+      feedback.success(`${fare.label} : enregistré.`);
+      setDayDrafts(({ [fare.id]: _saved, ...rest }) => rest);
+      await load();
+    } catch (reason) { feedback.failure(reason, `${fare.label} : non enregistré.`); }
+    finally { setBusy(null); }
+  }
+
   async function create(event: FormEvent) {
     event.preventDefault();
     const typed = newFare.amount.replace(/[\s\u202f\u00a0]/g, "");
@@ -2630,7 +2660,7 @@ function SegmentFarePanel() {
         {fares === null ? <Loading /> : fares.length === 0 ? <EmptyState title="Aucun tronçon" text="La grille des prix n’est pas encore chargée." /> : (
           <div className="table-scroll">
             <table className="staff-table min-w-[620px]">
-              <thead><tr><th>Tronçon</th><th>Prix actuel</th><th>Nouveau prix</th><th /></tr></thead>
+              <thead><tr><th>Tronçon</th><th>Prix réservation</th><th>Nouveau prix</th><th>Jour du voyage</th><th>Réservable en ligne</th><th /></tr></thead>
               <tbody>
                 {fares.filter((fare) => showRetired || (fare.active && fare.start_position <= 100 && fare.end_position <= 100)).map((fare) => (
                   <tr key={fare.id} className={!fare.active || fare.start_position > 100 || fare.end_position > 100 ? "opacity-60" : undefined}>
@@ -2641,6 +2671,14 @@ function SegmentFarePanel() {
                     <td className="whitespace-nowrap">{money(fare.amount, fare.currency)}</td>
                     <td>
                       <input className="field max-w-40" inputMode="numeric" aria-label={`Nouveau prix ${fare.label}`} value={drafts[fare.id] ?? ""} onChange={(e) => setDrafts({ ...drafts, [fare.id]: e.target.value })} />
+                    </td>
+                    <td>
+                      <input className="field max-w-32" inputMode="numeric" placeholder="Prix de base" aria-label={`Prix le jour du voyage ${fare.label}`} value={dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")} onChange={(e) => setDayDrafts({ ...dayDrafts, [fare.id]: e.target.value })} />
+                      <button className="text-button" disabled={busy !== null || !fare.active} onClick={() => void saveRules(fare, { same_day_amount: (dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")).trim() })}>Enregistrer</button>
+                    </td>
+                    <td className="text-sm">
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={fare.online_forward} disabled={busy !== null} onChange={(e) => void saveRules(fare, { online_forward: e.target.checked })} />{fare.start_name} → {fare.end_name}</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={fare.online_backward} disabled={busy !== null} onChange={(e) => void saveRules(fare, { online_backward: e.target.checked })} />{fare.end_name} → {fare.start_name}</label>
                     </td>
                     <td className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">

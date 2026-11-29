@@ -228,6 +228,26 @@ export interface SegmentOffer {
   next_departure: string | null;
   // Avec scope=all : faux pour une montée à un arrêt intermédiaire (vendue à bord, pas en ligne).
   online_boarding?: boolean;
+  intermediate?: boolean;
+  advance_price_fcfa?: number | null;
+  onboard_price_fcfa?: number | null;
+  same_day_price_fcfa?: number | null;
+}
+
+// Les deux prix d'un trajet, tels que le serveur les donne : jamais un prix affiché et un autre facturé.
+export function segmentPriceLines(segment: SegmentOffer, money: (amount: number) => string): string[] {
+  const lines: string[] = [];
+  const base = segment.advance_price_fcfa ?? segment.price_fcfa;
+  if (segment.intermediate) {
+    if (segment.online_boarding) lines.push(`Réservation la veille, place garantie : ${money(base)}`);
+    const onboard = segment.same_day_price_fcfa ?? segment.onboard_price_fcfa;
+    if (onboard) lines.push(`À bord le jour du voyage : ${money(onboard)}, sous réserve de places`);
+    return lines;
+  }
+  if (!segment.online_boarding) return [money(segment.price_fcfa)];
+  lines.push(`Réservation avant le jour du voyage : ${money(base)}`);
+  if (segment.same_day_price_fcfa && segment.same_day_price_fcfa !== base) lines.push(`Le jour du voyage : ${money(segment.same_day_price_fcfa)}`);
+  return lines;
 }
 
 export type SegmentDirection = "aller" | "retour";
@@ -460,8 +480,8 @@ export function rentalIdentityError(values: RentalIdentity): string | null {
   return null;
 }
 
-// Montée à un arrêt intermédiaire : mot pour mot le texte de l'application (trip_results_screen.dart).
-export const ONBOARD_ONLY_MESSAGE = "Montée à bord, auprès du contrôleur : cette montée ne s’achète pas en ligne.";
+// Trajet non réservable en ligne : mot pour mot le texte de l'application.
+export const CONTACT_AGENCY_MESSAGE = "Ce trajet ne se réserve pas en ligne. Contactez l’agence.";
 
 // Colis enregistré au guichet : mêmes exigences que le serveur (/staff/sales/parcel/) et l'application.
 export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string };

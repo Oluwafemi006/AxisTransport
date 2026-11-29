@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CounterPanel } from "./admin-portal";
 import { TicketFinder } from "./ticket-finder";
 import { CounterRentals } from "./counter-rentals";
+import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import { DaySummaryCard, SoldToday } from "./sold-today";
 import { LoginCard } from "./login-card";
@@ -67,6 +68,7 @@ export function CounterPortal() {
       {user && <TicketFinder />}
       {user && <DaySummaryCard />}
       {user && <SoldToday />}
+      {user && <BoardingsToConfirm />}
       {user && <ParcelRegister />}
       {user && <ParcelPrices />}
       {user && <CounterRentals />}

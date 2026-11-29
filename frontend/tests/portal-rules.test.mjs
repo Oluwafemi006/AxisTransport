@@ -13,7 +13,9 @@ const source = readFileSync(path.join(here, "../src/lib/portal-rules.ts"), "utf8
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } });
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
-const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight } = await import(pathToFileURL(compiled).href);
+const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
+  segmentPriceLines,
+} = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
 
@@ -398,4 +400,17 @@ test("colis au guichet : champs, villes distinctes, 1 à 3 photos", async () => 
   assert.equal(rules.parcelFormError({ ...ok, destination: "1" }, 1), "Le départ et la destination du colis doivent être différents.");
   assert.equal(rules.parcelFormError(ok, 0), "Ajoutez 1 à 3 photos du colis.");
   assert.equal(rules.parcelFormError(ok, 4), "Ajoutez 1 à 3 photos du colis.");
+});
+
+test("prix d'un trajet : deux lignes pour une montée en cours de ligne, prix visible sans réservation en ligne", () => {
+  const money = (n) => `${n} FCFA`;
+  const base = { origin: "Savè", destination: "Cotonou", price_fcfa: 6000, onboard_price_fcfa: 6000, same_day_price_fcfa: 6000, advance_price_fcfa: 6500, online_boarding: true, intermediate: true };
+  assert.deepEqual(segmentPriceLines(base, money), [
+    "Réservation la veille, place garantie : 6500 FCFA",
+    "À bord le jour du voyage : 6000 FCFA, sous réserve de places",
+  ]);
+  assert.equal(segmentPriceLines({ ...base, onboard_price_fcfa: null, same_day_price_fcfa: null }, money).length, 1);
+  const full = { ...base, intermediate: false, price_fcfa: 6500, same_day_price_fcfa: 7000 };
+  assert.deepEqual(segmentPriceLines(full, money), ["Réservation avant le jour du voyage : 6500 FCFA", "Le jour du voyage : 7000 FCFA"]);
+  assert.deepEqual(segmentPriceLines({ ...full, online_boarding: false, price_fcfa: 3500 }, money), ["3500 FCFA"]);
 });

@@ -4,7 +4,7 @@ import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { apiFetch, apiList, changeMyPassword, clearTokens, deleteMyAccount, formatDate, getAccessToken, money, updateMyEmail, sendEmailCode, verifyEmailCode } from "@/lib/api";
-import { BOARDING_POINT_HELP, ONBOARD_ONLY_MESSAGE, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, placeChoices, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
+import { BOARDING_POINT_HELP, CONTACT_AGENCY_MESSAGE, segmentPriceLines, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, placeChoices, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
 import type { Booking, Checkout, Contact, Location, NextAvailable, Parcel, ParcelTracking, PaymentMethod, RentalBooking, Seat, Ticket, Trip, User, Vehicle } from "@/lib/types";
 import { LoginCard } from "./login-card";
 import { ClientTabBar, type ClientTab } from "./client-tab-bar";
@@ -413,7 +413,8 @@ export function ClientPortal() {
                           </span>
                           <span style={{ display: 'block', marginTop: '6px', color: 'var(--mute)', fontSize: '14px' }}>
                             {/* Montée intermédiaire : pas d'heure de passage connue, vente à bord seulement. */}
-                            {segment.online_boarding === false ? "Montée à bord, auprès du contrôleur" : segmentDepartureLabel(segment)}
+                            {segment.online_boarding === false ? "Contactez l’agence" : segmentDepartureLabel(segment)}
+                            {segmentPriceLines(segment, money).length > 0 && segment.online_boarding !== false && segmentPriceLines(segment, money).map((line) => <span key={line} style={{ display: 'block' }}>{line}</span>)}
                           </span>
                         </button>
                       ))}
@@ -631,7 +632,7 @@ export function ClientPortal() {
               {phoneHref(contact.contact_phone) && <a className="btn s" href={phoneHref(contact.contact_phone)!}>Appeler</a>}
             </div>
           </div>
-          <div className="copy">© {new Date().getFullYear()} AXIS Transport · <a href="/privacy">Politique de confidentialité</a> · <a href="/suppression-compte">Suppression de compte</a></div>
+          <div className="copy">© {new Date().getFullYear()} AXIS Transport · <a href="/privacy">Politique de confidentialité</a> · <a href="/suppression-compte">Suppression de compte</a> · <a href="/conditions-de-vente">Conditions de vente</a></div>
         </div>
       </footer>
       <ClientTabBar current={tab} onSelect={setTab} />
@@ -785,6 +786,8 @@ function Tickets({
   ]);
   const selectedSeatIds = passengers.map((p) => p.seatId).filter((id): id is number => id !== null);
   const [contactPhone, setContactPhone] = useState("");
+  const [emergencyContact, setEmergencyContact] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [pendingBooking, setPendingBooking] = useState<BookingPayload | null>(null);
   const [pendingTickets, setPendingTickets] = useState<Ticket[]>([]);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
@@ -803,9 +806,9 @@ function Tickets({
   const [message, setMessage] = useState("");
   const selectedTrip = segmentTrips.find((trip) => String(trip.id) === tripId) || trips.find((trip) => String(trip.id) === tripId);
   const effectiveOriginId = originId || searchOrigin || (selectedTrip ? String(selectedTrip.route_detail.origin) : "");
-  // Même règle que l'application et le serveur (services.reserve_booking, terminus_boarding_only) :
-  // en ligne, la montée se fait au départ du parcours ; ailleurs, elle se paie à bord.
-  const onboardOnly = !!selectedTrip && !!effectiveOriginId && String(selectedTrip.route_detail.origin) !== effectiveOriginId;
+  // Le serveur dit si ce départ s'achète en ligne pour ce trajet (règles, heure limite, montée en cours de ligne).
+  const onboardOnly = !!selectedTrip && selectedTrip.online_sale?.allowed === false;
+  const refusalMessage = selectedTrip?.online_sale?.message || CONTACT_AGENCY_MESSAGE;
   const effectiveDestId = destinationId || searchDestination || (selectedTrip ? String(selectedTrip.route_detail.destination) : "");
 
   const getActivePointsForCity = useCallback((cityIdStr: string) => {
@@ -1107,6 +1110,9 @@ function Tickets({
     const payload = {
       trip: Number(tripId),
       contact_phone: contactPhone || passengers[0]?.phone || "",
+      emergency_contact: emergencyContact.trim(),
+      // Montant affiché : le serveur refuse si le prix a changé entre-temps (minuit, réglage).
+      expected_amount: tripQuotes[0] ? Math.round(Number(tripQuotes[0].amount)) : undefined,
       origin: orig || undefined,
       destination: dest || undefined,
       boarding_point_id: boardingPointId ? Number(boardingPointId) : undefined,
@@ -1358,12 +1364,13 @@ function Tickets({
 
             {chosenSegment && !chosenSegment.online_boarding && (
               <p role="status" style={{ marginTop: '10px', padding: '12px 14px', borderRadius: '12px', background: 'var(--warnbg)', color: 'var(--warn)', fontWeight: 600 }}>
-                {chosenSegment.origin} → {chosenSegment.destination} : {money(chosenSegment.price_fcfa)}. {ONBOARD_ONLY_MESSAGE}
+                {chosenSegment.origin} → {chosenSegment.destination} : {money(chosenSegment.price_fcfa)}. {CONTACT_AGENCY_MESSAGE} <AgencyLinks />
               </p>
             )}
 
             {chosenSegment?.online_boarding && (
               <>
+                <p style={{ marginTop: '10px', fontSize: '14px' }}>{segmentPriceLines(chosenSegment, money).map((line) => <span key={line} style={{ display: 'block' }}>{line}</span>)}</p>
                 <label style={{ marginTop: '14px' }}>Départs disponibles</label>
                 {segmentTripsLoading ? (
                   <p style={{ color: 'var(--mute)' }}>Recherche des départs…</p>
@@ -1400,7 +1407,7 @@ function Tickets({
                         </div>
                         <div className="trip-cards">
                           {segmentTrips.filter((trip) => dayOf(trip.departure_at) === selectedDay).map((trip) => {
-                            const full = trip.available_seats <= 0;
+                            const full = trip.available_seats <= 0 || trip.online_sale?.allowed === false;
                             const chosen = String(trip.id) === tripId;
                             return (
                               <button key={trip.id} type="button" disabled={full} aria-pressed={chosen} className={chosen ? "trip-card on" : "trip-card"}
@@ -1410,8 +1417,8 @@ function Tickets({
                                   setFormStep(2);
                                 }}>
                                 <span className="trip-card-when">Départ {time(trip.departure_at)}</span>
-                                <span className="trip-card-seats">{full ? "Complet" : `${trip.available_seats} place${trip.available_seats > 1 ? "s" : ""}`}</span>
-                                <span className="trip-card-price">{money(chosenSegment.price_fcfa)}</span>
+                                <span className="trip-card-seats">{trip.online_sale?.allowed === false ? "Contactez l’agence" : full ? "Plus de place disponible, essayez une autre date" : `${trip.available_seats} place${trip.available_seats > 1 ? "s" : ""}`}</span>
+                                <span className="trip-card-price">{trip.current_fare ? money(trip.current_fare.amount) : ""}</span>
                               </button>
                             );
                           })}
@@ -1504,6 +1511,8 @@ function Tickets({
               onClearSeat={handleClearSeat}
               contactPhone={contactPhone}
               onContactPhoneChange={setContactPhone}
+              emergencyContact={emergencyContact}
+              onEmergencyContactChange={setEmergencyContact}
               isUserLoggedIn={Boolean(user)}
             />
             <div className="step-actions">
@@ -1569,8 +1578,15 @@ function Tickets({
             )}
             {onboardOnly && !held && !issued && (
               <p role="status" style={{ marginTop: '16px', padding: '12px 14px', borderRadius: '12px', background: 'var(--warnbg)', color: 'var(--warn)', fontWeight: 600 }}>
-                {ONBOARD_ONLY_MESSAGE}
+                {refusalMessage} <AgencyLinks />
               </p>
+            )}
+            {!held && !issued && !onboardOnly && selectedTrip?.online_sale?.notice && <p role="status" style={{ marginTop: '12px', fontWeight: 600 }}>{selectedTrip.online_sale.notice}</p>}
+            {!held && !issued && !onboardOnly && (
+              <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginTop: '14px', textTransform: 'none' }}>
+                <input type="checkbox" required checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} style={{ width: 'auto', marginTop: '4px' }} />
+                <span>J’accepte les <a href="/conditions-de-vente" target="_blank" rel="noopener">conditions de vente</a> : aucun remboursement, billet valable 15 jours, report à {money(1000)}.</span>
+              </label>
             )}
             {!held && !issued && !onboardOnly && (singleQuote ? (
               <button className="btn p" style={{ marginTop: '16px', width: '100%' }} disabled={busy || !tripId || passengers.length === 0}>
@@ -1973,6 +1989,18 @@ function Profile({ user, tickets, parcels, rentals, onAuthenticated, onLogout }:
 }
 
 // Suppression du compte : mêmes règles que l'application (mot de passe, refus tant qu'un service est en cours).
+// Numéro et WhatsApp de l'agence, saisis dans /admin ; rien n'est affiché tant qu'ils sont vides.
+function AgencyLinks() {
+  const [contact, setContact] = useState<Contact>({ contact_phone: "", contact_whatsapp: "" });
+  useEffect(() => { apiFetch<Contact>("/client/contact/", {}, false).then(setContact).catch(() => undefined); }, []);
+  return (
+    <>
+      {contact.contact_phone && <a href={phoneHref(contact.contact_phone) ?? undefined} style={{ marginRight: '12px' }}>{contact.contact_phone}</a>}
+      {contact.contact_whatsapp && <a href={whatsappHref(contact.contact_whatsapp) ?? undefined} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+    </>
+  );
+}
+
 function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
