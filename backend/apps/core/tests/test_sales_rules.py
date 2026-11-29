@@ -328,3 +328,16 @@ class SalesRulesTests(APITestCase):
         self.vehicle.sellable_seats = 42
         with self.assertRaises(ValidationError):
             self.vehicle.full_clean()
+
+    def test_migration_0036_opens_only_the_three_decided_directions(self):
+        import importlib
+
+        from django.apps import apps
+
+        SegmentFare.objects.update(online_forward=True, online_backward=True)
+        importlib.import_module("apps.core.migrations.0036_online_bookable_segments").close_others(apps, None)
+        opened = {
+            (f.start.location.name, f.end.location.name, f.online_forward, f.online_backward)
+            for f in SegmentFare.objects.all() if f.online_forward or f.online_backward
+        }
+        self.assertEqual(opened, {("Parakou", "Bohicon", True, False), ("Parakou", "Cotonou", True, True)})

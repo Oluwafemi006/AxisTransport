@@ -5,6 +5,11 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Deux tests du site cassés par les lots précédents (mot de passe, politique) | `cc/correctifs-tests-site` | Claude Code | à valider par Eddy |
+| Règles de vente serveur : deux prix, réservable en ligne par sens, montée en cours de ligne, places du contrôleur, contact d'urgence, montées à confirmer (migrations 0035, 0036) | `cc/regles-vente` | Claude Code | à valider par Eddy |
+| Règles de vente sur le site et dans /admin, conditions de vente | `cc/regles-vente-site` | Claude Code | à valider par Eddy |
+| Règles de vente dans l'application | `cc/regles-vente-app` | Claude Code | à valider par Eddy |
+| Outil de nettoyage des données de test (`purge_test_data`) | `cc/nettoyage-donnees` | Claude Code | à valider par Eddy |
 | Comptes allégés : inscription téléphone + mot de passe (le numéro est l'identifiant), e-mail vérifié par code (migration 0031), IFU acheteur retiré, recherche de billet au guichet (référence ou téléphone), terminus confirmé avant de terminer le voyage, arrêt le plus avancé dans le suivi | `cc/comptes-allege` | Claude Code | à valider par Eddy |
 | Admin journalier : tableau de bord du jour, bloc « À traiter », filtres jour / période / statut | `cc/admin-journalier` | Claude Code | à valider par Eddy |
 | Location : nom, CIP, permis, zone de circulation (migration 0032), guichet consulte et enregistre ; correctif permissions « manage » | `cc/location-champs` | Claude Code | à valider par Eddy |
