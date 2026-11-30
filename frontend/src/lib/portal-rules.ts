@@ -388,11 +388,6 @@ export function rateInput(value: string | number | null | undefined): string {
   return value === null || value === undefined || value === "" ? "" : String(Math.round(Number(value)));
 }
 
-// Véhicule de location : son nom est « Marque Modèle », saisi une seule fois.
-export function rentalVehicleName(brand: string, model: string): string {
-  return [brand, model].map((part) => part.trim()).filter(Boolean).join(" ");
-}
-
 // Jour calendaire AAAA-MM-JJ (déjà un jour du Bénin) : affiché tel quel, sans glisser d'un jour selon le fuseau de l'appareil.
 export function formatDayKey(key: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(new Date(`${key}T12:00:00Z`));

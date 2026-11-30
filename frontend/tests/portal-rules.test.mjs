@@ -424,12 +424,10 @@ test("alerte de /admin : aucun départ demain, départ sans siège, rien à sign
 });
 
 test("nombre entier positif : les frappes et collages invalides sont ignorés", async () => {
-  const { wholeNumberInput, rateInput, rentalVehicleName } = await import(pathToFileURL(compiled).href);
+  const { wholeNumberInput, rateInput } = await import(pathToFileURL(compiled).href);
   for (const bad of ["-", "-12", "1e3", "15.5", "12,5", " 4"]) assert.equal(wholeNumberInput(bad, "4"), "4");
   assert.equal(wholeNumberInput("45", "4"), "45");
   assert.equal(wholeNumberInput("", "4"), "");
   assert.equal(rateInput("15000.00"), "15000");
   assert.equal(rateInput(null), "");
-  assert.equal(rentalVehicleName(" TEST ", "Modèle "), "TEST Modèle");
-  assert.equal(rentalVehicleName("", ""), "");
 });
