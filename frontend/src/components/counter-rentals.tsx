@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { DateTimeField } from "./date-field";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -62,10 +63,10 @@ export function CounterRentals() {
           <input className="field" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01 …" />
         </label>
         <label className="block"><span className="field-label">Véhicule</span>
-          <select className="field" value={vehicle} onChange={(e) => setVehicle(e.target.value)}>
+          <SelectField className="field" value={vehicle} onChange={(e) => setVehicle(e.target.value)}>
             <option value="">Choisir</option>
             {vehicles.map((car) => <option key={car.id} value={car.id}>{car.name}</option>)}
-          </select>
+          </SelectField>
         </label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={withDriver} onChange={(e) => setWithDriver(e.target.checked)} />Avec chauffeur</label>
         <div className="grid gap-3 sm:grid-cols-2">

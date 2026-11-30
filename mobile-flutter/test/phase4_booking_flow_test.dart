@@ -269,7 +269,7 @@ void main() {
       expect(find.text('Départ de Parakou à 08:00'), findsOneWidget);
       expect(find.textContaining('Embarquement 07:30'), findsNothing);
       // Serveur sans « online_sale » : montée intermédiaire non réservable, contact de l'agence.
-      expect(find.text('Ce trajet ne se réserve pas en ligne. Contactez l’agence.'), findsOneWidget);
+      expect(find.text('Contactez l’agence.'), findsOneWidget);
       expect(find.text('Choisir ce trajet'), findsNothing);
       expect(find.text('Contactez l’agence'), findsOneWidget);
     });

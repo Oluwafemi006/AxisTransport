@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { MissedTicket } from "./ticket-report";
 import type { ReportState } from "@/lib/types";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -106,10 +107,10 @@ export function ControllerPortal() {
         <>
           <section className="card">
             <label className="field-label" htmlFor="controlledTrip">Voyage contrôlé</label>
-            <select id="controlledTrip" className="field" value={tripId} onChange={(e) => setTripId(e.target.value)}>
+            <SelectField id="controlledTrip" className="field" value={tripId} onChange={(e) => setTripId(e.target.value)}>
               <option value="">Choisir le voyage</option>
               {trips.map((trip) => <option key={trip.id} value={trip.id}>{trip.route_detail.label} · {formatDate(trip.departure_at)}</option>)}
-            </select>
+            </SelectField>
             {tripsError && (
               <div className="mt-3">
                 <Notice notice={{ text: tripsError, tone: "error" }} className="mt-0" />

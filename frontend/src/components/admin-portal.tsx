@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -556,14 +557,14 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
             <form onSubmit={saveSchedule} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block">
                 <span className="field-label">Statut du jour</span>
-                <select
+                <SelectField
                   className="field"
                   value={scheduleForm.is_active ? "1" : "0"}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, is_active: e.target.value === "1" })}
                 >
                   <option value="1">Trajet régulier assuré</option>
                   <option value="0">Aucun départ (Repos / Maintenance)</option>
-                </select>
+                </SelectField>
               </label>
 
               {scheduleForm.is_active && (
@@ -1156,10 +1157,10 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             <p className="rounded-[10px] bg-[var(--tint)] p-3 text-sm"><b>{pair.origin} → {pair.destination}</b> · prix du billet : <b>{price}</b></p>
             <label className="block">
               <span className="field-label">Départ</span>
-              <select className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
+              <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir un départ</option>
                 {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
-              </select>
+              </SelectField>
             </label>
             {selectedTrip?.departed && <p className="notice notice-error mt-2" role="alert">Ce départ est déjà parti. Vérifiez que le passager monte à un arrêt que le bus n’a pas encore passé.</p>}
             {selectedTrip && (boardingPoints.length > 0 || alightingPoints.length > 0) && (
@@ -1231,10 +1232,10 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <div className="mt-4 rounded-lg border border-slate-200 p-3">
                 <span className="field-label">WhatsApp du client (facultatif)</span>
                 <div className="flex flex-wrap gap-2">
-                  <select className="field w-auto" aria-label="Indicatif du pays" value={whatsappCode} onChange={(e) => setWhatsappCode(e.target.value)}>
+                  <SelectField className="field w-auto" aria-label="Indicatif du pays" value={whatsappCode} onChange={(e) => setWhatsappCode(e.target.value)}>
                     {PHONE_COUNTRY_CODES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
                     <option value="autre">Autre indicatif…</option>
-                  </select>
+                  </SelectField>
                   {whatsappCode === "autre" && <input className="field w-24" inputMode="tel" aria-label="Indicatif" value={otherCode} onChange={(e) => setOtherCode(e.target.value)} placeholder="+44" />}
                   <input className="field min-w-0 flex-1" inputMode="tel" aria-label="Numéro WhatsApp" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="Numéro, ex. : 01 97 00 00 00" />
                 </div>
@@ -1499,10 +1500,10 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
                   <td>
                     <span className="flex flex-wrap items-center gap-2">
                       {nextParcelStatus[parcel.status] === "ASSIGNED" && (
-                        <select className="field max-w-56" value={assignments[parcel.id] || ""} onChange={(e) => setAssignments({ ...assignments, [parcel.id]: e.target.value })}>
+                        <SelectField className="field max-w-56" value={assignments[parcel.id] || ""} onChange={(e) => setAssignments({ ...assignments, [parcel.id]: e.target.value })}>
                           <option value="">Affecter un trajet</option>
                           {tripsFor(parcel).map((trip) => <option key={trip.id} value={trip.id}>{formatDate(trip.departure_at)} · {trip.route_detail.label}</option>)}
-                        </select>
+                        </SelectField>
                       )}
                       {nextParcelStatus[parcel.status] === "PICKED_UP" && <input className="field max-w-56" placeholder="Identité / code de retrait" value={proofs[parcel.id] || ""} onChange={(e) => setProofs({ ...proofs, [parcel.id]: e.target.value })} />}
                       {nextParcelStatus[parcel.status] && <button className="secondary-button" onClick={() => void advance(parcel)}>Valider</button>}
@@ -3223,10 +3224,10 @@ function Select({ label, value, onChange, options, required = true }: { label: s
   return (
     <label className="block">
       <span className="field-label">{label}</span>
-      <select className="field" value={value} onChange={(e) => onChange(e.target.value)} required={required}>
+      <SelectField className="field" value={value} onChange={(e) => onChange(e.target.value)} required={required}>
         <option value="">Choisir</option>
         {options.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </select>
+      </SelectField>
     </label>
   );
 }

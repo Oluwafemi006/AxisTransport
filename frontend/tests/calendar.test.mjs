@@ -29,3 +29,8 @@ test("plus aucun calendrier du navigateur dans le site", () => {
   for (const file of readdirSync(new URL("../src/components", import.meta.url)).filter((name) => name.endsWith(".tsx")))
     assert.doesNotMatch(read(`components/${file}`), /<input[^>]*type="(date|datetime-local)"/, file);
 });
+test("plus aucune liste du navigateur hors du composant commun", () => {
+  for (const file of readdirSync(new URL("../src/components", import.meta.url)).filter((name) => name.endsWith(".tsx") && name !== "select-field.tsx"))
+    assert.doesNotMatch(read(`components/${file}`), /<select[\s>]/, file);
+  assert.match(read("components/select-field.tsx"), /<select ref=\{native\}[^>]*required=\{required\}/);
+});

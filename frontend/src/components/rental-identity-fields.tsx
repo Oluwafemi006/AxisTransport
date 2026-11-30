@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { useEffect, useState } from "react";
 
 import { apiList } from "@/lib/api";
@@ -29,10 +30,10 @@ export function RentalIdentityFields({ value, onChange }: { value: RentalIdentit
       {text("licence_number")}
       <div className="f" style={{ marginTop: "10px" }}>
         <label htmlFor="rental-zone">{RENTAL_IDENTITY_LABELS.zone.toUpperCase()}</label>
-        <select id="rental-zone" value={value.zone} onChange={(e) => onChange({ ...value, zone: e.target.value })} required>
+        <SelectField id="rental-zone" value={value.zone} onChange={(e) => onChange({ ...value, zone: e.target.value })} required>
           <option value="">{zones === null ? (failed ? "Liste indisponible" : "Chargement…") : zones.length ? "Choisir" : "À renseigner par l’agence"}</option>
           {(zones || []).map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
-        </select>
+        </SelectField>
       </div>
     </>
   );

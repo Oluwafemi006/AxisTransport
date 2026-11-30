@@ -66,7 +66,7 @@ test("champs de saisie à 16 px sur téléphone (Safari iPhone ne zoome plus)", 
 
 test("accueil : bouton d'inversion du départ et de l'arrivée", () => {
   const portal = readFileSync(path.join(here, "../src/components/client-portal.tsx"), "utf8");
-  assert.match(portal, /setSearchOrigin\(searchDestination\); setSearchDestination\(searchOrigin\)/);
+  assert.match(portal, /Inverser le départ et l’arrivée"\s+onClick=\{\(\) => chooseRoute\(searchDestination, searchOrigin\)\}/);
 });
 
 test("vente en ligne fermée : le motif remplace « Continuer » dès la première étape", () => {

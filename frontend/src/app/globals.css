@@ -1107,3 +1107,35 @@ footer {
 .f .agency-trip { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; padding: 18px 16px; text-align: center; background: #fff; }
 .agency-price { font-size: 24px; color: var(--navy); }
 .agency-badge { padding: 4px 16px; border: 1.5px solid var(--blue); border-radius: 999px; color: var(--blue-d); font-weight: 700; }
+
+/* Liste commune (select-field.tsx) : sous le champ sur ordinateur, feuille en bas d'écran au téléphone. */
+.f div.search-label-row { border: 0; padding: 0; background: none; }
+.select-field { position: relative; display: block; width: 100%; min-width: 0; }
+.select-field .date-field:disabled { opacity: .55; cursor: not-allowed; }
+.select-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-field .select-native { position: absolute; inset: auto 0 0 0; width: 100%; height: 1px; min-height: 0; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
+.select-list { position: fixed; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); box-shadow: 0 18px 50px rgba(8, 43, 84, .22); overflow-y: auto; max-width: none; }
+.select-list::backdrop { background: transparent; }
+.select-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 11px; background: transparent; color: var(--ink); font-size: 16px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.select-list button:hover:not(:disabled), .select-list button:focus-visible { background: var(--bg); outline: 2px solid var(--blue); outline-offset: -2px; }
+.select-list button.on { background: var(--tint); color: var(--blue-d); font-weight: 800; }
+.select-list button:disabled { color: #B3C0D1; cursor: not-allowed; }
+.select-list svg { flex: none; color: var(--blue); }
+@media (max-width: 640px) {
+  .select-list { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; max-height: 70vh !important; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 22px 22px 0 0; }
+  .select-list::backdrop { background: rgba(8, 43, 84, .45); }
+  .select-list button { min-height: 52px; }
+}
+
+/* Accueil : résultat unique sous la recherche, puis tous les trajets repliés. */
+.home-result { display: grid; justify-items: start; gap: 8px; margin-top: 18px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #fff; }
+.home-result h2 { margin: 0; }
+.home-routes summary { display: inline-block; padding: 12px 0; color: var(--blue); font-weight: 700; cursor: pointer; }
+.home-routes ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.home-routes li + li { border-top: 1px solid var(--line); }
+.home-routes li button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 16px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.home-routes li button:hover { background: var(--bg); }
+.home-routes li b { min-width: 92px; text-align: right; color: var(--navy); white-space: nowrap; }
+.route-tag { font-size: 13px; color: var(--mute); }
+.route-tag.on { color: var(--blue-d); font-weight: 800; }
+@media (max-width: 480px) { .home-routes li button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .home-routes .route-tag { grid-row: 2; } }

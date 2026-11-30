@@ -431,3 +431,19 @@ test("nombre entier positif : les frappes et collages invalides sont ignorés", 
   assert.equal(rateInput("15000.00"), "15000");
   assert.equal(rateInput(null), "");
 });
+
+test("accueil : l'arrivée dépend du départ, les trajets viennent du serveur", async () => {
+  const { arrivalChoices, findSegment } = await import(pathToFileURL(compiled).href);
+  const places = [{ id: 1, name: "TEST A" }, { id: 2, name: "TEST B" }, { id: 3, name: "TEST C" }];
+  const segments = [{ origin_id: 1, destination_id: 2 }, { origin_id: 2, destination_id: 1 }];
+  assert.deepEqual(arrivalChoices(places, segments, "1").map((p) => p.id), [2]);
+  assert.deepEqual(arrivalChoices(places, segments, "3"), []);
+  assert.deepEqual(arrivalChoices(places, [], "1").map((p) => p.id), [2, 3]);
+  assert.equal(findSegment(segments, "1", "3"), null);
+  assert.equal(findSegment(segments, "2", "1"), segments[1]);
+});
+
+test("accueil : cartes pour la vente en ligne seulement, liste complète à part", async () => {
+  const { onlineSegments } = await import(pathToFileURL(compiled).href);
+  assert.deepEqual(onlineSegments([{ online_boarding: true, n: 1 }, { online_boarding: false, n: 2 }, { n: 3 }]).map((s) => s.n), [1]);
+});
