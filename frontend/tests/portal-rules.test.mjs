@@ -452,3 +452,9 @@ test("accueil : cartes pour la vente en ligne seulement, liste complète à part
   const { onlineSegments } = await import(pathToFileURL(compiled).href);
   assert.deepEqual(onlineSegments([{ online_boarding: true, n: 1 }, { online_boarding: false, n: 2 }, { n: 3 }]).map((s) => s.n), [1]);
 });
+
+test("/admin : aucune alerte sur les trajets sans prix", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/components/admin-portal.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /Trajets sans prix|segment-fares\/missing|MissingFaresAlert/);
+});
