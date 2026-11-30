@@ -199,6 +199,7 @@ class SegmentBookingAndPricingTests(APITestCase):
     # ── 2. Savè → Cotonou = 6 500 FCFA ──────────────────────────────────────
     def test_save_to_cotonou_pricing_and_booking(self):
         """Savè → Cotonou : en ligne jusqu'à la veille au prix du trajet complet ; le personnel vend au même prix avant le jour du voyage."""
+        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
         seat = self.seats[1]
         online = self.client.post(
             CLIENT_BOOKINGS,

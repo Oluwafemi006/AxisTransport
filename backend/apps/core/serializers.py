@@ -46,6 +46,7 @@ from .services import (
     SegmentFareMissing,
     boarding_lead_minutes,
     boarding_time,
+    en_route_locations,
     rental_is_available,
     require_segment_fare,
     trip_fare,
@@ -206,12 +207,17 @@ class RouteSerializer(serializers.ModelSerializer):
 
     def get_stops(self, obj):
         seq = obj.get_stops_sequence()
+        en_route = [
+            {**point, "name": f"{point['name']} (en cours de route)"}
+            for loc in en_route_locations(obj) for point in _active_boarding_points_payload(loc)
+        ]
         return [
             {
                 "id": loc.id,
                 "name": loc.name,
                 "position": idx + 1,
-                "boarding_points": _active_boarding_points_payload(loc),
+                # Au départ du bus : aussi les points des villes traversées (montée en cours de route).
+                "boarding_points": _active_boarding_points_payload(loc) + (en_route if idx == 0 else []),
             }
             for idx, loc in enumerate(seq)
         ]
@@ -1136,7 +1142,8 @@ class PublicTicketDetailSerializer(serializers.ModelSerializer):
         return label
 
     def get_boarding_at(self, obj):
-        boarding = serialized_boarding_at(self, obj.trip) if obj.trip else None
+        # Montée en cours de route : l'heure est convenue avec l'agence, celle du départ serait fausse.
+        boarding = serialized_boarding_at(self, obj.trip) if obj.trip and not obj.boards_en_route else None
         return boarding.isoformat() if boarding else None
 
     def get_formatted_amount(self, obj):

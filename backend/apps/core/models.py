@@ -731,7 +731,15 @@ class Booking(TimeStampedModel):
         return self.destination or (self.trip.route.destination if self.trip_id and self.trip.route_id else None)
 
     @property
+    def boards_en_route(self):
+        """Billet du trajet complet dont le lieu de montée est dans une ville traversée."""
+        place = self.boarding_location
+        return bool(self.boarding_point_id and place and self.boarding_point.location_id != place.pk)
+
+    @property
     def boarding_display(self):
+        if self.boards_en_route:
+            return f"{self.boarding_point_name} (en cours de route)"
         loc = self.boarding_location
         if not loc:
             return ""
@@ -905,7 +913,15 @@ class Ticket(TimeStampedModel):
         return self.destination or (self.trip.route.destination if self.trip_id and self.trip.route_id else None)
 
     @property
+    def boards_en_route(self):
+        """Billet du trajet complet dont le lieu de montée est dans une ville traversée."""
+        place = self.boarding_location
+        return bool(self.boarding_point_id and place and self.boarding_point.location_id != place.pk)
+
+    @property
     def boarding_display(self):
+        if self.boards_en_route:
+            return f"{self.boarding_point_name} (en cours de route)"
         loc = self.boarding_location
         if not loc:
             return ""

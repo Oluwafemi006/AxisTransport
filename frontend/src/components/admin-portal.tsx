@@ -2052,13 +2052,14 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
             </div>
           </div>
           <div className="card">
-            <SectionHeading eyebrow="Vente de billets" title="Contact d’urgence" />
+            <SectionHeading eyebrow="Vente de billets" title="Règles de vente" />
             {([
               ["emergency_contact_required", "Exiger un contact d’urgence à chaque achat", "À ne suspendre qu’en dépannage : décoché, plus aucun achat (site, application, guichet, contrôleur) ne l’exige."],
               ["legacy_app_tolerated", "Accepter l’ancienne application", "Tant que tous les clients n’ont pas la nouvelle version : l’ancienne achète sans contact d’urgence ni acceptation des conditions. À décocher ensuite."],
+              ["online_intermediate_enabled", "Vendre en ligne les montées en cours de ligne", "Décoché : Savè, Glazoué, Dassa et Bohicon vers un terminus se vendent seulement par l’agence. Coché : en ligne jusqu’à la veille, au prix du trajet complet."],
             ] as const).map(([key, label, help]) => (
               <label key={key} className="mb-3 block text-sm">
-                <span className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.find((item) => item.key === key)?.value !== false} onChange={(e) => { if (e.target.checked || window.confirm(`Décocher « ${label} » ?`)) void saveSetting(key, e.target.checked, label, label); }} />{label}</span>
+                <span className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={key === "online_intermediate_enabled" ? settings.find((item) => item.key === key)?.value === true : settings.find((item) => item.key === key)?.value !== false} onChange={(e) => { if (e.target.checked || window.confirm(`Décocher « ${label} » ?`)) void saveSetting(key, e.target.checked, label, label); }} />{label}</span>
                 <span className="text-slate-500">{help}</span>
               </label>
             ))}
