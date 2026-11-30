@@ -68,3 +68,12 @@ test("accueil : bouton d'inversion du départ et de l'arrivée", () => {
   const portal = readFileSync(path.join(here, "../src/components/client-portal.tsx"), "utf8");
   assert.match(portal, /setSearchOrigin\(searchDestination\); setSearchDestination\(searchOrigin\)/);
 });
+
+test("vente en ligne fermée : le motif remplace « Continuer » dès la première étape", () => {
+  const portal = readFileSync(path.join(here, "../src/components/client-portal.tsx"), "utf8");
+  assert.match(portal, /\{tripId && !onboardOnly && \(\s*<button[^>]*>Continuer|\{tripId && !onboardOnly && \(/);
+  assert.doesNotMatch(portal, /\{tripId && \(\s*<button/);
+  assert.match(portal, /if \(onboardOnly\) setFormStep\(1\)/);
+  assert.match(portal, /agency-price[\s\S]{0,200}En agence[\s\S]{0,200}refusalMessage/);
+  assert.match(portal, /segmentTrips\.find\([^\n]*dayTrips\?\.find\([^\n]*trips\.find\(/);
+});

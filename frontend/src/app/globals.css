@@ -1102,3 +1102,8 @@ footer {
 .cal-foot { display: flex; align-items: center; gap: 18px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .cal-foot button { min-height: 44px; }
 @media (max-width: 640px) { .date-field { font-size: 16px; } }
+
+/* Trajet visible mais vendu seulement par l'agence (prix, départ, motif). */
+.f .agency-trip { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; padding: 18px 16px; text-align: center; background: #fff; }
+.agency-price { font-size: 24px; color: var(--navy); }
+.agency-badge { padding: 4px 16px; border: 1.5px solid var(--blue); border-radius: 999px; color: var(--blue-d); font-weight: 700; }
