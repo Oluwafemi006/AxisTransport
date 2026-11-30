@@ -236,6 +236,18 @@ class VehicleSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at", "photo_url", "photo_public_id"]
 
     def validate(self, attrs):
+        # Une valeur inconnue se laisse vide ; zéro ou un négatif fausserait les places ou le prix d'une location.
+        errors = {
+            key: message
+            for key, message in (
+                ("capacity", "La capacité doit être un nombre supérieur à 0."),
+                ("rental_daily_rate", "Le tarif doit être supérieur à 0 (vide s'il est inconnu)."),
+                ("rental_daily_rate_with_driver", "Le tarif doit être supérieur à 0 (vide s'il est inconnu)."),
+            )
+            if attrs.get(key) is not None and attrs[key] <= 0
+        }
+        if errors:
+            raise serializers.ValidationError(errors)
         instance = self.instance or Vehicle()
         for key, value in attrs.items():
             setattr(instance, key, value)
@@ -290,6 +302,8 @@ class FareRuleSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
     def validate(self, attrs):
+        if attrs.get("amount") is not None and attrs["amount"] <= 0:
+            raise serializers.ValidationError({"amount": "Le montant doit être supérieur à 0."})
         instance = self.instance or FareRule()
         for key, value in attrs.items():
             setattr(instance, key, value)

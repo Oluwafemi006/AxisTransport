@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Flotte : nombres négatifs refusés (écran et serveur), champs marque et modèle retirés | `cc/saisies-flotte` | Claude Code | à valider par Eddy |
 | Calendrier Axis commun à toutes les dates du site | `cc/calendrier` | Claude Code | à valider par Eddy |
 | Préparation du lancement : verrou clôture/encaissement, répétition des migrations 0035 à 0040 et du nettoyage, déroulé DEPLOY.md 5.14, alerte « aucun départ demain » | `cc/preparation-lancement` | Claude Code | à valider par Eddy |
 | Clôture de caisse : écran admin, billets + reports + colis, agent qui encaisse enregistré (migrations 0039, 0040) | `cc/b3-caisse` | Claude Code | à valider par Eddy |
