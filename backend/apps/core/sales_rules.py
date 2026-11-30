@@ -76,12 +76,12 @@ def _priced(fare, amount):
 
 def sale_fare(trip, origin, destination, *, at=None):
     """
-    Prix facturé, le même pour le public et le personnel. Montée intermédiaire vers le terminus avant le jour
-    du voyage : prix de réservation du trajet complet ; le jour du voyage : prix du tronçon.
+    Prix facturé, le même pour le public et le personnel : celui du tronçon. Exception : montées en cours de ligne
+    ouvertes en ligne par l'admin, au prix du trajet complet jusqu'à la veille.
     """
     from .services import resolve_segment_fare
 
-    if is_intermediate_boarding(trip, origin, destination) and not is_travel_day(trip, at):
+    if is_intermediate_boarding(trip, origin, destination) and not is_travel_day(trip, at) and intermediate_online():
         full = resolve_segment_fare(trip.route.origin, trip.route.destination)
         return _priced(full, full.amount)
     fare = resolve_segment_fare(origin, destination)

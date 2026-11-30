@@ -115,7 +115,12 @@ class WaypointDirectionSearchTests(APITestCase):
         # Vérification du tarif segmentaire retourné dans current_fare
         trip_data = next(t for t in trips if t["id"] == self.trip_down.id)
         self.assertIsNotNone(trip_data["current_fare"])
-        self.assertEqual(trip_data["current_fare"]["amount"], 7500)  # montée en cours de ligne : trajet complet
+        self.assertEqual(trip_data["current_fare"]["amount"], 6500)  # vendu en agence : prix du tronçon
+        # Montées en cours de ligne ouvertes par l'admin : prix du trajet complet.
+        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
+        opened = self.client.get(f"/api/v1/client/trips/?origin={self.save.id}&destination={self.cotonou.id}").json()
+        opened = opened.get("results", opened) if isinstance(opened, dict) else opened
+        self.assertEqual(next(t for t in opened if t["id"] == self.trip_down.id)["current_fare"]["amount"], 7500)
 
         # Par noms de ville
         response_names = self.client.get("/api/v1/client/trips/?origin=Savè&destination=Cotonou")
@@ -200,7 +205,13 @@ class WaypointDirectionSearchTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         quotes = response.json()
         self.assertTrue(len(quotes) >= 1)
-        # Montée en cours de ligne avant le jour du voyage : 2 passagers × 7 500 (trajet complet)
+        # Vendu en agence : 2 passagers × 6 500 (prix du tronçon).
+        self.assertEqual(Decimal(str(quotes[0]["amount"])), Decimal("13000"))
+        # Montées en cours de ligne ouvertes par l'admin : 2 × 7 500 (trajet complet).
+        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
+        quotes = self.client.get(
+            f"/api/v1/client/trips/{self.trip_down.id}/payment-quotes/?passengers=2&origin={self.save.id}&destination={self.cotonou.id}"
+        ).json()
         self.assertEqual(Decimal(str(quotes[0]["amount"])), Decimal("15000"))
 
     def test_route_model_methods_and_line_stop_fallback(self):
