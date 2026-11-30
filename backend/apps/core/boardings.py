@@ -37,9 +37,11 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
         for booking in bookings:
             place, route = booking.boarding_location, booking.trip.route
             tickets = [t for t in booking.tickets.all() if t.status in LIVE and t.trip_id == booking.trip_id]
+            if booking.boards_en_route:
+                place = booking.boarding_point.location
             if place.pk == route.origin_id or not tickets:
                 continue
-            cities.setdefault(place.name, []).append({
+            cities.setdefault(booking.boarding_point_name if booking.boards_en_route else place.name, []).append({
                 "booking": booking.pk,
                 "reference": booking.reference,
                 "names": [t.passenger_name for t in tickets],
@@ -65,13 +67,13 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
         tickets = trip.tickets.filter(status__in=LIVE).select_related("seat", "origin", "destination", "booking")
         rows = []
         for ticket in tickets:
-            origin = ticket.origin or trip.route.origin
+            origin = ticket.boarding_point.location if ticket.boards_en_route else ticket.origin or trip.route.origin
             if origin.pk == trip.route.origin_id:
                 continue
             booking = ticket.booking
             rows.append({
                 "ticket": ticket.pk, "booking": ticket.booking_id,
-                "emergency_contact": booking.emergency_contact if booking else ticket.emergency_contact, "seat": ticket.seat.number, "name": ticket.passenger_name, "city": origin.name,
+                "emergency_contact": booking.emergency_contact if booking else ticket.emergency_contact, "seat": ticket.seat.number, "name": ticket.passenger_name, "city": ticket.boarding_point_name if ticket.boards_en_route else origin.name,
                 "phone": ticket.passenger_phone or (booking.contact_phone if booking else ""),
                 "checked": ticket.status == Ticket.Status.CHECKED,
             })

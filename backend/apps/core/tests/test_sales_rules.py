@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from apps.core.axis import AXIS_FARES, AXIS_STOPS, axis_routes, set_line_stops, set_route_stops
 from apps.core.models import (
-    Booking, LineStop, Location, PaymentMethod, SaleTermsAcceptance, Seat, SegmentFare, SegmentFareChange, SystemSetting, Ticket, Trip, User, Vehicle,
+    Booking, BoardingPoint, LineStop, Location, PaymentMethod, SaleTermsAcceptance, Seat, SegmentFare, SegmentFareChange, SystemSetting, Ticket, Trip, User, Vehicle,
 )
 from apps.core.sales_rules import FULL_MESSAGE, TERMS_VERSIONS, ordinary_remaining
 from apps.core.services import generate_trip_seats, recover_expired_booking_seats, release_expired_holds, reserve_booking
@@ -193,6 +193,56 @@ class SalesRulesTests(APITestCase):
                 self.assertEqual(opened, {("Parakou", "Cotonou"), ("Parakou", "Bohicon")})
         with self.at(local(8, 12)):
             self.assertEqual(self.sell("COUNTER", "Savè", "Cotonou", self.seat(30)).status_code, 201)
+
+    # ── Trajet complet, montée en cours de route ──
+    def test_full_trip_boarding_in_a_crossed_city(self):
+        SystemSetting.objects.filter(key="online_intermediate_enabled").delete()
+        point = {
+            name: BoardingPoint.objects.create(location=self.places[name], name=f"{name} TEST", active=True)
+            for name in ("Savè", "Dassa")
+        }
+        for moment, trip, a, b, city, price in (
+            (local(9, 12), self.out, "Parakou", "Cotonou", "Savè", 6500),
+            (local(10, 5), self.out, "Parakou", "Cotonou", "Dassa", 7000),
+            (local(10, 12), self.back, "Cotonou", "Parakou", "Savè", 6500),
+        ):
+            with self.at(moment):
+                response = self.book(a, b, trip, boarding_point_id=point[city].pk)
+                self.assertEqual(response.status_code, 201, response.data)
+                booking = Booking.objects.latest("pk")
+                ticket = booking.tickets.get()
+                self.assertEqual((booking.amount, booking.origin.name, booking.boarding_point_name), (price, a, f"{city} TEST"))
+                # Place tenue depuis le départ du bus.
+                ticket.seat.refresh_from_db()
+                self.assertEqual((ticket.seat.trip_id, ticket.seat.status), (trip.pk, "HELD"))
+                self.assertEqual(ticket.boarding_display, f"{city} TEST (en cours de route)")
+                self.assertEqual(ticket.segment_label, f"{a} → {b}")
+        with self.at(local(8, 12)):
+            # Pas sur un tronçon, pas dans une ville hors du parcours, pas un point désactivé, pas à la descente.
+            other = BoardingPoint.objects.create(location=Location.objects.create(name="Hors ligne TEST"), name="X TEST", active=True)
+            self.assertEqual(self.book("Parakou", "Bohicon", boarding_point_id=point["Savè"].pk).status_code, 400)
+            self.assertEqual(self.book("Parakou", "Cotonou", boarding_point_id=other.pk).status_code, 400)
+            self.assertEqual(self.book("Parakou", "Cotonou", alighting_point_id=point["Savè"].pk).status_code, 400)
+            BoardingPoint.objects.filter(pk=point["Savè"].pk).update(active=False)
+            self.assertEqual(self.book("Parakou", "Cotonou", boarding_point_id=point["Savè"].pk).status_code, 400)
+
+    def test_en_route_points_are_offered_at_the_start_only_and_agency_is_warned(self):
+        point = BoardingPoint.objects.create(location=self.places["Savè"], name="Savè TEST", active=True)
+        with self.at(local(9, 12)):
+            rows = self.client.get("/api/v1/client/trips/", {
+                "origin": self.places["Parakou"].pk, "destination": self.places["Cotonou"].pk}).json()["results"]
+            stops = rows[0]["route_detail"]["stops"]
+            self.assertIn("Savè TEST (en cours de route)", [p["name"] for p in stops[0]["boarding_points"]])
+            self.assertNotIn(point.pk, [p["id"] for p in stops[-1]["boarding_points"]])
+            sold = self.sell("COUNTER", "Parakou", "Cotonou", self.seat(30), boarding_point_id=point.pk)
+            self.assertEqual(sold.status_code, 201, sold.data)
+            self.client.force_authenticate(self.staff["COUNTER"])
+            cities = self.client.get("/api/v1/staff/boardings/").json()["cities"]
+            self.assertEqual([c["city"] for c in cities], ["Savè TEST"])
+        with self.at(local(10, 8)):
+            self.client.force_authenticate(self.staff["CONTROLLER"])
+            seats = self.client.get("/api/v1/staff/boardings/trip/", {"trip": self.out.pk}).json()["seats"]
+            self.assertEqual([(s["city"], s["seat"]) for s in seats], [("Savè TEST", "30")])
 
     def test_catalog_shows_both_prices(self):
         rows = self.client.get("/api/v1/client/segments/", {"direction": "aller", "scope": "all"}).json()["segments"]

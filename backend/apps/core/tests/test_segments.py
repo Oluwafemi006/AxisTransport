@@ -467,7 +467,6 @@ class OnlineBoardingTests(SegmentsTestCase):
         self.assertEqual(response.data["code"], "online_not_bookable")
 
     def test_scope_all_lists_every_priced_pair_and_flags_onboard_boarding(self):
-        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
         # Montées en cours de ligne en ligne : réglage ouvert pour ce test (fermé par défaut depuis le 30/11/2026).
         SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
         rows = self.client.get(SEGMENTS, {"direction": "aller", "scope": "all"}).json()["segments"]

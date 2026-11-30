@@ -921,7 +921,7 @@ def recover_expired_booking_seats(locked_booking):
     return True
 
 
-def _resolve_single_boarding_point(location, point_or_id, role_label: str):
+def _resolve_single_boarding_point(location, point_or_id, role_label: str, other_city_ids=()):
     """
     Valide ou résout le point d'embarquement/débarquement pour `location` :
     - Si un point est fourni (instance ou identifiant), vérifie qu'il existe, appartient à `location` et est actif.
@@ -938,7 +938,7 @@ def _resolve_single_boarding_point(location, point_or_id, role_label: str):
                 point = BoardingPoint.objects.select_related("location").get(pk=int(point_or_id))
             except (ValueError, TypeError, BoardingPoint.DoesNotExist) as exc:
                 raise ValidationError(f"Point de {role_label} introuvable.") from exc
-        if point.location_id != location.pk:
+        if point.location_id != location.pk and point.location_id not in other_city_ids:
             raise ValidationError(
                 f"Le point « {point.name} » n'appartient pas à la ville de {location.name} ({role_label})."
             )
@@ -956,8 +956,16 @@ def _resolve_single_boarding_point(location, point_or_id, role_label: str):
     raise ValidationError(f"Veuillez choisir un point de {role_label} pour la ville de {location.name}.")
 
 
-def resolve_boarding_points(origin_loc, dest_loc, boarding_point=None, alighting_point=None):
-    b_point, b_name = _resolve_single_boarding_point(origin_loc, boarding_point, "embarquement")
+def en_route_locations(route):
+    """Villes traversées entre les deux terminus : on peut y monter avec un billet du trajet complet."""
+    return [loc for loc in route.get_stops_sequence()[1:-1] if loc.active]
+
+
+def resolve_boarding_points(origin_loc, dest_loc, boarding_point=None, alighting_point=None, route=None):
+    # Trajet complet : même prix et même place depuis le départ, seul le lieu de montée change.
+    full = route is not None and (origin_loc.pk, dest_loc.pk) == (route.origin_id, route.destination_id)
+    cities = {loc.pk for loc in en_route_locations(route)} if full else ()
+    b_point, b_name = _resolve_single_boarding_point(origin_loc, boarding_point, "embarquement", cities)
     a_point, a_name = _resolve_single_boarding_point(dest_loc, alighting_point, "débarquement")
     return b_point, b_name, a_point, a_name
 
@@ -1075,7 +1083,7 @@ def reserve_booking(
     check_expected_amount(expected_amount, fare.amount * len(passengers))
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
-        origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point
+        origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point, route=locked_trip.route
     )
 
     expires_at = timezone.now() + configured_hold_duration()
@@ -1253,7 +1261,7 @@ def reserve_ticket(
     check_expected_amount(expected_amount, fare.amount)
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
-        origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point
+        origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point, route=trip.route
     )
 
     expires_at = timezone.now() + configured_hold_duration()
