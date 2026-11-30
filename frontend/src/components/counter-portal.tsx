@@ -62,7 +62,7 @@ export function CounterPortal() {
     <>
     {expired && <SessionExpiredDialog title="Interface guichet" onSuccess={() => { setExpired(false); void load(); }} />}
     <StaffShell user={user}>
-      <StaffTitle eyebrow="Guichet" title="Vente de billets" />
+      <StaffTitle eyebrow="Guichet" title="Vente de billets" action={<a className="secondary-button" href="/guichet/colis">Rechercher un colis</a>} />
       {message && <Notice notice={{ text: message, tone: "error" }} className="mb-5" />}
       {user ? <CounterPanel onChanged={load} space="guichet" /> : <Loading />}
       {user && <TicketFinder />}

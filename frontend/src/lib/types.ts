@@ -255,6 +255,28 @@ export interface Parcel {
   status_history: ParcelHistory[];
 }
 
+// Recherche de colis au guichet : état, action permise et départs possibles sont décidés par le serveur.
+export interface DeskTrip { id: number; departure_at: string; label: string; bus: string }
+export interface DeskParcel {
+  id: number;
+  tracking_number: string;
+  origin: string;
+  destination: string;
+  sender_name: string;
+  sender_phone: string;
+  recipient_name: string;
+  recipient_phone: string;
+  description: string;
+  amount: number | null;
+  paid: boolean;
+  state: "waiting" | "loaded" | "road" | "arrived" | "delivered" | "cancelled";
+  state_label: string;
+  trip: DeskTrip | null;
+  action: "load" | "arrive" | "deliver" | null;
+  trips: DeskTrip[];
+  history: Array<{ label: string; at: string; by: string }>;
+}
+
 export interface RentalBooking {
   id: number;
   reference: string;

@@ -144,6 +144,7 @@ REST_FRAMEWORK = {
         # Codes de vérification de l'e-mail envoyés par compte.
         "email_code": os.environ.get("AXIS_EMAIL_CODE_RATE", "5/hour"),
         # Recherche de billet par un agent du guichet (par agent).
+        "parcel_search": os.environ.get("AXIS_PARCEL_SEARCH_RATE", "120/hour"),
         "counter_ticket_search": os.environ.get("AXIS_COUNTER_TICKET_SEARCH_RATE", "60/hour"),
         # Réservations en ligne : créations par adresse IP (large : réseaux mobiles partagés) et par téléphone.
         "booking_address": os.environ.get("AXIS_BOOKING_RATE_ADDRESS", "60/hour"),

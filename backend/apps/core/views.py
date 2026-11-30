@@ -2067,6 +2067,15 @@ class BookingViewSet(viewsets.ModelViewSet):
         return Response({"booking": self._serialized_booking(booking, request), "transactions": transactions})
 
 
+class ParcelSearchThrottle(SimpleRateThrottle):
+    """Recherches de colis par agent du guichet."""
+
+    scope = "parcel_search"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
 class ParcelViewSet(viewsets.ModelViewSet):
     queryset = Parcel.objects.select_related(
         "customer", "origin", "destination", "trip__route__origin", "trip__route__destination", "trip__vehicle"
@@ -2076,7 +2085,7 @@ class ParcelViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         # Le client ne crée jamais de colis : l'agence (guichet ou admin) l'enregistre.
-        if self.action in {"create", "update", "partial_update", "destroy", "transition"}:
+        if self.action in {"create", "update", "partial_update", "destroy", "transition", "counter_search", "counter_step"}:
             return [IsCounterOrAdmin()]
         # Encaissement et ticket : personnel (agence ou embarquement) seulement, jamais le client.
         if self.action in {"pay", "verify", "parcel_receipt"}:
@@ -2149,6 +2158,37 @@ class ParcelViewSet(viewsets.ModelViewSet):
         from . import parcel_payments
 
         return Response(parcel_payments.receipt(self.get_object()))
+
+    def get_throttles(self):
+        if self.action == "counter_search":
+            return [ParcelSearchThrottle()]
+        return super().get_throttles()
+
+    @action(detail=False, methods=["get"], url_path="counter-search")
+    def counter_search(self, request):
+        """Guichet : retrouver un colis de n'importe quelle ville, même retiré, par code, téléphone ou nom."""
+        from . import parcel_desk
+
+        query = " ".join(str(request.query_params.get("q") or "").split())[:160]
+        rows = parcel_desk.search(query)
+        if rows is None:
+            raise ValidationError({"q": ["Saisissez le code du colis (AX-COL-…), un téléphone (6 chiffres au moins) ou un nom (3 lettres au moins)."]})
+        logger.info("Recherche de colis au guichet : agent %s, requête %s, %s résultat(s).", request.user.pk, mask_query(query), len(rows))
+        return Response([parcel_desk.describe(row) for row in rows])
+
+    @action(detail=True, methods=["post"], url_path="counter-step")
+    def counter_step(self, request, pk=None):
+        """Guichet : colis chargé, arrivé ou remis. Les règles sont dans `parcel_desk.advance`."""
+        from . import parcel_desk
+
+        try:
+            parcel = parcel_desk.advance(
+                self.get_object(), request.data.get("action"), actor=request.user,
+                trip_id=request.data.get("trip"), identity=request.data.get("identity", ""),
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({"detail": " ".join(exc.messages)})
+        return Response(parcel_desk.describe(parcel))
 
     @action(detail=True, methods=["post"], permission_classes=[IsCounterOrAdmin])
     def price(self, request, pk=None):

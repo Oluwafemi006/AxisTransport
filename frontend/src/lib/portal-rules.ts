@@ -538,3 +538,12 @@ export function tomorrowAlert(info: TomorrowDepartures, departures: string[] = [
   if (info.without_seats > 0) return `Demain (${day}) : ${info.without_seats} départ(s) sans siège, invendable(s). Saisissez la capacité du bus, puis ses sièges.`;
   return "";
 }
+
+// Guichet, recherche de colis : mêmes seuils que le serveur (parcel_desk.search).
+export function parcelSearchError(query: string) {
+  const text = query.trim();
+  if (/^AX-COL-[A-Z0-9]+$/i.test(text)) return "";
+  const compact = text.replace(/[\s.()-]/g, "");
+  const valid = /^\+?\d+$/.test(compact) ? compact.replace("+", "").length >= 6 : (text.match(/\p{L}/gu) ?? []).length >= 3;
+  return valid ? "" : "Saisissez le code du colis (AX-COL-…), un téléphone (6 chiffres au moins) ou un nom (3 lettres au moins).";
+}
