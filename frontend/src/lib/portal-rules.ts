@@ -511,12 +511,14 @@ export function parcelFormError(draft: ParcelDraft, photoCount: number): string 
 // /admin : départs de demain, comptés par le serveur (annulés exclus).
 export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean };
 
-export function tomorrowAlert(info: TomorrowDepartures) {
+// `departures` : heures de tous les départs connus. Avant le tout premier voyage, l'absence de départ est normale.
+export function tomorrowAlert(info: TomorrowDepartures, departures: string[] = []) {
+  if (departures.length > 0 && departures.every((at) => beninDateKey(new Date(at)) > info.date)) return "";
   const day = formatDayKey(info.date, { weekday: "long", day: "numeric", month: "long" });
   if (info.departures === 0) {
     return info.planned
       ? `Aucun départ demain (${day}) : rien n’est en vente alors que le planning en prévoit un. Ouvrez « Planning » et cliquez sur « Générer ».`
-      : `Aucun départ demain (${day}) : le planning hebdomadaire n’en prévoit pas ce jour-là.`;
+      : `Aucun départ demain (${day}) : le planning hebdomadaire n’en prévoit pas ce jour-là. Si un car doit partir, ouvrez « Planning », « Générateur sens alterné ».`;
   }
   if (info.without_seats > 0) return `Demain (${day}) : ${info.without_seats} départ(s) sans siège, invendable(s). Saisissez la capacité du bus, puis ses sièges.`;
   return "";

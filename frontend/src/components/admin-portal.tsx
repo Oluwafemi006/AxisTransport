@@ -140,7 +140,6 @@ export function AdminPortal() {
       {dashboard && !holdMinutesConfigured(settings) && <Notice notice={{ text: "Aucune réservation possible : la durée de blocage d’un siège n’est pas saisie. Renseignez-la dans l’onglet « Tarifs & règles », bloc « Blocage d’un siège ».", tone: "error" }} className="mb-5" />}
       {dashboard && !offlinePaymentConfigured(payments) && <Notice notice={{ text: "Aucune vente en espèces possible au guichet : aucun moyen de paiement hors ligne n’est actif. Ajoutez-le dans l’onglet « Tarifs & règles », bloc « Moyens de paiement ».", tone: "error" }} className="mb-5" />}
       {dashboard && <TomorrowAlert refresh={trips} />}
-      {tab === "dashboard" && dashboard && <MissingFaresAlert />}
       {!dashboard ? <Loading /> : (
         <>
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
@@ -816,7 +815,7 @@ function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
   useEffect(() => {
     let current = true;
     const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
-      .then((info) => { if (current) setText(tomorrowAlert(info)); })
+      .then((info) => { if (current) setText(tomorrowAlert(info, refresh.map((trip) => trip.departure_at))); })
       .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
     read();
     // Portail laissé ouvert : la date change à minuit.
@@ -825,14 +824,6 @@ function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
   }, [refresh]);
   if (!text) return null;
   return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
-}
-
-// Trajets sans prix, lus sur le serveur : aucun prix n'est proposé ici.
-function MissingFaresAlert() {
-  const [missing, setMissing] = useState<MissingSegmentFare[]>([]);
-  useEffect(() => { apiFetch<MissingSegmentFare[]>("/segment-fares/missing/").then(setMissing).catch(() => undefined); }, []);
-  if (missing.length === 0) return null;
-  return <Notice notice={{ text: `Trajets sans prix, invendables à bord : ${missing.map((row) => `${row.origin} ↔ ${row.destination}`).join(", ")}. Saisissez leur prix dans « Tarifs par tronçon ».`, tone: "error" }} className="mb-5" />;
 }
 
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).
