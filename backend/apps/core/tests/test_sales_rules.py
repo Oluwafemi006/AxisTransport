@@ -43,6 +43,7 @@ class SalesRulesTests(APITestCase):
                           "online_forward": full or (a, b) == ("Parakou", "Bohicon"), "online_backward": full},
             )
         SystemSetting.objects.update_or_create(key="ticket_hold_minutes", defaults={"value": 10})
+        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
         self.vehicle = Vehicle.objects.create(category="BUS", name="Bus TEST", capacity=45, controller_seats=4, sellable_seats=40)
         self.out = Trip.objects.create(route=self.forward, vehicle=self.vehicle, departure_at=local(10, 7))
         self.back = Trip.objects.create(route=self.backward, vehicle=self.vehicle, departure_at=local(11, 7))
@@ -171,6 +172,27 @@ class SalesRulesTests(APITestCase):
         self.assertEqual(float(rows[0]["current_fare"]["amount"]), 6500)
         self.assertTrue(rows[0]["online_sale"]["allowed"])
         self.assertIn("appellera", rows[0]["online_sale"]["notice"])
+
+    def test_intermediate_online_is_closed_by_default_but_staff_still_sell(self):
+        for row in (None, False):
+            SystemSetting.objects.filter(key="online_intermediate_enabled").delete()
+            if row is not None:
+                SystemSetting.objects.create(key="online_intermediate_enabled", value=row)
+            with self.at(local(8, 12)):
+                for trip, cities, end in (
+                    (self.out, ["Savè", "Glazoué", "Dassa", "Bohicon"], "Cotonou"),
+                    (self.back, ["Savè", "Glazoué", "Dassa", "Bohicon"], "Parakou"),
+                ):
+                    for city in cities:
+                        response = self.book(city, end, trip)
+                        self.assertEqual((response.status_code, response.data["code"]), (400, "online_not_bookable"), city)
+                self.assertEqual(self.book("Parakou", "Cotonou").status_code, 201)
+                self.assertEqual(self.book("Cotonou", "Parakou", self.back).status_code, 201)
+                rows = self.client.get("/api/v1/client/segments/", {"direction": "aller", "scope": "all"}).json()["segments"]
+                opened = {(r["origin"], r["destination"]) for r in rows if r["online_boarding"]}
+                self.assertEqual(opened, {("Parakou", "Cotonou"), ("Parakou", "Bohicon")})
+        with self.at(local(8, 12)):
+            self.assertEqual(self.sell("COUNTER", "Savè", "Cotonou", self.seat(30)).status_code, 201)
 
     def test_catalog_shows_both_prices(self):
         rows = self.client.get("/api/v1/client/segments/", {"direction": "aller", "scope": "all"}).json()["segments"]

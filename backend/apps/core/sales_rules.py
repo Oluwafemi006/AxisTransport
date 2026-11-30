@@ -60,6 +60,11 @@ def online_enabled(fare, origin):
     return fare.online_forward if _is_forward(fare, origin) else fare.online_backward
 
 
+def intermediate_online():
+    """Montée en cours de ligne vendue en ligne : fermée sauf réglage « online_intermediate_enabled » (l'agence vend)."""
+    return _setting("online_intermediate_enabled", False) is True
+
+
 def is_intermediate_boarding(trip, origin, destination):
     """Montée en cours de ligne vers le terminus : seule exception ouverte en ligne, jusqu'à la veille."""
     return origin.pk != trip.route.origin_id and destination.pk == trip.route.destination_id
@@ -90,6 +95,8 @@ def online_refusal(trip, origin, destination, at=None):
     at = at or timezone.now()
     travel_day = is_travel_day(trip, at)
     if is_intermediate_boarding(trip, origin, destination):
+        if not intermediate_online():
+            return SaleRefused("online_not_bookable", f"Ce trajet ne se réserve pas en ligne. {CONTACT_AGENCY}")
         if travel_day:
             return SaleRefused(
                 "online_intermediate_same_day",

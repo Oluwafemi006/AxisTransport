@@ -44,6 +44,7 @@ from .models import (
 )
 
 from .sales_rules import (
+    intermediate_online,
     SaleRefused,
     _priced,
     check_seats,
@@ -488,6 +489,7 @@ def segment_catalog(direction, *, online=False):
         return None
 
     segments, missing = [], []
+    open_intermediate = intermediate_online()
     full = fares.get((stops[0].pk, stops[-1].pk)) if len(stops) > 1 else None
     for from_index, start in enumerate(ordered):
         if online and from_index > 0:
@@ -509,7 +511,7 @@ def segment_catalog(direction, *, online=False):
                     continue
             trip = next_trip(start.location_id, end.location_id)
             rule = full if intermediate else (fare if from_index == 0 else None)
-            bookable = bool(rule and (rule.online_forward if direction == SEGMENT_DIRECTION_FORWARD else rule.online_backward))
+            bookable = bool(rule and (not intermediate or open_intermediate) and (rule.online_forward if direction == SEGMENT_DIRECTION_FORWARD else rule.online_backward))
             segments.append(
                 {
                     **names,
