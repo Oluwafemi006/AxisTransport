@@ -806,10 +806,13 @@ function Tickets({
   const lastAutoVerify = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState("");
-  const selectedTrip = segmentTrips.find((trip) => String(trip.id) === tripId) || trips.find((trip) => String(trip.id) === tripId);
+  // Le même départ peut être connu pour un autre trajet : la réponse du trajet demandé passe avant la liste générale.
+  const selectedTrip = segmentTrips.find((trip) => String(trip.id) === tripId) || dayTrips?.find((trip) => String(trip.id) === tripId) || trips.find((trip) => String(trip.id) === tripId);
   const effectiveOriginId = originId || searchOrigin || (selectedTrip ? String(selectedTrip.route_detail.origin) : "");
   // Le serveur dit si ce départ s'achète en ligne pour ce trajet (règles, heure limite, montée en cours de ligne).
   const onboardOnly = !!selectedTrip && selectedTrip.online_sale?.allowed === false;
+  // Vente fermée : on ne fait pas saisir les passagers pour refuser à la fin.
+  useEffect(() => { if (onboardOnly) setFormStep(1); }, [onboardOnly, formStep]);
   const refusalMessage = selectedTrip?.online_sale?.message || CONTACT_AGENCY_MESSAGE;
   const effectiveDestId = destinationId || searchDestination || (selectedTrip ? String(selectedTrip.route_detail.destination) : "");
 
@@ -1434,7 +1437,15 @@ function Tickets({
             )}
 
             </>)}
-            {tripId && (
+            {onboardOnly && selectedTrip && (
+              <div className="agency-trip" role="status">
+                {selectedTrip.current_fare && <strong className="agency-price">{money(selectedTrip.current_fare.amount)}</strong>}
+                <span className="agency-badge">En agence</span>
+                <p>Départ : <b>{formatDate(selectedTrip.departure_at)}</b></p>
+                <p>{refusalMessage} <AgencyLinks /></p>
+              </div>
+            )}
+            {tripId && !onboardOnly && (
               <button type="button" className="btn p" style={{ marginTop: '16px', width: '100%' }} onClick={() => setFormStep(2)}>Continuer</button>
             )}
             </>}
