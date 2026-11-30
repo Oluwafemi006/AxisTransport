@@ -43,7 +43,7 @@ export function SelectField({ id, className, value, onChange, children, required
 
   return (
     <span className={`select-field ${(className ?? "").replace(/\bfield\b/, "")}`}>
-      <button ref={button} id={id} type="button" className="field date-field" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(true)}
+      <button ref={button} id={id} type="button" className="field date-field" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label && typeof current?.label === "string" ? `${label} : ${current.label}` : label} onClick={() => setOpen(true)}
         onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); } }}>
         <span className={`select-text${current?.value ? "" : " date-empty"}`}>{current?.label ?? "Choisir"}</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

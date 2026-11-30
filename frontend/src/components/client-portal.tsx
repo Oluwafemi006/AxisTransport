@@ -6,7 +6,7 @@ import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { apiFetch, apiList, changeMyPassword, clearTokens, deleteMyAccount, formatDate, getAccessToken, money, updateMyEmail, sendEmailCode, verifyEmailCode } from "@/lib/api";
-import { BOARDING_POINT_HELP, CONTACT_AGENCY_MESSAGE, SALES_TERMS_VERSION, segmentPriceLines, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, placeChoices, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
+import { BOARDING_POINT_HELP, CONTACT_AGENCY_MESSAGE, SALES_TERMS_VERSION, segmentPriceLines, SEGMENT_FARE_MISSING_MESSAGE, actionErrorText, beninDateKey, boardingFieldLabel, resizePassengers, segmentDepartureLabel, segmentSearchDate, type SegmentDirection, type SegmentOffer, isSegmentFareMissing, parcelBusText, needsEmailReminder, EMAIL_REMINDER_TEXT, phoneHref, arrivalChoices, findSegment, onlineSegments, searchDateError, searchError, whatsappHref } from "@/lib/portal-rules";
 import type { Booking, Checkout, Contact, Location, NextAvailable, Parcel, ParcelTracking, PaymentMethod, RentalBooking, Seat, Ticket, Trip, User, Vehicle } from "@/lib/types";
 import { LoginCard } from "./login-card";
 import { ClientTabBar, type ClientTab } from "./client-tab-bar";
@@ -147,15 +147,21 @@ export function ClientPortal() {
     return () => { cancelled = true; };
   }, [segmentsRetry]);
 
-  function pickSegment(segment: SegmentOffer) {
-    const origin = String(segment.origin_id);
-    const destination = String(segment.destination_id);
-    const date = segmentSearchDate(segment);
+  // Une paire choisie préremplit la date de son prochain départ : chaque sens ne part qu'un jour sur deux.
+  const homeSegment = findSegment(segments, searchOrigin, searchDestination);
+  function chooseRoute(origin: string, destination: string) {
+    const possible = arrivalChoices(locations, segments, origin).some((place) => String(place.id) === destination);
+    const arrival = possible ? destination : "";
+    const segment = findSegment(segments, origin, arrival);
     setSearchOrigin(origin);
-    setSearchDestination(destination);
-    setSearchDate(date);
-    void runSearch(origin, destination, date);
-    document.getElementById("prochains-departs")?.scrollIntoView({ behavior: "smooth" });
+    setSearchDestination(arrival);
+    if (segment) setSearchDate(segmentSearchDate(segment));
+    setSearchMessage("");
+  }
+
+  function pickSegment(segment: SegmentOffer) {
+    chooseRoute(String(segment.origin_id), String(segment.destination_id));
+    document.querySelector(".search")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function runSearch(searchOrigin = searchOriginValue, searchDestination = searchDestinationValue, searchDate = searchDateValue, passengers = searchPassengers, targetTab: ClientTab = "billets") {
@@ -244,46 +250,6 @@ export function ClientPortal() {
     window.setTimeout(() => document.querySelector(".search")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   }
   
-  // Derived state: Filtered Trips based on Search
-  const filteredTrips = trips.filter(trip => {
-    let match = true;
-    const stops = trip.route_detail?.stops || [];
-
-    if (searchOrigin && searchDestination) {
-      const origId = Number(searchOrigin);
-      const destId = Number(searchDestination);
-      const originIdx = stops.findIndex(s => s.id === origId || s.location_id === origId);
-      const destIdx = stops.findIndex(s => s.id === destId || s.location_id === destId);
-      if (originIdx !== -1 && destIdx !== -1) {
-        if (originIdx >= destIdx) match = false;
-      } else if (trip.route_detail.origin !== origId || trip.route_detail.destination !== destId) {
-        match = false;
-      }
-    } else if (searchOrigin) {
-      const origId = Number(searchOrigin);
-      const originIdx = stops.findIndex(s => s.id === origId || s.location_id === origId);
-      if (originIdx !== -1) {
-        if (originIdx === stops.length - 1) match = false;
-      } else if (trip.route_detail.origin !== origId) {
-        match = false;
-      }
-    } else if (searchDestination) {
-      const destId = Number(searchDestination);
-      const destIdx = stops.findIndex(s => s.id === destId || s.location_id === destId);
-      if (destIdx !== -1) {
-        if (destIdx === 0) match = false;
-      } else if (trip.route_detail.destination !== destId) {
-        match = false;
-      }
-    }
-
-    // Date du départ au Bénin (et non en UTC : un départ à 00 h 30 tombe le bon jour).
-    // Sans date recherchée, l'accueil ne montre que les départs du jour : les autres jours passent par la recherche.
-    const tripDate = beninDateKey(new Date(trip.departure_at));
-    if (tripDate !== (searchDate || beninDateKey())) match = false;
-    return match;
-  });
-
   if (user?.must_change_password) return <ForcedPasswordChange onDone={() => window.location.reload()} />;
 
   return (
@@ -348,22 +314,22 @@ export function ClientPortal() {
                 <div className="search">
                   <div className="f">
                     <label>Départ</label>
-                    <SelectField value={searchOrigin} onChange={(e) => { setSearchOrigin(e.target.value); setSearchMessage(""); }}>
+                    <SelectField aria-label="Ville de départ" value={searchOrigin} onChange={(e) => chooseRoute(e.target.value, searchDestination)}>
                       <option value="">Choisir…</option>
-                      {placeChoices(locations, searchDestination).map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
+                      {locations.map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
                     </SelectField>
                   </div>
                   <div className="f">
                     <div className="search-label-row">
                       <label>Destination</label>
                       <button type="button" className="swap-btn" aria-label="Inverser le départ et l’arrivée" title="Inverser le départ et l’arrivée"
-                        onClick={() => { setSearchOrigin(searchDestination); setSearchDestination(searchOrigin); setSearchMessage(""); }}>
+                        onClick={() => chooseRoute(searchDestination, searchOrigin)}>
                         <SwapIcon size={16} /> Inverser
                       </button>
                     </div>
-                    <SelectField value={searchDestination} onChange={(e) => { setSearchDestination(e.target.value); setSearchMessage(""); }}>
+                    <SelectField aria-label="Ville d’arrivée" value={searchDestination} onChange={(e) => chooseRoute(searchOrigin, e.target.value)}>
                       <option value="">Choisir…</option>
-                      {placeChoices(locations, searchOrigin).map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
+                      {arrivalChoices(locations, segments, searchOrigin).map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
                     </SelectField>
                   </div>
                   <div className="f">
@@ -381,13 +347,30 @@ export function ClientPortal() {
                 </div>
                 {searchMessage && <p role="alert" style={{ color: 'var(--warn)', marginTop: '10px', fontWeight: 600 }}>{searchMessage}</p>}
 
+                {homeSegment && (
+                  <section className="home-result" aria-live="polite">
+                    <h2>{homeSegment.origin} → {homeSegment.destination}</h2>
+                    {homeSegment.online_boarding === false && <strong className="agency-price">{money(homeSegment.price_fcfa)}</strong>}
+                    {homeSegment.online_boarding !== false && segmentPriceLines(homeSegment, money).map((line) => <p key={line}>{line}</p>)}
+                    <p>{segmentDepartureLabel(homeSegment)}</p>
+                    {homeSegment.online_boarding === false ? (
+                      <>
+                        <span className="agency-badge">En agence</span>
+                        <p>{CONTACT_AGENCY_MESSAGE} <AgencyLinks /></p>
+                      </>
+                    ) : homeSegment.next_departure ? (
+                      <button type="button" className="btn p" onClick={() => void runSearch()}>Réserver</button>
+                    ) : null}
+                  </section>
+                )}
+
                 <section className="section-margin" aria-labelledby="nos-trajets">
                   <div className="head">
                     <div>
-                      <h2 id="nos-trajets">Nos trajets</h2>
+                      <h2 id="nos-trajets">Réservez en ligne</h2>
                     </div>
                   </div>
-                  <p className="sub" style={{ marginBottom: '14px' }}>Touchez un trajet pour voir ses départs.</p>
+                  <p className="sub" style={{ marginBottom: '14px' }}>Touchez un trajet pour le choisir.</p>
                   {segmentsState === "loading" && segments.length === 0 ? (
                     <p style={{ color: 'var(--mute)' }}>Chargement des trajets…</p>
                   ) : segmentsState === "error" ? (
@@ -402,8 +385,9 @@ export function ClientPortal() {
                       <p>Aucun trajet n’est proposé pour le moment.</p>
                     </div>
                   ) : (
+                    <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
-                      {segments.map((segment) => (
+                      {onlineSegments(segments).map((segment) => (
                         <button
                           key={`${segment.origin_id}-${segment.destination_id}`}
                           type="button"
@@ -422,85 +406,22 @@ export function ClientPortal() {
                         </button>
                       ))}
                     </div>
-                  )}
-                </section>
-
-                <section className="section-margin" id="prochains-departs">
-                  <div className="head">
-                    <div>
-                      <h2>{searchDate ? "Départs trouvés" : "Départs du jour"}</h2>
-                      <p className="sub">{searchDate ? "Départs de la date recherchée." : "Pour un autre jour, choisissez une date dans la recherche."}</p>
-                    </div>
-                    <button style={{ background: 'none', border: 'none', color: 'var(--blue)', fontWeight: 600, fontSize: '14px', cursor: 'pointer', marginBottom: '18px' }} onClick={() => setTab("billets")}>
-                      Voir tous les départs →
-                    </button>
-                  </div>
-                  
-                  {filteredTrips.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: '36px 20px', background: '#fff', borderRadius: '16px', border: '1px dashed var(--line)', color: 'var(--mute)' }}>
-                      {nextAvailable ? (
-                        <div>
-                          <p style={{ color: 'var(--text)', fontWeight: 700, fontSize: '16px', marginBottom: '8px' }}>
-                            Aucun départ ce jour. Prochain départ pour ce trajet : {nextAvailable.formatted_date} à {nextAvailable.formatted_time}
-                          </p>
-                          <button
-                            type="button"
-                            className="btn p"
-                            style={{ marginTop: '10px' }}
-                            onClick={() => {
-                              setSearchDate(nextAvailable.date);
-                              setSearchMessage("");
-                              const query = new URLSearchParams({
-                                origin: searchOrigin,
-                                destination: searchDestination,
-                                date: nextAvailable.date,
-                              });
-                              apiFetch<Trip[] | { results: Trip[]; next_available?: NextAvailable | null }>(`/client/trips/?${query.toString()}`, {}, false)
-                                .then(payload => {
-                                  const resTrips = Array.isArray(payload) ? payload : (payload.results || []);
-                                  if (resTrips.length > 0) {
-                                    setTrips(current => {
-                                      const ids = new Set(resTrips.map(t => t.id));
-                                      return [...resTrips, ...current.filter(t => !ids.has(t.id))];
-                                    });
-                                    setPreselectedTripId(String(resTrips[0].id));
-                                  }
-                                  setNextAvailable(null);
-                                })
-                                .catch(() => undefined);
-                            }}
-                          >
-                            Voir le départ du {nextAvailable.formatted_date} à {nextAvailable.formatted_time} →
-                          </button>
-                        </div>
-                      ) : (
-                        <p>{searchDate ? "Aucun départ publié pour ces critères." : "Aucun départ aujourd’hui. Choisissez une date dans la recherche."}</p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="grid3">
-                      {filteredTrips.slice(0, 6).map((trip) => (
-                        <div key={trip.id} className="card dep">
-                          <div className="r">
-                            <h3>{trip.route_detail.label}</h3>
-                            <span className={trip.available_seats > 0 ? "pill" : "pill ex"}>
-                              {trip.available_seats > 0 ? "Places disponibles" : "Bientôt complet"}
-                            </span>
-                          </div>
-                          <div className="d">Date : {formatDate(trip.departure_at)}</div>
-                          <div className="times">
-                            <span>Départ <b>{new Date(trip.departure_at).toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit', timeZone: 'Africa/Porto-Novo'})}</b></span>
-                            {trip.arrival_at && (
-                              <span>Arrivée <b>{new Date(trip.arrival_at).toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit', timeZone: 'Africa/Porto-Novo'})}</b></span>
-                            )}
-                          </div>
-                          <div className="b">
-                            <span className="price">{trip.current_fare ? money(trip.current_fare.amount, trip.current_fare.currency) : "Sur devis"}</span>
-                            <button className="btn p s" onClick={() => { setPreselectedTripId(String(trip.id)); setTab("billets"); }}>Réserver</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    {/* L'intégralité, en lignes simples : chacun peut voir tous les prix. */}
+                    <details className="home-routes">
+                      <summary>Voir tous les trajets et les prix ({segments.length})</summary>
+                      <ul>
+                        {segments.map((segment) => (
+                          <li key={`${segment.origin_id}-${segment.destination_id}`}>
+                            <button type="button" onClick={() => pickSegment(segment)}>
+                              <span>{segment.origin} → {segment.destination}</span>
+                              <span className={segment.online_boarding === false ? "route-tag" : "route-tag on"}>{segment.online_boarding === false ? "En agence" : "Réserver"}</span>
+                              <b>{money(segment.price_fcfa)}</b>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                    </>
                   )}
                 </section>
               </main>

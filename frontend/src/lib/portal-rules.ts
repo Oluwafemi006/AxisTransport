@@ -261,6 +261,21 @@ export function segmentDepartureLabel(segment: Pick<SegmentOffer, "next_departur
   return `Prochain départ : ${day}, départ de ${segment.line_origin} à ${hour}`;
 }
 
+// Arrivées possibles depuis une ville, d'après les trajets du serveur ; trajets non chargés : toutes les autres villes.
+export function arrivalChoices<T extends PlaceChoice>(places: T[], segments: Array<Pick<SegmentOffer, "origin_id" | "destination_id">>, originId: string): T[] {
+  if (!originId || segments.length === 0) return placeChoices(places, originId);
+  return places.filter((place) => segments.some((item) => String(item.origin_id) === originId && String(item.destination_id) === String(place.id)));
+}
+
+// Cartes de l'accueil : seulement ce qui se réserve en ligne (le serveur le décide) ; le reste est dans la liste complète.
+export function onlineSegments<T extends Pick<SegmentOffer, "online_boarding">>(segments: T[]): T[] {
+  return segments.filter((item) => item.online_boarding === true);
+}
+
+export function findSegment<T extends Pick<SegmentOffer, "origin_id" | "destination_id">>(segments: T[], originId: string, destinationId: string): T | null {
+  return segments.find((item) => String(item.origin_id) === originId && String(item.destination_id) === destinationId) ?? null;
+}
+
 // Recherche préremplie : date du prochain départ (jour du Bénin), sinon aujourd'hui.
 export function segmentSearchDate(segment: Pick<SegmentOffer, "next_departure">, now: Date = new Date()): string {
   return segment.next_departure ? beninDateKey(new Date(segment.next_departure)) : beninDateKey(now);
