@@ -27,7 +27,7 @@ import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
 import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
-import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, MissingSegmentFare, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
+import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
 type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe";
 type Dashboard = {
@@ -141,7 +141,6 @@ export function AdminPortal() {
       {dashboard && !holdMinutesConfigured(settings) && <Notice notice={{ text: "Aucune réservation possible : la durée de blocage d’un siège n’est pas saisie. Renseignez-la dans l’onglet « Tarifs & règles », bloc « Blocage d’un siège ».", tone: "error" }} className="mb-5" />}
       {dashboard && !offlinePaymentConfigured(payments) && <Notice notice={{ text: "Aucune vente en espèces possible au guichet : aucun moyen de paiement hors ligne n’est actif. Ajoutez-le dans l’onglet « Tarifs & règles », bloc « Moyens de paiement ».", tone: "error" }} className="mb-5" />}
       {dashboard && <TomorrowAlert refresh={trips} />}
-      {tab === "dashboard" && dashboard && <MissingFaresAlert />}
       {!dashboard ? <Loading /> : (
         <>
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
@@ -817,7 +816,7 @@ function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
   useEffect(() => {
     let current = true;
     const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
-      .then((info) => { if (current) setText(tomorrowAlert(info)); })
+      .then((info) => { if (current) setText(tomorrowAlert(info, refresh.map((trip) => trip.departure_at))); })
       .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
     read();
     // Portail laissé ouvert : la date change à minuit.
@@ -826,14 +825,6 @@ function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
   }, [refresh]);
   if (!text) return null;
   return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
-}
-
-// Trajets sans prix, lus sur le serveur : aucun prix n'est proposé ici.
-function MissingFaresAlert() {
-  const [missing, setMissing] = useState<MissingSegmentFare[]>([]);
-  useEffect(() => { apiFetch<MissingSegmentFare[]>("/segment-fares/missing/").then(setMissing).catch(() => undefined); }, []);
-  if (missing.length === 0) return null;
-  return <Notice notice={{ text: `Trajets sans prix, invendables à bord : ${missing.map((row) => `${row.origin} ↔ ${row.destination}`).join(", ")}. Saisissez leur prix dans « Tarifs par tronçon ».`, tone: "error" }} className="mb-5" />;
 }
 
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).
@@ -2590,7 +2581,6 @@ function LinePanel({ locations, onChanged }: { locations: Location[]; onChanged:
 function SegmentFarePanel() {
   const feedback = useActionFeedback();
   const [fares, setFares] = useState<SegmentFare[] | null>(null);
-  const [missing, setMissing] = useState<MissingSegmentFare[]>([]);
   const [changes, setChanges] = useState<SegmentFareChange[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
@@ -2602,15 +2592,13 @@ function SegmentFarePanel() {
 
   const load = useCallback(async () => {
     try {
-      const [rows, log, withoutFare, line] = await Promise.all([
+      const [rows, log, line] = await Promise.all([
         apiList<SegmentFare>("/segment-fares/"),
         apiList<SegmentFareChange>("/segment-fare-changes/"),
-        apiFetch<MissingSegmentFare[]>("/segment-fares/missing/"),
         apiFetch<LineState>("/line/"),
       ]);
       setLineStops(line.stops);
       setFares(rows);
-      setMissing(withoutFare);
       setChanges(log);
       setDrafts(Object.fromEntries(rows.map((row) => [row.id, String(row.amount)])));
     } catch (reason) { setNotice(failure(reason, "Les tarifs n’ont pas pu être chargés. Réessayez.")); }
@@ -2708,14 +2696,6 @@ function SegmentFarePanel() {
       </section>
       <section className="card">
         <SectionHeading eyebrow="Mêmes prix dans les deux sens" title="Tarifs par tronçon" />
-        {missing.length > 0 && (
-          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
-            <p className="font-semibold">Trajets sans prix : invendables à bord (aucun prix décidé). Ceux qui finissent à un terminus restent réservables avant le jour du voyage, au prix du trajet complet.</p>
-            <ul className="mt-1 list-disc pl-5">
-              {missing.map((row) => <li key={`${row.origin_id}-${row.destination_id}`}>{row.origin} ↔ {row.destination}</li>)}
-            </ul>
-          </div>
-        )}
         <p className="mb-4 text-sm text-slate-500">Prix en francs CFA. Un billet déjà vendu ou une réservation en cours garde le prix du moment de la vente.</p>
         <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} />Afficher les tarifs retirés et ceux des villes retirées de la ligne</label>
         {fares === null ? <Loading /> : fares.length === 0 ? <EmptyState title="Aucun tronçon" text="La grille des prix n’est pas encore chargée." /> : (

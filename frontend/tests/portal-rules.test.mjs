@@ -421,6 +421,11 @@ test("alerte de /admin : aucun départ demain, départ sans siège, rien à sign
   assert.match(tomorrowAlert({ ...base, departures: 0 }), /Aucun départ demain.*Générer/);
   assert.match(tomorrowAlert({ ...base, departures: 0, planned: false }), /n’en prévoit pas/);
   assert.match(tomorrowAlert({ ...base, without_seats: 1 }), /sans siège/);
+  // Avant le premier voyage : rien. Dès qu'un voyage a eu lieu ou est prévu avant : l'alerte revient.
+  const none = { ...base, date: "2026-12-01", departures: 0, planned: false };
+  assert.equal(tomorrowAlert(none, ["2026-12-04T07:00:00+01:00"]), "");
+  assert.match(tomorrowAlert({ ...none, date: "2026-12-04" }, ["2026-12-04T07:00:00+01:00"]), /Aucun départ demain/);
+  assert.match(tomorrowAlert({ ...none, date: "2027-01-01" }, ["2026-12-31T07:00:00+01:00"]), /Générateur sens alterné/);
 });
 
 test("nombre entier positif : les frappes et collages invalides sont ignorés", async () => {
@@ -446,4 +451,10 @@ test("accueil : l'arrivée dépend du départ, les trajets viennent du serveur",
 test("accueil : cartes pour la vente en ligne seulement, liste complète à part", async () => {
   const { onlineSegments } = await import(pathToFileURL(compiled).href);
   assert.deepEqual(onlineSegments([{ online_boarding: true, n: 1 }, { online_boarding: false, n: 2 }, { n: 3 }]).map((s) => s.n), [1]);
+});
+
+test("/admin : aucune alerte sur les trajets sans prix", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/components/admin-portal.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /Trajets sans prix|segment-fares\/missing|MissingFaresAlert/);
 });

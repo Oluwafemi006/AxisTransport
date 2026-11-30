@@ -361,13 +361,6 @@ export interface BusPosition {
   confirmed_by: string;
 }
 
-export interface MissingSegmentFare {
-  origin_id: number;
-  origin: string;
-  destination_id: number;
-  destination: string;
-}
-
 export interface SegmentFareChange {
   id: number;
   created_at: string;

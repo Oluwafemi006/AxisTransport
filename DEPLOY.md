@@ -194,7 +194,7 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
 | Savè ↔ Bohicon | 3 000 |
 | Bohicon ↔ Cotonou | 3 000 |
 
-- **Aucun autre tronçon n'a de tarif** (Savè–Glazoué, Savè–Dassa, Glazoué–Dassa, départs depuis Glazoué ou Dassa…) : il n'est ni affiché ni vendable, et figure dans la liste « tronçons sans tarif » de l'admin.
+- **Aucun autre tronçon n'a de tarif** (Savè–Glazoué, Savè–Dassa, Glazoué–Dassa) : il n'est ni affiché ni vendable, et aucune alerte ne le signale dans l'admin. Les prix Glazoué–Bohicon, Glazoué–Cotonou, Dassa–Bohicon et Dassa–Cotonou (30/11/2026, DECISIONS.md) se saisissent dans « Tarifs par tronçon ».
 - Points d'embarquement : Parakou « Parc ALBARIKA », Bohicon « Bohicon », Cotonou « Calavi » et « Agontikon » (choix obligatoire, à la montée comme à la descente). Savè, Glazoué et Dassa : aucun point connu.
 - **Kétou et Porto-Novo** sont retirées : villes désactivées, arrêts retirés des parcours, rangs repoussés hors de la ligne (au-delà de 100). Leurs tarifs, billets, réservations et colis sont conservés. Le serveur refuse toute **nouvelle** vente vers ou depuis une ville inactive ; un billet déjà émis ne change pas.
 - Source unique dans le code : `backend/apps/core/axis.py` (arrêts, tarifs, points).
@@ -809,7 +809,7 @@ La production s'arrête à `0019`. Ces trois migrations n'ajoutent que des table
 $C exec backend python manage.py shell -c "from apps.core.models import SystemSetting; SystemSetting.objects.get_or_create(key='parcel_base_price_fcfa', defaults={'value': 2000})"
 ```
 
-Un tronçon sans tarif renvoie désormais une erreur 400 `segment_fare_missing`, sans prix de repli : contrôler l'avertissement de l'onglet « Tarifs par tronçon » après le déploiement.
+Un tronçon sans tarif renvoie désormais une erreur 400 `segment_fare_missing`, sans prix de repli : contrôler la liste de l'onglet « Tarifs par tronçon » après le déploiement.
 
 ### 5.13 À confirmer sur le VPS (non vérifiable depuis le dépôt)
 
