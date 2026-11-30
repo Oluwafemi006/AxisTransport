@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimeField } from "./date-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, formatDate, money } from "@/lib/api";
 import { beninDateKey, beninDateTimeToIso, rentalDailyRate, rentalDays, rentalFormulas, rentalPeriodError, rentalIdentityError, rentalStatusTone, type RentalIdentity } from "@/lib/portal-rules";
@@ -193,11 +194,11 @@ function RentalRequest({ vehicle, user, onAuthenticated, onBack, onSent }: {
           <p className="rental-label">DATES</p>
           <div className="f">
             <label htmlFor="rental-start">PRISE DU VÉHICULE</label>
-            <input id="rental-start" type="datetime-local" value={startsAt} min={`${today}T00:00`} onChange={(e) => setStartsAt(e.target.value)} required />
+            <DateTimeField id="rental-start" label="Prise du véhicule" value={startsAt} min={today} onChange={setStartsAt} />
           </div>
           <div className="f" style={{ marginTop: "10px" }}>
             <label htmlFor="rental-end">RETOUR DU VÉHICULE</label>
-            <input id="rental-end" type="datetime-local" value={endsAt} min={startsAt || `${today}T00:00`} onChange={(e) => setEndsAt(e.target.value)} required />
+            <DateTimeField id="rental-end" label="Retour du véhicule" value={endsAt} min={startsAt.slice(0, 10) || today} onChange={setEndsAt} />
           </div>
           <p style={{ fontSize: "12px", color: "var(--mute)", marginTop: "6px" }}>Heure du Bénin.</p>
           {periodError && <p className="rental-error">{periodError}</p>}

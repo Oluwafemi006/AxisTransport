@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "./date-field";
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, formatDate, money } from "@/lib/api";
 import { beninDateKey, formatDayKey, reportPeriodError } from "@/lib/portal-rules";
@@ -95,11 +96,11 @@ export function ReportPanel() {
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div className="f">
             <label htmlFor="report-start">Du</label>
-            <input id="report-start" type="date" value={start} max={today} onChange={(e) => setStart(e.target.value)} />
+            <DateField id="report-start" label="Du" value={start} max={today} onChange={setStart} />
           </div>
           <div className="f">
             <label htmlFor="report-end">Au</label>
-            <input id="report-end" type="date" value={end} max={today} onChange={(e) => setEnd(e.target.value)} />
+            <DateField id="report-end" label="Au" value={end} max={today} onChange={setEnd} />
           </div>
           <button type="button" className="btn p" disabled={busy} onClick={submit}>{busy ? "Patientez…" : "Afficher"}</button>
         </div>

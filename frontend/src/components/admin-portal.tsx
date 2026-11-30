@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
@@ -444,6 +445,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   async function generateAlternating(event: FormEvent) {
     event.preventDefault();
+    if (!plan.start_date) { feedback.failure(null, "Choisissez le 1er jour."); return; }
     setBusy(true);
     try {
       const result = await apiFetch<{ created: number; skipped: Array<{ date: string; reason: string }> }>("/trips/generate/", {
@@ -3213,6 +3215,7 @@ function Input({ label, value, onChange, type = "text", required = true }: { lab
       <span className="field-label">{label}</span>
       {type === "password"
         ? <PasswordInput value={value} onChange={(e) => onChange(e.target.value)} required={required} autoComplete="new-password" />
+        : type === "date" ? <DateField label={label} value={value} onChange={onChange} />
         : <input className="field" type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required} />}
     </label>
   );

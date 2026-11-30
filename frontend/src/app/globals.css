@@ -1077,3 +1077,28 @@ footer {
 .seat-choice { margin-top: 14px; display: grid; gap: 6px; justify-items: start; }
 .seat-choice small { color: var(--mute); }
 .seat-map-compact { width: 100%; max-width: 360px; }
+
+/* Calendrier commun (date-field.tsx) */
+.date-field { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; min-height: 48px; }
+.date-field svg { flex: none; color: var(--blue); }
+.date-field .date-empty { color: var(--mute); font-weight: 500; }
+.date-time { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; }
+.cal { width: min(360px, calc(100vw - 24px)); max-width: none; margin: auto; padding: 0; border: 0; border-radius: 20px; background: #fff; color: var(--ink); box-shadow: 0 24px 70px rgba(8, 43, 84, .28); }
+.cal::backdrop { background: rgba(8, 43, 84, .45); }
+.cal-body { padding: 18px 16px 14px; }
+.cal-label { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.cal-head strong { font-size: 18px; color: var(--navy); text-transform: capitalize; }
+.cal-nav { width: 44px; height: 44px; border-radius: 12px; background: var(--tint); color: var(--navy); font-size: 24px; line-height: 1; }
+.cal-nav:disabled { opacity: .35; cursor: not-allowed; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.cal-week { padding: 6px 0; text-align: center; font-size: 12px; font-weight: 700; color: var(--mute); }
+.cal-day { min-height: 44px; border-radius: 12px; border: 1.5px solid transparent; background: transparent; color: var(--ink); font-size: 16px; font-weight: 600; }
+.cal-day:hover:not(:disabled):not(.on) { background: var(--tint); }
+.cal-day.today { border-color: var(--blue); color: var(--blue-d); }
+.cal-day.on { background: var(--blue); color: #fff; }
+.cal-day:disabled { color: #B3C0D1; cursor: not-allowed; }
+.cal button:focus-visible { outline: 3px solid var(--navy); outline-offset: 1px; }
+.cal-foot { display: flex; align-items: center; gap: 18px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cal-foot button { min-height: 44px; }
+@media (max-width: 640px) { .date-field { font-size: 16px; } }

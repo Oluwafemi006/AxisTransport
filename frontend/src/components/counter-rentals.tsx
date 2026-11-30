@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimeField } from "./date-field";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { apiFetch, apiList, formatDate } from "@/lib/api";
@@ -68,8 +69,8 @@ export function CounterRentals() {
         </label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={withDriver} onChange={(e) => setWithDriver(e.target.checked)} />Avec chauffeur</label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="field-label">Prise du véhicule</span><input className="field" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></label>
-          <label className="block"><span className="field-label">Retour du véhicule</span><input className="field" type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} /></label>
+          <label className="block"><span className="field-label">Prise du véhicule</span><DateTimeField label="Prise du véhicule" value={startsAt} onChange={setStartsAt} /></label>
+          <label className="block"><span className="field-label">Retour du véhicule</span><DateTimeField label="Retour du véhicule" value={endsAt} onChange={setEndsAt} /></label>
         </div>
         <RentalIdentityFields value={identity} onChange={setIdentity} />
         <button className="primary-button" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer la demande"}</button>

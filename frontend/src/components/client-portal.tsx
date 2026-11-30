@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -365,8 +366,8 @@ export function ClientPortal() {
                     </select>
                   </div>
                   <div className="f">
-                    <label>Date de départ</label>
-                    <input type="date" min={beninToday} value={searchDate} onChange={(e) => { setSearchDate(e.target.value); setSearchMessage(""); }} />
+                    <label htmlFor="search-date">Date de départ</label>
+                    <DateField id="search-date" label="Date de départ" min={beninToday} value={searchDate} clearable onChange={(day) => { setSearchDate(day); setSearchMessage(""); }} />
                   </div>
                   <div className="f">
                     <label>Passagers</label>
