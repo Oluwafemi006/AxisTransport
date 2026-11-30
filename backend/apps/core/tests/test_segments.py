@@ -31,7 +31,7 @@ SEGMENTS = "/api/v1/client/segments/"
 TRIPS = "/api/v1/client/trips/"
 ORDER = ["Parakou", "Savè", "Glazoué", "Dassa", "Bohicon", "Cotonou"]
 GRID = {
-    ("Parakou", "Cotonou"): 7500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000, ("Parakou", "Dassa"): 5000,
+    ("Parakou", "Cotonou"): 6500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000, ("Parakou", "Dassa"): 5000,
     ("Parakou", "Savè"): 3500, ("Savè", "Cotonou"): 6000, ("Savè", "Bohicon"): 3000, ("Bohicon", "Cotonou"): 3000,
 }
 
@@ -269,7 +269,8 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         rows = self.segments_of_trip()
         self.assertEqual(
             [(row["origin"], row["destination"], int(float(row["quotes"][0]["total"]))) for row in rows],
-            priced_pairs(ORDER),
+            # Départ d'aujourd'hui : prix « jour du voyage » du trajet complet.
+            [(a, b, 7000 if (a, b) == ("Parakou", "Cotonou") else n) for a, b, n in priced_pairs(ORDER)],
         )
 
     def test_pair_without_fare_is_not_offered(self):
@@ -317,7 +318,7 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.test_segment_sale_is_charged_at_the_segment_price()
         body = self.client.get("/api/v1/staff/sales/summary/").json()
         self.assertEqual(
-            body, {"scanned_tickets": 0, "sold_tickets": 1, "parcels": 0, "cash_fcfa": 3000, "mobile_money_fcfa": 0}
+            body, {"scanned_tickets": 0, "sold_tickets": 1, "parcels": 0, "cash_fcfa": 3000, "ticket_cash_fcfa": 3000, "report_cash_fcfa": 0, "parcel_cash_fcfa": 0, "mobile_money_fcfa": 0}
         )
         other = User.objects.create_user(username="test-autre", password="secret", role=User.Role.CONTROLLER)
         self.client.force_authenticate(other)
@@ -448,7 +449,7 @@ class OnlineBoardingTests(SegmentsTestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("La montée à Savè se fait à bord", str(response.data))
+        self.assertEqual(response.data["code"], "online_not_bookable")
         self.assertFalse(Booking.objects.exists())
 
 
@@ -459,19 +460,22 @@ class OnlineBoardingTests(SegmentsTestCase):
         response = self.client.post(
             "/api/v1/tickets/",
             {"trip": trip.pk, "seat": seat.pk, "passenger_name": "TEST", "passenger_phone": "90000098",
-             "origin": self.places["Savè"].pk, "destination": self.places["Cotonou"].pk},
+             "origin": self.places["Savè"].pk, "destination": self.places["Bohicon"].pk},
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("se fait à bord", str(response.data))
+        self.assertEqual(response.data["code"], "online_not_bookable")
 
     def test_scope_all_lists_every_priced_pair_and_flags_onboard_boarding(self):
         rows = self.client.get(SEGMENTS, {"direction": "aller", "scope": "all"}).json()["segments"]
-        self.assertEqual([(r["origin"], r["destination"], r["price_fcfa"]) for r in rows], priced_pairs(ORDER))
+        # Montées en cours de ligne sans prix propre : listées au prix du trajet complet (réservation la veille).
+        self.assertEqual([(r["origin"], r["destination"], r["price_fcfa"]) for r in rows if r["onboard_price_fcfa"]], priced_pairs(ORDER))
         flags = {(r["origin"], r["destination"]): r["online_boarding"] for r in rows}
         self.assertTrue(flags[("Parakou", "Bohicon")])
-        self.assertFalse(flags[("Savè", "Cotonou")])
-        self.assertFalse(flags[("Bohicon", "Cotonou")])
+        # Vers le terminus : réservable jusqu'à la veille ; entre deux arrêts : jamais en ligne.
+        self.assertTrue(flags[("Savè", "Cotonou")])
+        self.assertTrue(flags[("Bohicon", "Cotonou")])
+        self.assertFalse(flags[("Savè", "Bohicon")])
         # Sans le paramètre (accueil, app publiée) : inchangé.
         self.assertEqual({r["origin"] for r in self.segments()["segments"]}, {"Parakou"})
 
@@ -578,7 +582,8 @@ class CounterWebSaleTests(SegmentsTestCase):
         pairs = {(row["origin"], row["destination"]) for row in options[0]["segments"]}
         self.assertIn(("Savè", "Bohicon"), pairs)
         self.assertNotIn(("Glazoué", "Dassa"), pairs)
-        self.assertFalse(any(origin in {"Glazoué", "Dassa"} for origin, _ in pairs))
+        # Sans prix propre : vendus seulement à l'avance vers le terminus, au prix du trajet complet.
+        self.assertEqual({end for origin, end in pairs if origin in {"Glazoué", "Dassa"}}, {"Cotonou"})
         seat = self.trip.seats.order_by("number").first()
         response = self.client.post(
             "/api/v1/staff/sales/sell/",

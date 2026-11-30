@@ -1,3 +1,4 @@
+import '../../../shared/contact_actions.dart';
 import '../../../core/widgets/system_insets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -463,7 +464,10 @@ class _TripResultCard extends ConsumerWidget {
     final fare = trip.currentFare;
     // Montée ailleurs qu'au départ du bus : vendue à bord par le contrôleur, pas en ligne (validé par le boss).
     final originId = search?.originId;
-    final onboardOnly = originId != null && trip.route.origin != null && trip.route.origin!.id != originId;
+    // Le serveur dit si ce départ s'achète en ligne ; sans cette information, l'ancienne règle du terminus.
+    final onboardOnly = trip.onlineAllowed == null
+        ? originId != null && trip.route.origin != null && trip.route.origin!.id != originId
+        : !trip.onlineAllowed!;
     final bookable = fare != null && trip.availableSeats >= passengers && !onboardOnly;
     final departure = DateFormat.Hm('fr_FR').format(trip.departureAt);
     // Heure d'embarquement = champ boardingAt du serveur ou départ − 30 min à l'affichage.
@@ -593,15 +597,21 @@ class _TripResultCard extends ConsumerWidget {
             ],
           ),
 
+          if (!onboardOnly && trip.onlineNotice.isNotEmpty) ...[
+            const SizedBox(height: AxisSpacing.s12),
+            Text(trip.onlineNotice, style: Theme.of(context).textTheme.bodySmall),
+          ],
           if (onboardOnly) ...[
             const SizedBox(height: AxisSpacing.s12),
             Text(
-              'Montée à bord, auprès du contrôleur : cette montée ne s’achète pas en ligne.',
+              trip.onlineMessage.isEmpty ? 'Ce trajet ne se réserve pas en ligne. Contactez l’agence.' : trip.onlineMessage,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.axis.warningText,
                     fontWeight: FontWeight.w600,
                   ),
             ),
+            const SizedBox(height: AxisSpacing.s8),
+            const ContactActions(),
           ],
           const SizedBox(height: AxisSpacing.s12),
           AxisButton(
@@ -620,7 +630,7 @@ class _TripResultCard extends ConsumerWidget {
                   }
                 : null,
             label: onboardOnly
-                ? 'Montée à bord'
+                ? 'Contactez l’agence'
                 : trip.availableSeats < passengers
                 ? 'Complet'
                 : fare == null

@@ -131,6 +131,7 @@ class AboutScreen extends StatelessWidget {
           const ListTile(title: Text('Version'), subtitle: Text(appVersion, key: Key('about-version'))),
           if (site.isNotEmpty) ...[
             link('Politique de confidentialité', '/privacy', 'about-privacy'),
+            link('Conditions de vente', '/conditions-de-vente', 'about-terms'),
             link('Suppression de compte', '/suppression-compte', 'about-deletion'),
           ],
         ],

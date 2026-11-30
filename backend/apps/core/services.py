@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError as ApiValidationError
 
+from .cash_lock import lock_for_collection
 from .models import (
     TripStopArrival,
     BoardingPoint,
@@ -40,6 +41,17 @@ from .models import (
     Tax,
     Vehicle,
     WeeklySchedule,
+)
+
+from .sales_rules import (
+    SaleRefused,
+    _priced,
+    check_seats,
+    controller_seat_ids,
+    fare_amount,
+    online_refusal,
+    ordinary_remaining,
+    sale_fare,
 )
 
 
@@ -411,6 +423,20 @@ def require_segment_fare(origin, destination):
     return resolve_segment_fare(origin_loc, dest_loc)
 
 
+def require_online_price(origin, destination):
+    """Trajet recherché : prix du tronçon, ou celui du trajet complet pour une montée en cours de ligne vers un terminus."""
+    try:
+        return require_segment_fare(origin, destination)
+    except SegmentFareMissing:
+        start, end = resolve_location(origin), resolve_location(destination)
+        stops = list(LineStop.objects.filter(location__active=True).order_by("position"))
+        ends = [stops[0], stops[-1]] if len(stops) > 1 else []
+        target = next((stop for stop in ends if stop.location_id == end.pk), None)
+        if target is None or not any(stop.location_id == start.pk for stop in stops):
+            raise
+        return resolve_segment_fare(ends[0].location, ends[1].location)
+
+
 def trip_fare(trip):
     """
     Prix du billet pour un départ : celui du tronçon de la grille entre le départ et l'arrivée du parcours
@@ -418,7 +444,19 @@ def trip_fare(trip):
     Pas de prix dans la grille : départ non vendable (ImproperlyConfigured), sans prix de repli.
     """
     fare = resolve_segment_fare(trip.route.origin, trip.route.destination)
-    return SimpleNamespace(id=fare.id, name=fare.label, amount=Decimal(fare.amount), currency=fare.currency)
+    return _priced(fare, fare_amount(fare, trip))
+
+
+def fare_day_price(fare):
+    return (fare.same_day_amount or fare.amount) if fare else None
+
+
+def check_expected_amount(expected, amount):
+    """Montant affiché au client, s'il est envoyé : un prix qui a changé (minuit, réglage) n'est jamais facturé en silence."""
+    if expected in (None, ""):
+        return
+    if int(expected) != int(amount):
+        raise SaleRefused("price_changed", f"Le prix a changé : {int(amount)} FCFA. Vérifiez-le avant de continuer.")
 
 
 def segment_catalog(direction, *, online=False):
@@ -450,6 +488,7 @@ def segment_catalog(direction, *, online=False):
         return None
 
     segments, missing = [], []
+    full = fares.get((stops[0].pk, stops[-1].pk)) if len(stops) > 1 else None
     for from_index, start in enumerate(ordered):
         if online and from_index > 0:
             break
@@ -462,16 +501,26 @@ def segment_catalog(direction, *, online=False):
             }
             first, second = (start, end) if start.position < end.position else (end, start)
             fare = fares.get((first.pk, second.pk))
+            intermediate = from_index > 0 and end is ordered[-1]
             if fare is None:
                 missing.append(names)
-                continue
+                # Réservable la veille au prix du trajet complet même sans prix propre (ex. Dassa vers le terminus).
+                if not intermediate or full is None:
+                    continue
             trip = next_trip(start.location_id, end.location_id)
+            rule = full if intermediate else (fare if from_index == 0 else None)
+            bookable = bool(rule and (rule.online_forward if direction == SEGMENT_DIRECTION_FORWARD else rule.online_backward))
             segments.append(
                 {
                     **names,
-                    "price_fcfa": fare.amount,
+                    "price_fcfa": fare.amount if fare else full.amount,
+                    "onboard_price_fcfa": fare_day_price(fare),
                     # Montée achetable en ligne : au terminus du sens seulement ; ailleurs, à bord auprès du contrôleur.
-                    "online_boarding": from_index == 0,
+                    "online_boarding": bookable,
+                    "same_day_price_fcfa": fare_day_price(fare),
+                    # Montée en cours de ligne : réservation jusqu'à la veille, au prix du trajet complet.
+                    "intermediate": intermediate,
+                    "advance_price_fcfa": full.amount if intermediate and bookable else (fare.amount if fare else None),
                     "next_departure": timezone.localtime(trip.departure_at) if trip else None,
                     # Ville d'où part le bus : son parcours réel, sinon le terminus du sens.
                     "line_origin": trip.route.origin.name if trip else ordered[0].location.name,
@@ -567,7 +616,10 @@ def update_segment_fare(fare, amount, *, actor):
 
 
 def release_expired_holds(at=None):
+    from .ticket_reports import release_report_holds
+
     at = at or timezone.now()
+    release_report_holds(at)
     with transaction.atomic():
         tickets = list(
             Ticket.objects.select_for_update()
@@ -804,10 +856,16 @@ def recover_expired_booking_seats(locked_booking):
         else:
             needs_reassignment.append(ticket)
 
+    # Places vendables : celles que cette réservation reprend ne comptent pas contre elle-même.
+    reserved_ids = controller_seat_ids(locked_trip, all_seats)
+    ordinary = sum(1 for pk in reclaimed_seat_ids if pk not in reserved_ids) + len(needs_reassignment)
+    if ordinary > ordinary_remaining(locked_trip, all_seats, ignoring=reclaimed_seat_ids):
+        return False
+
     if needs_reassignment:
         free_pool = [
             s for s in all_seats
-            if s.status == Seat.Status.AVAILABLE and s.pk not in reclaimed_seat_ids
+            if s.status == Seat.Status.AVAILABLE and s.pk not in reclaimed_seat_ids and s.pk not in reserved_ids
         ]
         passenger_types = [
             t.passenger.passenger_type if t.passenger_id else Passenger.Type.ADULT
@@ -918,11 +976,15 @@ def reserve_booking(
     destination=None,
     boarding_point=None,
     alighting_point=None,
-    terminus_boarding_only=False,
+    public_sale=False,
+    controller_sale=False,
+    emergency_contact="",
+    expected_amount=None,
 ):
     """
     Reserve all seats for a group or none of them.
-    `terminus_boarding_only` : vente en ligne, montée au départ du parcours seulement (les autres montées se font à bord).
+    `public_sale` : achat en ligne par un client, soumis à sales_rules.online_refusal.
+    `controller_sale` : seul le contrôleur peut attribuer les places qui lui sont réservées.
     Départ déjà parti : refusé, sauf `allow_departed` (vente du personnel), et alors seulement s'il part aujourd'hui.
     """
     if not 1 <= len(passengers) <= 8:
@@ -948,6 +1010,10 @@ def reserve_booking(
     if any(seats_by_pk[seat_id].status != Seat.Status.AVAILABLE for seat_id in chosen_seat_ids):
         raise ValidationError(SEAT_JUST_TAKEN_MESSAGE)
 
+    reserved_ids = check_seats(
+        locked_trip, all_trip_seats, chosen_seat_ids, len(passengers) - len(chosen_seat_ids), controller=controller_sale
+    )
+
     for item in passengers:
         passenger_type = item.get("passenger_type", Passenger.Type.ADULT)
         if passenger_type not in Passenger.Type.values:
@@ -965,7 +1031,7 @@ def reserve_booking(
         chosen_set = set(chosen_seat_ids)
         free_pool = [
             s for s in all_trip_seats
-            if s.status == Seat.Status.AVAILABLE and s.pk not in chosen_set
+            if s.status == Seat.Status.AVAILABLE and s.pk not in chosen_set and s.pk not in reserved_ids
         ]
         unassigned_types = [
             passengers[idx].get("passenger_type", Passenger.Type.ADULT)
@@ -999,11 +1065,12 @@ def reserve_booking(
         raise ValidationError(
             f"Le trajet {locked_trip.route.label} ne dessert pas le tronçon {origin_loc.name} vers {dest_loc.name} dans ce sens."
         )
-    if terminus_boarding_only and origin_loc.pk != locked_trip.route.origin_id:
-        raise ValidationError(f"La montée à {origin_loc.name} se fait à bord, auprès du contrôleur.")
-
-    seg_fare = resolve_segment_fare(origin_loc, dest_loc)
-    fare = SimpleNamespace(id=seg_fare.id, name=seg_fare.label, amount=Decimal(seg_fare.amount), currency=seg_fare.currency)
+    if public_sale:
+        refusal = online_refusal(locked_trip, origin_loc, dest_loc)
+        if refusal:
+            raise refusal
+    fare = sale_fare(locked_trip, origin_loc, dest_loc)
+    check_expected_amount(expected_amount, fare.amount * len(passengers))
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
         origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point
@@ -1016,6 +1083,7 @@ def reserve_booking(
         customer=customer,
         contact_phone=contact_phone,
         contact_email=contact_email,
+        emergency_contact=emergency_contact,
         guest_token_hash=hash_guest_token(guest_token) if guest_token else "",
         sold_by=sold_by,
         idempotency_key=idempotency_key,
@@ -1126,7 +1194,10 @@ def reserve_ticket(
     destination=None,
     boarding_point=None,
     alighting_point=None,
-    terminus_boarding_only=False,
+    public_sale=False,
+    controller_sale=False,
+    emergency_contact="",
+    expected_amount=None,
 ):
     if trip.status not in {Trip.Status.SCHEDULED, Trip.Status.BOARDING}:
         raise ValidationError("Ce trajet n'accepte pas de nouvelle réservation.")
@@ -1146,6 +1217,9 @@ def reserve_ticket(
         locked_seat.refresh_from_db()
     if locked_seat.status != Seat.Status.AVAILABLE:
         raise ValidationError("Ce siège n'est plus disponible.")
+    # Verrou du voyage : deux ventes simultanées ne dépassent pas le nombre de places vendables.
+    Trip.objects.select_for_update().get(pk=trip.pk)
+    check_seats(trip, list(trip.seats.all()), [locked_seat.pk], 0, controller=controller_sale)
 
     origin_loc = resolve_location(origin) if origin else None
     dest_loc = resolve_location(destination) if destination else None
@@ -1169,11 +1243,12 @@ def reserve_ticket(
         raise ValidationError(
             f"Le trajet {trip.route.label} ne dessert pas le tronçon {origin_loc.name} vers {dest_loc.name} dans ce sens."
         )
-    if terminus_boarding_only and origin_loc.pk != trip.route.origin_id:
-        raise ValidationError(f"La montée à {origin_loc.name} se fait à bord, auprès du contrôleur.")
-
-    seg_fare = resolve_segment_fare(origin_loc, dest_loc)
-    fare = SimpleNamespace(id=seg_fare.id, name=seg_fare.label, amount=Decimal(seg_fare.amount), currency=seg_fare.currency)
+    if public_sale:
+        refusal = online_refusal(trip, origin_loc, dest_loc)
+        if refusal:
+            raise refusal
+    fare = sale_fare(trip, origin_loc, dest_loc)
+    check_expected_amount(expected_amount, fare.amount)
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
         origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point
@@ -1186,6 +1261,7 @@ def reserve_ticket(
         customer=customer,
         passenger_name=passenger_name,
         passenger_phone=passenger_phone,
+        emergency_contact=emergency_contact,
         channel=channel,
         origin=origin_loc,
         destination=dest_loc,
@@ -1227,6 +1303,12 @@ def transition_ticket(ticket, to_status, *, actor=None, note="", manual=False):
     return locked
 
 
+def is_cash(payment_method):
+    from .payments import ONLINE_PROVIDERS
+
+    return payment_method.code.upper() not in ONLINE_PROVIDERS
+
+
 @transaction.atomic
 def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, external_reference=""):
     require_receipt(receipt, ticket_id=ticket.pk, booking_id=ticket.booking_id)
@@ -1238,6 +1320,8 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
     if locked.reservation_expires_at and locked.reservation_expires_at <= timezone.now():
         transition_ticket(locked, Ticket.Status.EXPIRED, actor=actor)
         raise ValidationError("La réservation temporaire a expiré.")
+    collector = receipt.recorded_by if receipt.source == PaymentReceipt.Source.COUNTER and is_cash(payment_method) else None
+    lock_for_collection(collector)
     payment = Transaction.objects.create(
         payment_method=payment_method,
         amount=locked.amount,
@@ -1245,31 +1329,11 @@ def pay_and_issue_ticket(ticket, *, payment_method, receipt, actor=None, externa
         status=Transaction.Status.SUCCEEDED,
         ticket=locked,
         external_reference=external_reference,
+        collected_by=collector,
     )
     locked = transition_ticket(locked, Ticket.Status.PAID, actor=actor, note=f"Paiement {payment.reference}")
     locked = transition_ticket(locked, Ticket.Status.ISSUED, actor=actor, note="Émission après paiement confirmé")
     return locked, payment
-
-
-def configured_report_days():
-    """
-    Jours pendant lesquels un billet non scanné reste valable après son départ (« ticket_report_days »).
-    Réglage absent ou invalide : aucun report, le billet ne se scanne que le jour prévu.
-    """
-    try:
-        days = int(SystemSetting.objects.get(key="ticket_report_days").value)
-    except (SystemSetting.DoesNotExist, TypeError, ValueError):
-        return 0
-    return max(days, 0)
-
-
-def _reported(ticket, expected_trip):
-    """Billet d'un départ passé, jamais scanné, encore dans le délai de report, sur le même parcours."""
-    day = timezone.localdate(ticket.trip.departure_at)
-    today = timezone.localdate()
-    if day >= today or (today - day).days > configured_report_days():
-        return False
-    return expected_trip is None or expected_trip.route_id == ticket.trip.route_id
 
 
 def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketControl.Method.QR):
@@ -1281,17 +1345,16 @@ def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketCo
 
         result = TicketControl.Result.ACCEPTED
         reason = ""
-        other_day = (
-            ticket.trip_id != expected_trip.id if expected_trip
-            else timezone.localdate(ticket.trip.departure_at) != timezone.localdate()
-        )
-        reported = other_day and _reported(ticket, expected_trip)
-        if reported:
-            # Report : « déjà scanné » et le statut se vérifient ensuite comme pour tout billet.
-            reason = f"Billet reporté du {timezone.localtime(ticket.trip.departure_at):%d/%m/%Y}"
-        if not reported and expected_trip and ticket.trip_id != expected_trip.id:
+        from .ticket_reports import report_state
+
+        other_day = timezone.localdate(ticket.trip.departure_at) != timezone.localdate()
+        # Billet raté : jamais accepté sans report payé, quel que soit le réglage « ticket_report_days ».
+        missed = report_state(ticket)
+        if missed:
+            result, reason = TicketControl.Result.REJECTED, missed["message"]
+        elif expected_trip and ticket.trip_id != expected_trip.id:
             result, reason = TicketControl.Result.REJECTED, "Le ticket ne correspond pas au voyage sélectionné."
-        elif not reported and not expected_trip and other_day:
+        elif not expected_trip and other_day:
             result, reason = TicketControl.Result.REJECTED, "Le ticket n'est pas valable à la date du contrôle."
         elif ticket.status == Ticket.Status.CHECKED or ticket.controls.filter(
             result=TicketControl.Result.ACCEPTED
@@ -1310,7 +1373,9 @@ def validate_ticket(*, qr_token, controller, expected_trip=None, method=TicketCo
             note = f"Contrôle {method}" + (f" — {reason}" if reason else "")
             ticket = transition_ticket(ticket, Ticket.Status.CHECKED, actor=controller, note=note)
     if result != TicketControl.Result.ACCEPTED:
-        raise ValidationError({"detail": reason, "result": result, "control_id": control.pk})
+        error = ValidationError({"detail": reason, "result": result, "control_id": control.pk})
+        error.report_state = missed
+        raise error
     return ticket, control
 
 

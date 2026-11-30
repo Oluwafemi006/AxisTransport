@@ -1,3 +1,4 @@
+import '../features/reports/report_models.dart';
 import 'formatters.dart';
 
 num asNum(dynamic value) {
@@ -262,7 +263,15 @@ class Trip {
     this.arrivalAt,
     this.boardingAt,
     this.vehicleName,
+    this.onlineAllowed,
+    this.onlineMessage = '',
+    this.onlineNotice = '',
   });
+
+  /// Achat en ligne décidé par le serveur pour le trajet demandé ; null : serveur sans cette information.
+  final bool? onlineAllowed;
+  final String onlineMessage;
+  final String onlineNotice;
 
   final int id;
   final RouteInfo route;
@@ -281,7 +290,12 @@ class Trip {
   bool get isDemo => note.startsWith('[DÉMO]');
 
   factory Trip.fromJson(Map<String, dynamic> json) {
+    final online = json['online_sale'];
+    final sale = online is Map<String, dynamic> ? online : const <String, dynamic>{};
     return Trip(
+      onlineAllowed: sale['allowed'] as bool?,
+      onlineMessage: sale['message'] as String? ?? '',
+      onlineNotice: sale['notice'] as String? ?? '',
       id: json['id'] as int,
       route: RouteInfo.fromJson(json['route_detail'] as Map<String, dynamic>),
       departureAt: DateTime.parse(json['departure_at'] as String).toLocal(),
@@ -729,7 +743,11 @@ class Ticket {
     this.bookingId,
     this.seatPreference = true,
     this.seatSummaryLabel,
+    this.reportState,
   });
+
+  /// Voyage raté : ce que le serveur permet. Jamais gardé hors ligne.
+  final ReportState? reportState;
 
   final int id;
   final String reference;
@@ -808,6 +826,7 @@ class Ticket {
           : DateTime.parse(json['reservation_expires_at'] as String).toLocal(),
       seatPreference: json['seat_preference'] as bool? ?? true,
       seatSummaryLabel: json['seat_summary_label'] as String?,
+      reportState: ReportState.fromJson(json['report_state']),
     );
   }
 

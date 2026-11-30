@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../reports/notifications_screen.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/theme/axis_spacing.dart';
@@ -151,6 +152,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         ProfileMenuGroup(
           items: [
+            ProfileMenuItem(icon: Icons.notifications_outlined, label: 'Notifications', keyName: 'menu-notifications', onTap: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()))),
             ProfileMenuItem(icon: Icons.confirmation_number_outlined, label: 'Billets', onTap: () => context.go('/billets')),
             ProfileMenuItem(icon: Icons.inventory_2_outlined, label: 'Colis', onTap: () => context.go('/colis')),
             ProfileMenuItem(icon: Icons.directions_car_outlined, label: 'Locations', onTap: () => context.go('/location')),

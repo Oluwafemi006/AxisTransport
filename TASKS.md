@@ -5,6 +5,16 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Calendrier Axis commun à toutes les dates du site | `cc/calendrier` | Claude Code | à valider par Eddy |
+| Préparation du lancement : verrou clôture/encaissement, répétition des migrations 0035 à 0040 et du nettoyage, déroulé DEPLOY.md 5.14, alerte « aucun départ demain » | `cc/preparation-lancement` | Claude Code | à valider par Eddy |
+| Clôture de caisse : écran admin, billets + reports + colis, agent qui encaisse enregistré (migrations 0039, 0040) | `cc/b3-caisse` | Claude Code | à valider par Eddy |
+| Report payant d'un billet raté (contrôleur, client, admin), notifications (migration 0038) | `cc/b2-report` | Claude Code | à valider par Eddy |
+| Corrections de la priorité 1 : transition de l'ancienne application, conditions acceptées enregistrées (migration 0037), deux prix et montées dans l'application, prix à l'avance du personnel, documents | `cc/b1-corrections` | Claude Code | à valider par Eddy |
+| Deux tests du site cassés par les lots précédents (mot de passe, politique) | `cc/correctifs-tests-site` | Claude Code | à valider par Eddy |
+| Règles de vente serveur : deux prix, réservable en ligne par sens, montée en cours de ligne, places du contrôleur, contact d'urgence, montées à confirmer (migrations 0035, 0036) | `cc/regles-vente` | Claude Code | à valider par Eddy |
+| Règles de vente sur le site et dans /admin, conditions de vente | `cc/regles-vente-site` | Claude Code | à valider par Eddy |
+| Règles de vente dans l'application | `cc/regles-vente-app` | Claude Code | à valider par Eddy |
+| Outil de nettoyage des données de test (`purge_test_data`) | `cc/nettoyage-donnees` | Claude Code | à valider par Eddy |
 | Comptes allégés : inscription téléphone + mot de passe (le numéro est l'identifiant), e-mail vérifié par code (migration 0031), IFU acheteur retiré, recherche de billet au guichet (référence ou téléphone), terminus confirmé avant de terminer le voyage, arrêt le plus avancé dans le suivi | `cc/comptes-allege` | Claude Code | à valider par Eddy |
 | Admin journalier : tableau de bord du jour, bloc « À traiter », filtres jour / période / statut | `cc/admin-journalier` | Claude Code | à valider par Eddy |
 | Location : nom, CIP, permis, zone de circulation (migration 0032), guichet consulte et enregistre ; correctif permissions « manage » | `cc/location-champs` | Claude Code | à valider par Eddy |
@@ -76,18 +86,10 @@ Billetterie en ligne de bus Yutong (Parakou–Savè–Glazoué–Dassa–Bohicon
 - Sauvegarde quotidienne à 3 h (deploy/backup.sh). deploy/restore-test.sh pas encore lancé. Ces sauvegardes sont sur le même serveur.
 
 ### 3. DÉCISIONS VALIDÉES (boss, via Eddy)
-- **Planning hebdomadaire du car unique** (validé le 19/10/2026) :
-  - Dimanche 13h00 : Cotonou → Parakou
-  - Lundi 13h00 : Parakou → Cotonou
-  - Mardi 08h00 : Cotonou → Parakou
-  - Mercredi : REPOS ET VISITE TECHNIQUE (aucun départ)
-  - Jeudi 08h00 : Parakou → Cotonou
-  - Vendredi 08h00 : Cotonou → Parakou
-  - Samedi 08h00 : Parakou → Cotonou
-  - Reprise Dimanche 13h00 Cotonou → Parakou, et ainsi de suite.
+- **Horaires** (29/11/2026) : départ unique à 07:00 de chaque côté, embarquement à 06:30 ; jours et sens réglés dans `/admin`.
 - **TVA retirée de la billetterie** (validé le 19/10/2026) : pas de TVA sur le billet ni sur la facture (seul le montant net TTC en FCFA apparaît, aucune TVA séparée).
-- **Frais FedaPay à la charge de l'agence** (confirmé le 19/10/2026) : le client paie exactement le prix affiché (7 500 FCFA), l'agence absorbe les frais dans les paramètres de son compte FedaPay.
-- **Prix par paire de villes**, identiques dans les deux sens (nouvel axe, validé par le boss) : Parakou–Cotonou 7500 ; Parakou–Bohicon 6000 ; Parakou–Glazoué 5000 ; Parakou–Dassa 5000 ; Parakou–Savè 3500 ; Savè–Cotonou 6000 ; Savè–Bohicon 3000 ; Bohicon–Cotonou 3000. Aucun autre tronçon n'a de tarif. Modifiables par l'administrateur (onglet « Tarifs par tronçon »).
+- **Frais FedaPay à la charge de l'agence** (confirmé le 19/10/2026) : le client paie exactement le prix affiché, l'agence absorbe les frais dans les paramètres de son compte FedaPay.
+- **Prix par paire de villes**, identiques dans les deux sens (nouvel axe, validé par le boss) : Parakou–Cotonou 6500 en réservation, 7000 le jour du voyage ; Parakou–Bohicon 6000 ; Parakou–Glazoué 5000 ; Parakou–Dassa 5000 ; Parakou–Savè 3500 ; Savè–Cotonou 6000 ; Savè–Bohicon 3000 ; Bohicon–Cotonou 3000. Aucun autre tronçon n'a de tarif. Modifiables par l'administrateur (onglet « Tarifs par tronçon »).
 - Billet : « Billet de transport », jamais « facture » ; FCFA (jamais XOF) ; aucun numéro de facture, NIM, code MeCeF/DGI ni QR DGI générés par Axis ; aucun compte bancaire imprimé.
 - Embarquement = départ − 30 min. Heure du Bénin (UTC+1).
 - Expiration du blocage de siège : 5 minutes (réglé dans l'admin).

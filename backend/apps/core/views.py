@@ -5,7 +5,7 @@ import logging
 import math
 import re
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from django.conf import settings
@@ -70,6 +70,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
+from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
 from .permissions import (
     IsAxisAdmin,
     IsClient,
@@ -131,6 +132,7 @@ from .payments import (
 )
 from .photo_storage import VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
 from .rental_admin import manage_rental
+from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
 from .services import (
     ReservationsClosed,
@@ -158,7 +160,7 @@ logger = logging.getLogger(__name__)
 
 
 def service_validation_error(exc, *, staff=False):
-    if isinstance(exc, SegmentFareMissing):
+    if isinstance(exc, (SegmentFareMissing, SaleRefused)):
         return exc.api_error()
     # Réservations fermées (durée de blocage non saisie) : message sans texte technique, adapté au public.
     if isinstance(exc, ReservationsClosed):
@@ -1277,6 +1279,22 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
         )
 
 
+    @action(detail=False, methods=["get"])
+    def tomorrow(self, request):
+        """Alerte de /admin : départs de demain (jour du Bénin), et si le planning prévoit un repos ce jour-là."""
+        day = timezone.localdate() + timedelta(days=1)
+        trips = Trip.objects.filter(departure_at__date=day).exclude(status=Trip.Status.CANCELLED)
+        planned = WeeklySchedule.objects.filter(
+            day_of_week=day.weekday(), is_active=True, route__isnull=False, departure_time__isnull=False
+        ).exists()
+        return Response({
+            "date": day.isoformat(),
+            "departures": trips.count(),
+            "without_seats": trips.filter(seats__isnull=True).count(),
+            "planned": planned,
+        })
+
+
 class SeatViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Seat.objects.select_related("trip")
     serializer_class = SeatSerializer
@@ -1363,8 +1381,16 @@ class SegmentFareViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
         return Response(segment_catalog(SEGMENT_DIRECTION_FORWARD)["missing_fares"])
 
     def partial_update(self, request, *args, **kwargs):
-        if set(request.data.keys()) - {"amount"}:
-            raise ValidationError({"detail": "Seul le prix d'un tronçon peut être modifié."})
+        rules = {"same_day_amount", "online_forward", "online_backward"}
+        if set(request.data.keys()) - {"amount"} - rules:
+            raise ValidationError({"detail": "Seuls les prix et la réservation en ligne d'un tronçon peuvent être modifiés."})
+        if rules & set(request.data.keys()):
+            try:
+                fare, changed = update_segment_fare_rules(self.get_object(), request.data, actor=request.user)
+            except DjangoValidationError as exc:
+                raise ValidationError({"detail": exc.messages})
+            data = self.get_serializer(self.get_queryset().get(pk=fare.pk)).data
+            return Response({**data, "changed": changed})
         if "amount" not in request.data:
             raise ValidationError({"amount": "Indiquez le nouveau prix."})
         try:
@@ -1801,6 +1827,7 @@ class TicketViewSet(viewsets.ModelViewSet):
             a_point = data.get("alighting_point_id")
             if a_point is None:
                 a_point = data.get("alighting_point")
+            terms = check_terms(request, data) if request.user.role == User.Role.CLIENT else ""
             ticket = reserve_ticket(
                 trip=data["trip"],
                 seat=data["seat"],
@@ -1812,11 +1839,16 @@ class TicketViewSet(viewsets.ModelViewSet):
                 destination=data.get("destination") or None,
                 boarding_point=b_point,
                 alighting_point=a_point,
-                # Un client achète en ligne : montée au terminus seulement ; le guichet garde tous les arrêts.
-                terminus_boarding_only=request.user.role == User.Role.CLIENT,
+                # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
+                public_sale=request.user.role == User.Role.CLIENT,
+                emergency_contact=check_emergency_contact(
+                    data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
+                ),
+                expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.role in {User.Role.COUNTER, User.Role.ADMIN})
+        record_terms(request, terms, ticket=ticket)
         return Response(TicketSerializer(ticket, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -1883,6 +1915,9 @@ class TicketViewSet(viewsets.ModelViewSet):
                 method=request.data.get("method", "QR"),
             )
         except DjangoValidationError as exc:
+            state = getattr(exc, "report_state", None)
+            if state:
+                return Response({"detail": state["message"], "report": state}, status=status.HTTP_400_BAD_REQUEST)
             raise service_validation_error(exc)
         return Response({"ticket": self.get_serializer(ticket).data, "control_id": control.id})
 
@@ -1977,6 +2012,8 @@ class BookingViewSet(viewsets.ModelViewSet):
                 check_online_booking_limits(
                     customer=customer, contact_phone=data.get("contact_phone", ""), seats=len(data["passengers"])
                 )
+            staff_sale = request.user.is_authenticated and request.user.is_axis_staff
+            terms = "" if staff_sale else check_terms(request, data)
             booking, guest_token = reserve_booking(
                 trip=data["trip"],
                 passengers=data["passengers"],
@@ -1987,11 +2024,17 @@ class BookingViewSet(viewsets.ModelViewSet):
                 destination=data.get("destination") or None,
                 boarding_point=b_point,
                 alighting_point=a_point,
-                # Un client achète en ligne : montée au terminus seulement ; le personnel garde tous les arrêts.
-                terminus_boarding_only=not (request.user.is_authenticated and request.user.is_axis_staff),
+                # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
+                public_sale=not (request.user.is_authenticated and request.user.is_axis_staff),
+                controller_sale=is_controller(request.user),
+                emergency_contact=check_emergency_contact(
+                    data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
+                ),
+                expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc, staff=request.user.is_authenticated and request.user.role != User.Role.CLIENT)
+        record_terms(request, terms, booking=booking)
         booking = self.queryset.get(pk=booking.pk)
         extra = {"guest_access_token": guest_token} if guest_token else {}
         return Response(
@@ -2578,7 +2621,12 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
             )
         except DjangoValidationError as exc:
             # Retourne un 400 clair pour que l'app mobile lise l'erreur (Billet déjà scanné, etc.)
-            return Response({"error": exc.messages if hasattr(exc, "messages") else str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            payload = {"error": exc.messages if hasattr(exc, "messages") else str(exc)}
+            # Billet raté : message seul et de quoi proposer le report.
+            state = getattr(exc, "report_state", None)
+            if state:
+                payload = {"error": state["message"], "detail": state["message"], **state}
+            return Response(payload, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             "status": "SUCCESS",
@@ -2633,6 +2681,8 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
                     destination=destination,
                     boarding_point=boarding_point,
                     alighting_point=alighting_point,
+                    sold_by=request.user,
+                    emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),
                 )
                 settlement = settle_booking_payment(
                     booking,
@@ -2734,7 +2784,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             for index, start in enumerate(stops):
                 for end in stops[index + 1:]:
                     try:
-                        fare = resolve_segment_fare(start, end)
+                        fare = sale_fare(trip, start, end)
                     except SegmentFareMissing:
                         continue
                     target = SimpleNamespace(amount=fare.amount, currency=fare.currency)
@@ -2895,25 +2945,27 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     def summary(self, request):
         """Activité du jour de l'agent connecté : calculée ici, jamais dans l'application."""
         today = timezone.localdate()
-        payments = Transaction.objects.filter(
+        sold = Transaction.objects.filter(
             ticket__booking__sold_by=request.user, status=Transaction.Status.SUCCEEDED, created_at__date=today
         ).select_related("payment_method")
-        cash = mobile_money = Decimal("0")
-        for payment in payments:
-            if payment.payment_method.code.upper() in ONLINE_PROVIDERS:
-                mobile_money += payment.amount
-            else:
-                cash += payment.amount
+        mobile_money = sum(
+            (payment.amount for payment in sold if payment.payment_method.code.upper() in ONLINE_PROVIDERS), Decimal("0")
+        )
+        # Mêmes espèces que la clôture de caisse, pour la journée (heure du Bénin).
+        cash = cash_closing.cash_breakdown(request.user, *cash_closing.day_bounds(today))
         return Response(
             {
                 "scanned_tickets": TicketControl.objects.filter(
                     controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
                 ).count(),
-                "sold_tickets": payments.values("ticket").distinct().count(),
+                "sold_tickets": sold.values("ticket").distinct().count(),
                 "parcels": ParcelStatusHistory.objects.filter(
                     changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
                 ).count(),
-                "cash_fcfa": int(cash),
+                "cash_fcfa": cash["total_fcfa"],
+                "ticket_cash_fcfa": cash["tickets_fcfa"],
+                "report_cash_fcfa": cash["reports_fcfa"],
+                "parcel_cash_fcfa": cash["parcels_fcfa"],
                 "mobile_money_fcfa": int(mobile_money),
             }
         )
@@ -2976,6 +3028,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         idempotency_key=key,
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
+                        controller_sale=is_controller(request.user),
+                        emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),
                         origin=origin,
                         destination=destination,
                         boarding_point=boarding_point,
@@ -3242,7 +3296,8 @@ class CashHandoverViewSet(viewsets.GenericViewSet):
             "id": row.id, "agent": row.agent_id, "agent_name": name(row.agent), "period_start": row.period_start,
             "period_end": row.period_end, "expected_fcfa": row.expected_fcfa, "declared_fcfa": row.declared_fcfa,
             "difference_fcfa": row.difference_fcfa, "received_by_name": name(row.received_by),
-            "corrects": row.corrects_id, "note": row.note, "created_at": row.created_at,
+            "corrects": row.corrects_id, "note": row.note, "created_at": row.created_at,            # Détail recalculé aujourd'hui ; le montant attendu enregistré, lui, ne change jamais.
+            "breakdown": cash_closing.cash_breakdown(row.agent, row.period_start, row.period_end),
         }
 
     def list(self, request):
@@ -3251,6 +3306,16 @@ class CashHandoverViewSet(viewsets.GenericViewSet):
         if agent:
             rows = rows.filter(agent_id=agent)
         return Response([self.payload(row) for row in rows[:200]])
+
+    @action(detail=False, methods=["get"])
+    def agents(self, request):
+        """Agents à clôturer et début de leur période ; le montant attendu n'est pas donné avant la déclaration."""
+        users = User.objects.filter(role__in=cash_closing.CLOSING_ROLES, is_active=True).order_by("username")
+        return Response([
+            {"id": user.pk, "name": user.get_full_name() or user.username, "role_display": user.get_role_display(),
+             "period_start": cash_closing.period_start_for(user)}
+            for user in users
+        ])
 
     def create(self, request):
         agent = get_object_or_404(User, pk=request.data.get("agent"))

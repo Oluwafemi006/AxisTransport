@@ -26,7 +26,7 @@ from apps.core.services import generate_trip_seats, reserve_booking, resolve_far
 FARES = "/api/v1/segment-fares/"
 CHANGES = "/api/v1/segment-fare-changes/"
 EXPECTED = {
-    ("Parakou", "Cotonou"): 7500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000,
+    ("Parakou", "Cotonou"): 6500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000,
     ("Parakou", "Dassa"): 5000, ("Parakou", "Savè"): 3500, ("Savè", "Cotonou"): 6000,
     ("Savè", "Bohicon"): 3000, ("Bohicon", "Cotonou"): 3000,
 }
@@ -181,7 +181,7 @@ class FullTripPricedByGridTests(APITestCase):
     def test_full_trip_sells_at_its_grid_price(self):
         self.assertEqual(resolve_fare(self.trip).amount, Decimal("5000"))  # code de la règle gardé, non utilisé
         quote = self.client.get(f"/api/v1/client/trips/{self.trip.pk}/payment-quotes/").json()[0]
-        self.assertEqual(Decimal(str(quote["amount"])), Decimal("7500"))
+        self.assertEqual(Decimal(str(quote["amount"])), Decimal("6500"))
 
     def test_existing_booking_keeps_its_price_after_a_grid_change(self):
         booking, _ = reserve_booking(trip=self.trip, passengers=[{"full_name": "Awa", "seat": self.trip.seats.first()}])
@@ -190,8 +190,8 @@ class FullTripPricedByGridTests(APITestCase):
         fare = resolve_segment_fare(place("Parakou"), place("Cotonou"))
         self.assertEqual(self.client.patch(f"{FARES}{fare.pk}/", {"amount": 9000}, format="json").status_code, 200)
         booking.refresh_from_db()
-        self.assertEqual(booking.amount, Decimal("7500"))
-        self.assertEqual(booking.tickets.get().amount, Decimal("7500"))
+        self.assertEqual(booking.amount, Decimal("6500"))
+        self.assertEqual(booking.tickets.get().amount, Decimal("6500"))
         self.assertEqual(Booking.objects.count(), 1)
 
     def test_grid_is_not_exposed_to_clients(self):

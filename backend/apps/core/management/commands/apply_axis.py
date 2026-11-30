@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.core.axis import AXIS_STOPS, RETIRED_STOPS, axis_routes, set_line_stops, set_route_stops
+from apps.core.axis import AXIS_STOPS, RETIRED_STOPS, axis_routes, refuse_if_sales_exist, set_line_stops, set_route_stops
 from apps.core.models import Location
 
 
@@ -15,6 +15,7 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        refuse_if_sales_exist("apply_axis")
         for name in AXIS_STOPS:
             place, created = Location.objects.get_or_create(name=name)
             if not place.active:

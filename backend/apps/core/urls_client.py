@@ -70,7 +70,9 @@ from .payments import (
     settle_booking_payment,
     settle_ticket_payment,
 )
+from .sales_rules import check_emergency_contact, check_terms, record_terms, sale_fare
 from .services import (
+    resolve_location,
     cancel_held_booking,
     hash_guest_token,
     is_plausible_phone,
@@ -163,10 +165,10 @@ class ClientTripViewSet(viewsets.ReadOnlyModelViewSet):
         return queryset
 
     def list(self, request, *args, **kwargs):
-        from .services import find_next_available_trip, require_segment_fare
+        from .services import find_next_available_trip, require_online_price
         if request.query_params.get("origin") and request.query_params.get("destination"):
             try:
-                require_segment_fare(request.query_params["origin"], request.query_params["destination"])
+                require_online_price(request.query_params["origin"], request.query_params["destination"])
             except SegmentFareMissing as exc:
                 raise exc.api_error()
         queryset = self.filter_queryset(self.get_queryset())
@@ -220,8 +222,10 @@ class ClientTripViewSet(viewsets.ReadOnlyModelViewSet):
         fare = None
         try:
             if origin_val and dest_val:
-                from .services import require_segment_fare
-                fare = require_segment_fare(origin_val, dest_val)
+                origin_loc, dest_loc = resolve_location(origin_val), resolve_location(dest_val)
+                if origin_loc and dest_loc and origin_loc.pk != dest_loc.pk:
+                    # Même calcul que la réservation : le prix affiché est le prix facturé.
+                    fare = sale_fare(trip, origin_loc, dest_loc)
             if fare is None:
                 fare = trip_fare(trip)
         except SegmentFareMissing as exc:
@@ -271,7 +275,7 @@ class ClientSeatViewSet(viewsets.ReadOnlyModelViewSet):
         trip = self.request.query_params.get("trip")
         if not trip:
             return Seat.objects.none()
-        return Seat.objects.select_related("trip").filter(trip_id=trip)
+        return Seat.objects.select_related("trip__vehicle").filter(trip_id=trip)
 
 
 class ClientPaymentMethodViewSet(viewsets.ReadOnlyModelViewSet):
@@ -347,6 +351,7 @@ class ClientTicketViewSet(viewsets.GenericViewSet):
             a_point = data.get("alighting_point_id")
             if a_point is None:
                 a_point = data.get("alighting_point")
+            terms = check_terms(request, data)
             ticket = reserve_ticket(
                 trip=data["trip"],
                 seat=data["seat"],
@@ -354,6 +359,9 @@ class ClientTicketViewSet(viewsets.GenericViewSet):
                 passenger_name=data["passenger_name"],
                 passenger_phone=data.get("passenger_phone", ""),
                 channel=Ticket.Channel.ONLINE,  # Forcé : jamais COUNTER sur cette surface.
+                public_sale=True,
+                emergency_contact=check_emergency_contact(data.get("emergency_contact"), request),
+                expected_amount=data.get("expected_amount"),
                 origin=data.get("origin") or None,
                 destination=data.get("destination") or None,
                 boarding_point=b_point,
@@ -361,6 +369,7 @@ class ClientTicketViewSet(viewsets.GenericViewSet):
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc)
+        record_terms(request, terms, ticket=ticket)
         return Response(
             TicketSerializer(ticket, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -509,6 +518,7 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
             a_point = data.get("alighting_point_id")
             if a_point is None:
                 a_point = data.get("alighting_point")
+            terms = check_terms(request, data)
             booking, guest_token = reserve_booking(
                 trip=data["trip"],
                 passengers=data["passengers"],
@@ -519,10 +529,13 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
                 destination=data.get("destination"),
                 boarding_point=b_point,
                 alighting_point=a_point,
-                terminus_boarding_only=True,
+                public_sale=True,
+                emergency_contact=check_emergency_contact(data.get("emergency_contact"), request),
+                expected_amount=data.get("expected_amount"),
             )
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc)
+        record_terms(request, terms, booking=booking)
         # Seule une réservation créée compte dans la limite par compte ou téléphone.
         BookingPhoneThrottle().record_success(request, self)
         booking = self.BASE_QUERYSET.get(pk=booking.pk)
@@ -681,6 +694,11 @@ client_router.register("tickets", ClientTicketViewSet, basename="client-ticket")
 client_router.register("bookings", ClientBookingViewSet, basename="client-booking")
 client_router.register("parcels", ClientParcelViewSet, basename="client-parcel")
 client_router.register("rentals", ClientRentalViewSet, basename="client-rental")
+
+from .report_views import ClientNotificationViewSet, ClientReportViewSet  # noqa: E402 - après les vues qu'il réutilise
+
+client_router.register("reports", ClientReportViewSet, basename="client-report")
+client_router.register("notifications", ClientNotificationViewSet, basename="client-notification")
 
 client_urlpatterns = [
     path("tickets/public/<str:reference>/", PublicTicketDetailView.as_view(), name="public-ticket-detail"),

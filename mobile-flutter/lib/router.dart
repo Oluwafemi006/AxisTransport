@@ -22,6 +22,7 @@ import 'features/profile/profile_menu.dart';
 import 'features/sales/sell_ticket_screen.dart';
 import 'features/sold/sold_today_screen.dart';
 import 'features/seats/presentation/seat_selection_screen.dart';
+import 'features/staff/presentation/boardings_screen.dart';
 import 'features/staff/presentation/controller_parcel_screen.dart';
 import 'features/staff/presentation/controller_scanner_screen.dart';
 import 'features/staff/presentation/staff_home_screen.dart';
@@ -315,6 +316,11 @@ GoRouter buildAxisRouter() => GoRouter(
               path: '/staff',
               builder: (context, state) => const StaffHomeScreen(),
               routes: [
+                GoRoute(
+                  parentNavigatorKey: _rootNavigatorKey,
+                  path: 'montees',
+                  builder: (context, state) => const BoardingsScreen(),
+                ),
                 GoRoute(
                   parentNavigatorKey: _rootNavigatorKey,
                   path: 'colis',

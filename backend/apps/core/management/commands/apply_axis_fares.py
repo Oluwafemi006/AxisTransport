@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.core.axis import AXIS_FARES
+from apps.core.axis import AXIS_FARES, new_fare_values, refuse_if_sales_exist
 from apps.core.models import LineStop, SegmentFare, SegmentFareChange
 
 
@@ -14,6 +14,7 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        refuse_if_sales_exist("apply_axis_fares")
         stops = {stop.location.name: stop for stop in LineStop.objects.select_related("location")}
         missing = sorted({name for pair in AXIS_FARES for name in pair} - set(stops))
         if missing:
@@ -22,7 +23,7 @@ class Command(BaseCommand):
             a, b = sorted((stops[first], stops[second]), key=lambda stop: stop.position)
             fare = SegmentFare.objects.filter(start=a, end=b).first() or SegmentFare.objects.filter(start=b, end=a).first()
             if fare is None:
-                fare = SegmentFare.objects.create(start=a, end=b, amount=amount)
+                fare = SegmentFare.objects.create(start=a, end=b, **new_fare_values((first, second)))
                 SegmentFareChange.objects.create(fare=fare, old_amount=None, new_amount=amount)
                 self.stdout.write(f"{first} ↔ {second} : aucun → {amount} FCFA (créé).")
             elif fare.amount != amount:

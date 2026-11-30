@@ -185,7 +185,7 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
 
 | Tronçon | Prix (FCFA) |
 |---|---|
-| Parakou ↔ Cotonou | 7 500 |
+| Parakou ↔ Cotonou | 6 500 (7 000 le jour du voyage) |
 | Parakou ↔ Bohicon | 6 000 |
 | Parakou ↔ Glazoué | 5 000 |
 | Parakou ↔ Dassa | 5 000 |
@@ -200,7 +200,10 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
 - Source unique dans le code : `backend/apps/core/axis.py` (arrêts, tarifs, points).
 - Modification d'un prix : portail `/admin`, onglet « Tarifs par tronçon », avec historique (qui, quand, ancien et nouveau prix).
 - Une réservation ou un billet garde le prix enregistré au moment de la vente.
-- **Montée en ligne au terminus seulement** (validé par le boss) : à l'aller depuis Parakou, au retour depuis Cotonou, seules montées dont l'heure affichée est exacte. Les montées à Savè, Glazoué, Dassa et Bohicon se vendent à bord, par le contrôleur (et au guichet) ; l'accueil (site et app) ne les propose plus et une réservation en ligne est refusée (« La montée à … se fait à bord, auprès du contrôleur. »). La descente à un arrêt intermédiaire reste achetable en ligne.
+- **Vente en ligne** : seuls Parakou→Bohicon, Parakou→Cotonou et Cotonou→Parakou sont ouverts (réglage par trajet et par sens, « Tarifs par tronçon »). Une montée en cours de ligne vers un terminus se réserve jusqu'à la veille au prix du trajet complet, en ligne comme au guichet ; le jour du voyage, seul le personnel la vend, au prix du tronçon. Codes de refus : `online_not_bookable`, `online_intermediate_same_day`, `online_cutoff_passed`, `price_changed`, `seat_reserved`, `trip_full`, `emergency_contact_required`, `terms_required`.
+- **Transition de l'application** : la nouvelle envoie `X-Axis-App-Version`. Une application sans cet en-tête (`X-Axis-Client: app-mobile` seul, ou client HTTP Dart) achète encore sans contact d'urgence ni acceptation des conditions, tant que « Accepter l'ancienne application » est coché (`legacy_app_tolerated`, /admin). Le site et le personnel n'ont jamais cette dispense : **un contrôleur doit avoir la nouvelle application pour vendre**. Un en-tête peut être imité : décocher la dispense dès que la nouvelle version est installée. `emergency_contact_required` (/admin) suspend l'obligation pour tous, en dépannage seulement.
+- **Report** (`ticket_reports.py`) : un billet raté n'est jamais accepté au scan sans report payé, quel que soit `ticket_report_days` (validité, 15 sans saisie). Réglages : `report_fee_fcfa` (1000), `max_reports` (1). Le paiement en ligne passe par le webhook et le rattrapage habituels (métadonnée `report_id`) ; un paiement inapplicable reste en « Payé, report impossible » avec un incident de paiement.
+- **Conditions de vente** : `SaleTermsAcceptance` garde date, version, canal et réservation ou billet. Changer le texte = nouvelle version dans `sales_rules.TERMS_VERSIONS`, `portal-rules.ts` et `api_client.dart`.
 - Sièges : toujours bloqués pour tout le voyage (un siège vendu sur un tronçon n'est pas revendu au-delà de l'arrêt de descente).
 
 ### Démarrage : ce qui est réécrit ou non
@@ -209,6 +212,7 @@ Ligne, de Parakou vers Cotonou : **Parakou, Savè, Glazoué, Dassa, Bohicon, Cot
   - `load_segment_fares` n'ajoute que les tarifs manquants. Sur une base encore à l'**ancien axe**, elle s'arrête avec un avertissement (« lancez apply_axis ») sans empêcher le démarrage du backend.
   - `init_weekly_schedule` crée les parcours et leurs arrêts seulement s'ils n'existent pas, et seulement les jours de planning absents : **un horaire ou un jour saisi dans l'admin n'est jamais réécrit**. Aucune heure aux escales (`offset_minutes` vides).
   - `load_boarding_points` crée les points de l'axe uniquement pour une ville qui n'a **aucun** point (actif ou non) : un point renommé, désactivé ou supprimé dans l'admin n'est jamais recréé.
+- **Dès qu'une réservation ou un billet existe**, `apply_axis`, `apply_axis_fares` et `init_weekly_schedule` refusent de tourner. Le démarrage continue (avertissement), mais **ne génère plus les départs des semaines suivantes** : utiliser « Générer » dans le planning de `/admin`.
 - Le passage d'une base existante au nouvel axe se fait **uniquement** par les deux commandes ci-dessous, jamais au démarrage.
 
 ### Mise en production du nouvel axe (une seule fois, sur le VPS, dans `~/axis`)
@@ -768,13 +772,8 @@ Pour un essai sur la variante A seulement : `--dart-define=AXIS_API_URL=http://<
   ```
   Si la mise à jour contenait une migration, le code précédent peut ne pas comprendre la base modifiée : restaurer alors aussi la sauvegarde faite juste avant (point suivant).
   Avec la copie par archive (5.3), garder l'archive précédente et la redéployer dans un dossier à part.
-- **Une migration a modifié la base** : restaurer la sauvegarde faite juste avant (toujours lancer `~/axis/deploy/backup.sh` avant une mise à jour) :
-  ```bash
-  C="docker compose --env-file .env.vps -f compose.vps.yaml"
-  $C stop backend holds payments
-  $C exec -T db pg_restore -U axis -d axis --clean --if-exists < ~/sauvegardes/axis-AAAA-MM-JJ.dump
-  $C up -d
-  ```
+- **Une migration a modifié la base** : suivre le retour arrière de la section 5.14. Ne pas utiliser `pg_restore --clean` sur la base migrée : essayé le 29/11/2026, il laisse les nouvelles tables, perd des contraintes et finit avec 36 erreurs.
+
   Tout ce qui a été vendu ou payé depuis la sauvegarde est alors perdu en base : à ne faire qu'en dernier recours, et à rapprocher ensuite des paiements visibles chez FedaPay.
 - **Le passage de A à B échoue** (certificat refusé, DNS pas encore propagé) : remettre les anciennes valeurs dans `.env.vps` et relancer la commande de l'étape 6 ; le site revient en HTTP sur l'IP.
 
@@ -827,11 +826,160 @@ Un tronçon sans tarif renvoie désormais une erreur 400 `segment_fare_missing`,
 - L'interface du tableau de bord FedaPay (où se déclarent le webhook et l'adresse de retour) et l'acceptation de ces adresses.
 - Le comportement des apps mobiles en release contre une API distante.
 
+### 5.14 Lancement du 30 novembre au 1er décembre 2026 (migrations 0035 à 0040)
+
+Version déployée : `main` après fusion de `cc/b3-caisse` puis `cc/preparation-lancement` (sans `cc/b4-fiche-client`). Une commande à la fois ; si le résultat diffère de « Attendu », s'arrêter. Dans chaque terminal :
+
+```bash
+cd ~/axis && C="docker compose --env-file .env.vps -f compose.vps.yaml"
+```
+
+**1. État de départ**
+```bash
+git status --short
+git log -1 --oneline | tee -a ~/versions-deployees.txt
+```
+Attendu : aucune ligne commençant par ` M` (sinon `git pull` peut être refusé). Le commit affiché est celui du retour arrière.
+
+**2. Sauvegarde, vérifiée**
+```bash
+deploy/backup.sh && deploy/restore-test.sh
+```
+Attendu : « Restauration réussie ».
+
+**3. Code et construction** (le site actuel continue de tourner)
+```bash
+git pull && $C build
+```
+
+**4. Arrêt des ventes, sauvegarde de retour arrière, migrations**
+```bash
+$C stop backend holds payments
+deploy/backup.sh && ls -1t ~/sauvegardes/axis-*.dump | head -1 | tee ~/sauvegarde-retour.txt
+$C run --rm -T backend python manage.py migrate
+$C run --rm -T backend python manage.py showmigrations core | tail -6
+```
+Attendu : six lignes `[X]`, de `0035_sales_rules` à `0040_backfill_collected_by`. Les paiements en ligne reçus pendant l'arrêt sont repris par le rattrapage.
+
+**4 bis. Repartir de zéro** (données de test uniquement ; `backend`, `holds` et `payments` restent arrêtés). À faire avant toute vraie vente.
+
+Avant l'étape 4, dans `/admin` : **désactiver les sept jours du planning hebdomadaire**. Sinon, au redémarrage, la base étant vide de ventes, il recrée 4 semaines de départs dans le mauvais sens.
+
+Vérifier qu'aucun argent réel n'est dans la base (lecture seule) :
+```bash
+$C exec -T db psql -U axis -d axis -c "select m.code, t.status, count(*), sum(t.amount), min(t.created_at)::date, max(t.created_at)::date from core_transaction t join core_paymentmethod m on m.id=t.payment_method_id group by 1,2 order by 1,2;"
+```
+**S'arrêter** si une ligne correspond à un vrai paiement (à comparer avec le compte du prestataire) : il faudrait d'abord le rembourser.
+
+Copier la sauvegarde de l'étape 4 hors du serveur. Puis la liste des clients et des heures de **tous** les départs :
+```bash
+CLIENTS=$($C run --rm -T backend python manage.py shell -c "from apps.core.models import User; print(','.join(User.objects.filter(role='CLIENT', is_staff=False, is_superuser=False).values_list('username', flat=True)))" 2>/dev/null | tail -1)
+HEURES=$($C run --rm -T backend python manage.py shell -c "from apps.core.models import Trip; from django.utils import timezone as z; print(','.join(sorted({z.localtime(t.departure_at).strftime('%H:%M') for t in Trip.objects.all()})))" 2>/dev/null | tail -1)
+echo "$CLIENTS"; echo "$HEURES"
+```
+Tous les comptes clients affichés seront supprimés : **s'arrêter si l'un est une vraie personne à garder**. Simulation :
+```bash
+$C run --rm backend python manage.py purge_test_data --clients "$CLIENTS" --heures "$HEURES"
+```
+Attendu : des nombres, puis « Simulation : rien n'a été supprimé. » Suppression (sans `-T`, la phrase se tape au clavier : `SUPPRIMER LES DONNEES DE TEST`) :
+```bash
+$C run --rm backend python manage.py purge_test_data --clients "$CLIENTS" --heures "$HEURES" --supprimer --sauvegarde-faite
+```
+Attendu : « Supprimé : ». Toute erreur annule l'ensemble. Contrôle, tout doit être à 0 :
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core import models as m; print({n: getattr(m, n).objects.count() for n in 'Booking Ticket Transaction PaymentReceipt PaymentAttempt Parcel RentalBooking Trip Seat CashHandover TicketReport ClientNotification'.split()}, 'clients', m.User.objects.filter(role='CLIENT').count())"
+```
+Restent : comptes du personnel (désactiver ceux de test dans « Équipe & rôles »), tarifs, planning, bus, points, agence, réglages, journaux ; les photos de colis restent chez l'hébergeur de photos. Séquence essayée le 29/11/2026 sur une base locale, pas sur le serveur.
+
+**5. Espèces sans agent** (lecture seule)
+```bash
+$C exec -T db psql -U axis -d axis -c "select t.id, t.reference, t.amount, t.ticket_id, t.parcel_id from core_transaction t join core_paymentmethod m on m.id=t.payment_method_id where t.status='SUCCEEDED' and t.collected_by_id is null and upper(m.code) not in ('FEDAPAY','KKIAPAY','SIMULATION');"
+```
+Attendu : `(0 rows)`. Un billet listé compte pour le vendeur de sa réservation s'il existe ; un colis listé n'entre dans aucune clôture : le noter.
+
+**6. Réglages du contact d'urgence** (état, puis valeur choisie)
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core.models import SystemSetting as S; print({k: S.objects.filter(key=k).values_list('value', flat=True).first() for k in ('emergency_contact_required','legacy_app_tolerated')})"
+```
+`None` = jamais saisi : le contact est exigé et l'ancienne application est tolérée (clients seulement).
+
+| Situation | `emergency_contact_required` | `legacy_app_tolerated` |
+|---|---|---|
+| Tous les contrôleurs ont la nouvelle application | `True` | `True` |
+| Un contrôleur vend encore avec l'ancienne (dépannage : plus personne n'est obligé de donner le contact) | `False` | `True` |
+| Toutes les applications, clients compris, sont à jour | `True` | `False` |
+
+Écrire les valeurs choisies (ici la première ligne ; changer `True`/`False` au besoin) :
+```bash
+$C run --rm -T backend python manage.py shell -c "from apps.core.models import SystemSetting as S; [S.objects.update_or_create(key=k, defaults={'value': v}) for k, v in (('emergency_contact_required', True), ('legacy_app_tolerated', True))]"
+```
+Relancer la commande de lecture pour vérifier. Ensuite, ces deux cases se changent dans `/admin`, « Tarifs & règles », bloc « Contact d'urgence ».
+
+**7. Démarrage**
+```bash
+$C up -d && sleep 30 && $C ps --format "table {{.Service}}\t{{.Status}}"
+curl -s https://api.axistransportlogistique.com/api/v1/health/
+```
+Attendu : six services `Up`, `"status":"ok"`, et après 4 bis « 0 trajet(s) réel(s) généré(s) » dans `$C logs backend`. « Planning hebdomadaire non initialisé » dans `$C logs backend` est normal si des ventes existent.
+
+**8. Planning, dans `/admin`** : un car, un départ chaque jour à 07:00, sens alterné ; vendredi 4 décembre 2026 Parakou → Cotonou, samedi 5 Cotonou → Parakou, et ainsi de suite (Eddy, 29/11/2026). Le planning hebdomadaire ne peut pas le représenter : sept jours étant impairs, le sens s'inverse d'une semaine à l'autre. **Le laisser désactivé et ne pas utiliser « Générer ».**
+1. « Flotte » : capacité du car saisie. « Trajets & planning » : les sept jours désactivés et aucun départ à venir (annuler ceux qui restent, s'ils n'ont aucun billet : annuler ne rembourse ni ne reporte).
+2. Bloc **« Générateur sens alterné »** : parcours du premier jour Parakou → Cotonou, le car, début 04/12/2026, 28 jours, heure **07:00** (le champ propose 09:00).
+3. Contrôler : 28 départs du 4 au 31 décembre ; le 4 Parakou → Cotonou, le 5 Cotonou → Parakou, le 11 Cotonou → Parakou, le 31 Cotonou → Parakou.
+4. Prolonger chaque semaine si possible, **avant le 31 décembre** au plus tard : début = lendemain du dernier départ, parcours = **inverse** du dernier départ (1er janvier 2027 : Parakou → Cotonou). Un jour où ce car a déjà un départ est ignoré. Ne jamais repartir d'une date déjà passée ou au hasard : le sens suit la date de début.
+
+« Aucun départ demain » est **normal** du 30 novembre au 2 décembre et doit avoir disparu le 3 ; ensuite, il signale un vrai problème.
+
+**9. Une vente de contrôle** par espace, avec contact d'urgence, puis `/admin` : le paiement apparaît pour le bon agent.
+
+#### Ce que voit un contrôleur avec l'ancienne application
+
+Essayé le 29/11/2026 avec les en-têtes de l'ancienne application, contre le nouveau code :
+
+| Action | Résultat |
+|---|---|
+| Vendre un billet | Refusé : « Le numéro d'un contact d'urgence est obligatoire. Si ce champ n'apparaît pas, mettez l'application à jour. » Rien n'est réservé ni encaissé |
+| Vendre, `emergency_contact_required` décoché | Accepté |
+| Scanner un billet du jour | Accepté, comme avant |
+| Scanner un billet raté | Refusé : « Voyage raté, report à faire ». Pas de bouton de report : le faire dans `/controleur` ou `/admin` |
+| Encaisser un colis en espèces, voir son résumé | Comme avant |
+
+`legacy_app_tolerated` ne change rien pour le personnel. Secours : vendre depuis le site, espace `/guichet`, avec un compte guichet.
+
+#### Retour arrière
+
+Tout ce qui a été vendu ou encaissé depuis la sauvegarde disparaît de la base : relever d'abord ces ventes. La base actuelle est gardée sous `axis_avant_retour`.
+```bash
+$C stop backend holds payments frontend
+deploy/backup.sh
+DUMP=$(cat ~/sauvegarde-retour.txt); ls -l "$DUMP"
+$C exec -T db createdb -U axis axis_restauree
+$C exec -T db pg_restore -U axis -d axis_restauree --no-owner --exit-on-error < "$DUMP" && echo RESTAURATION-OK
+```
+Attendu : `RESTAURATION-OK`. Sinon, s'arrêter : la base en service n'a pas été touchée.
+```bash
+$C exec -T db psql -U axis -d postgres -c 'ALTER DATABASE axis RENAME TO axis_avant_retour' -c 'ALTER DATABASE axis_restauree RENAME TO axis'
+tail -3 ~/versions-deployees.txt
+git checkout <COMMIT de l'étape 1>
+$C up -d --build
+$C exec -T backend python manage.py showmigrations core | tail -1
+```
+Attendu : `[X] 0034_cash_handover`. Pour reprendre plus tard : `git checkout main && git pull`. Ne jamais relancer le nouveau code sans le vouloir : il réappliquerait les migrations.
+
+#### Planning : garde-fou et bouton « Générer »
+
+- Au démarrage, `init_weekly_schedule` crée les jours de planning absents et les départs de 4 semaines, **tant qu'aucune réservation ni aucun billet n'existe** (un achat expiré compte). Ensuite il refuse, et le démarrage continue avec un avertissement.
+- « Générer » marche toujours : **28 jours, aujourd'hui compris**, selon le planning hebdomadaire ; les heures passées sont ignorées. Il n'y a pas de génération automatique : le faire **chaque semaine**.
+- Départ déjà présent, même parcours et même heure, ou même bus à la même heure : laissé tel quel. Le relancer ne crée pas de doublon.
+- **Attention** : un départ du même jour à une **autre heure** (déplacé ou de test) n'est pas reconnu, un second est créé avec le même bus ; un départ **annulé** est recréé. Vérifier la liste après chaque « Générer ».
+- Un bus sans capacité donne des départs sans siège, donc invendables.
+- Alerte dans `/admin`, sur tous les onglets : aucun départ demain (annulés exclus, jour du Bénin), avec un texte différent si le planning ne prévoit rien ce jour-là ; départ sans siège ; vérification impossible. Elle ne prévient que la veille, portail `/admin` ouvert.
+
 ## 5 ter. Scénario de test pour le boss (serveur vide, FedaPay en mode test)
 
 But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=sandbox`), obtenir un départ réservable et payer un billet en mode test. **Aucune donnée de démonstration** : `seed_demo` n'est ni nécessaire ni autorisé (il refuse de tourner sur le serveur). Tout se crée dans le portail `https://axistransportlogistique.com/admin`, avec le compte administrateur de l'étape 10.
 
-**Ce qui existe déjà après le premier démarrage** : les villes Cotonou et Parakou (actives), les parcours Parakou → Cotonou et Cotonou → Parakou, le car « Yutong » sans capacité, les 8 prix par tronçon (Parakou ↔ Cotonou : 7 500 FCFA), le moyen de paiement FedaPay, la TVA 18 % incluse. Savè, Glazoué, Dassa et Bohicon sont créées inactives : `apply_axis` les active (section 2 ter).
+**Ce qui existe déjà après le premier démarrage** : les villes Cotonou et Parakou (actives), les parcours Parakou → Cotonou et Cotonou → Parakou, le car « Yutong » sans capacité, les 8 prix par tronçon (Parakou ↔ Cotonou : 6 500 FCFA, 7 000 le jour du voyage), le moyen de paiement FedaPay, la TVA 18 % incluse. Savè, Glazoué, Dassa et Bohicon sont créées inactives : `apply_axis` les active (section 2 ter).
 
 **À créer dans `/admin`** (valeurs réelles décidées par l'agence ; rien n'est proposé ici) :
 
@@ -843,7 +991,7 @@ But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=
 
 **Réserver et payer en mode test** (téléphone ou PC, navigateur ordinaire) :
 
-6. Ouvrir `https://axistransportlogistique.com`, « Créer un compte » (compte client de test), rechercher Parakou → Cotonou à la date du départ de test, choisir un siège. Le bouton doit afficher **« Payer 7 500 FCFA »** (prix affiché = montant payé).
+6. Ouvrir `https://axistransportlogistique.com`, « Créer un compte » (compte client de test), rechercher Parakou → Cotonou à la date du départ de test, choisir un siège. Le bouton doit afficher **« Payer 6 500 FCFA »** (7 000 le jour du départ) (prix affiché = montant payé).
 7. Sur la page FedaPay de test, choisir le Mobile Money et utiliser un numéro de test. Numéros communiqués par Eddy (documentation FedaPay, non vérifiés ici) :
 
    | Numéro | Opérateur | Résultat attendu |
@@ -853,7 +1001,7 @@ But : sur le serveur fraîchement installé (5.0 terminé, `FEDAPAY_ENVIRONMENT=
    | `64000001` | Moov | paiement réussi |
    | `64000000` | Moov | paiement refusé |
 
-8. Vérifications après un paiement réussi : le billet affiche « Payé », 7 500 FCFA, la vente « Vente en ligne », le mode de paiement ; il apparaît dans « Vos billets » ; dans `/admin`, l'onglet « Incidents de paiement » reste vide (webhook bien reçu). Si le billet reste « réservé » : bouton « Vérifier mon paiement » ; le rattrapage automatique le confirme aussi en moins d'une minute. Contrôle : depuis l'app du contrôleur (compte créé par l'admin dans « Équipe & rôles »), scanner le QR le jour du départ.
+8. Vérifications après un paiement réussi : le billet affiche « Payé », le montant payé, la vente « Vente en ligne », le mode de paiement ; il apparaît dans « Vos billets » ; dans `/admin`, l'onglet « Incidents de paiement » reste vide (webhook bien reçu). Si le billet reste « réservé » : bouton « Vérifier mon paiement » ; le rattrapage automatique le confirme aussi en moins d'une minute. Contrôle : depuis l'app du contrôleur (compte créé par l'admin dans « Équipe & rôles »), scanner le QR le jour du départ.
 9. Fin du test : **Trajets & planning** → « Annuler » sur le départ de test ; il n'est plus proposé aux clients. Les billets et paiements de test restent en base (sandbox : aucun argent réel).
 10. Avant l'ouverture réelle : passer `FEDAPAY_ENVIRONMENT=live` avec la clé et le webhook live (étape 11 de 5.0), vérifier chez FedaPay que les frais sont supportés par l'agence, puis créer les vrais départs.
 

@@ -7,6 +7,9 @@ import 'package:dio/dio.dart';
 import 'config.dart';
 import 'models.dart';
 import 'session_store.dart';
+import 'app_version.dart';
+import '../features/reports/report_models.dart';
+import '../features/staff/domain/boarding_row.dart';
 import '../features/trips/domain/segment_offer.dart';
 import '../features/trips/domain/trip_search.dart';
 
@@ -17,6 +20,12 @@ const segmentFareMissingMessage =
 /// En-tête qui identifie l'application auprès du serveur (le site ne l'envoie pas).
 const mobileAppHeader = 'X-Axis-Client';
 const mobileAppHeaderValue = 'app-mobile';
+
+/// Version de l'application : le serveur exige d'elle le contact d'urgence et les conditions de vente.
+const appVersionHeader = 'X-Axis-App-Version';
+
+/// Version du texte des conditions accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
+const salesTermsVersion = '2026-11-29-2';
 
 /// Refus du serveur : un compte administrateur ne se connecte pas dans l'application.
 const adminNotAllowedCode = 'admin_not_allowed_in_app';
@@ -78,6 +87,7 @@ class ApiClient {
             headers: {
               'Content-Type': 'application/json',
               mobileAppHeader: mobileAppHeaderValue,
+              appVersionHeader: appVersion,
             },
           ),
         );
@@ -132,6 +142,10 @@ class ApiClient {
   }
 
   late final Dio _dio;
+
+  /// Accès réservé aux tests (requêtes envoyées).
+  @visibleForTesting
+  Dio get debugDio => _dio;
   final SessionStore _store;
   Completer<bool>? _refreshLock;
 
@@ -300,7 +314,7 @@ class ApiClient {
   Future<List<SegmentOffer>> segments(SegmentDirection direction) async {
     final payload = await _request<Map<String, dynamic>>(
       '/client/segments/',
-      queryParameters: {'direction': direction.apiValue},
+      queryParameters: {'direction': direction.apiValue, 'scope': 'all'},
     );
     return (payload['segments'] as List? ?? const [])
         .whereType<Map>()
@@ -476,6 +490,8 @@ class ApiClient {
     required int trip,
     required String contactPhone,
     String contactEmail = '',
+    String emergencyContact = '',
+    int? expectedAmount,
     String? origin,
     String? destination,
     int? boardingPointId,
@@ -488,6 +504,11 @@ class ApiClient {
         'trip': trip,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
+        'emergency_contact': emergencyContact,
+        // La case est cochée avant tout appel (booking_review_screen).
+        'terms_version': salesTermsVersion,
+        // ignore: use_null_aware_elements
+        if (expectedAmount != null) 'expected_amount': expectedAmount,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
         if (destination != null && destination.isNotEmpty) 'destination': destination,
         // ignore: use_null_aware_elements
@@ -691,6 +712,7 @@ class ApiClient {
     required String passengerName,
     required String passengerPhone,
     required int paymentMethod,
+    String emergencyContact = '',
     String? origin,
     String? destination,
     int? boardingPointId,
@@ -705,6 +727,7 @@ class ApiClient {
         'passenger_name': passengerName,
         'passenger_phone': passengerPhone,
         'payment_method': paymentMethod,
+        'emergency_contact': emergencyContact,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
         if (destination != null && destination.isNotEmpty) 'destination': destination,
         // ignore: use_null_aware_elements
@@ -715,6 +738,76 @@ class ApiClient {
       auth: true,
     );
   }
+
+  Future<ReportOptions> reportOptions(String ticket, {required bool staff}) async => ReportOptions.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/options/',
+      queryParameters: {'ticket': ticket},
+      auth: true,
+    ),
+  );
+
+  /// Report payant ; la même clé rejouée reprend la même demande, sans second paiement.
+  Future<ReportResult> startReport({
+    required String ticket,
+    required int trip,
+    required int paymentMethod,
+    required String idempotencyKey,
+    required bool staff,
+    int? seat,
+    String payerPhone = '',
+  }) async => ReportResult.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/',
+      data: {
+        'ticket': ticket,
+        'trip': trip,
+        'payment_method': paymentMethod,
+        'idempotency_key': idempotencyKey,
+        if (staff) 'payer_phone': payerPhone,
+        // ignore: use_null_aware_elements
+        if (seat != null) 'seat': seat,
+      },
+      auth: true,
+    ),
+  );
+
+  Future<ReportResult> verifyReport(int id, {required bool staff}) async => ReportResult.fromJson(
+    await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/$id/verify/',
+      data: const <String, dynamic>{},
+      auth: true,
+    ),
+  );
+
+  Future<List<ClientNotice>> notifications() =>
+      _list('/client/notifications/', ClientNotice.fromJson, auth: true);
+
+  Future<void> readNotification(int id) => _request<Map<String, dynamic>>(
+    '/client/notifications/$id/read/',
+    data: const <String, dynamic>{},
+    auth: true,
+  );
+
+  /// Places réservées d'un départ du jour, montées en cours de ligne (contrôleur).
+  Future<List<BoardingRow>> tripBoardings(int trip) async {
+    final payload = await _request<Map<String, dynamic>>(
+      '/staff/boardings/trip/',
+      queryParameters: {'trip': '$trip'},
+      auth: true,
+    );
+    return (payload['seats'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => BoardingRow.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
+  Future<void> saveEmergencyContact(int booking, String value) =>
+      _request<Map<String, dynamic>>(
+        '/staff/boardings/$booking/emergency-contact/',
+        data: {'emergency_contact': value},
+        auth: true,
+      );
 
   /// Mobile Money : demande au serveur de vérifier le paiement et d'émettre le billet.
   Future<Map<String, dynamic>> verifySale({

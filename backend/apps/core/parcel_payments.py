@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import payments
+from .cash_lock import lock_for_collection
 from .models import Parcel, ParcelStatusHistory, Transaction, User
 
 STAFF_ROLES = {User.Role.COUNTER, User.Role.CONTROLLER, User.Role.ADMIN}
@@ -40,9 +41,10 @@ def pay_in_cash(parcel, *, payment_method, actor):
     _check_payable(locked)
     if payment_method.code.upper() in payments.ONLINE_PROVIDERS:
         raise ValidationError("Ce moyen de paiement se règle en ligne, pas en espèces.")
+    lock_for_collection(actor)
     paid = Transaction.objects.create(
         payment_method=payment_method, amount=locked.amount, currency=locked.currency, parcel=locked,
-        status=Transaction.Status.SUCCEEDED, external_reference=f"GUICHET-{uuid.uuid4().hex[:16].upper()}",
+        collected_by=actor, status=Transaction.Status.SUCCEEDED, external_reference=f"GUICHET-{uuid.uuid4().hex[:16].upper()}",
     )
     _note(locked, actor, f"Payé en espèces ({payment_method.label})")
     return paid

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "./date-field";
 import { type ListPeriod } from "@/lib/portal-rules";
 
 // Sélecteur commun aux listes Billets, Colis et Locations (heure du Bénin, filtré par le serveur).
@@ -21,16 +22,16 @@ export function PeriodFilter({ value, onChange, statuses, status, onStatus }: {
       </label>
       {value.mode === "day" && (
         <label className="block"><span className="field-label">Jour</span>
-          <input className="field" type="date" value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })} />
+          <DateField label="Jour" value={value.day} onChange={(next) => onChange({ ...value, day: next })} clearable />
         </label>
       )}
       {value.mode === "period" && (
         <>
           <label className="block"><span className="field-label">Du</span>
-            <input className="field" type="date" value={value.start} onChange={(e) => onChange({ ...value, start: e.target.value })} />
+            <DateField label="Du" value={value.start} onChange={(next) => onChange({ ...value, start: next })} clearable />
           </label>
           <label className="block"><span className="field-label">Au</span>
-            <input className="field" type="date" value={value.end} onChange={(e) => onChange({ ...value, end: e.target.value })} />
+            <DateField label="Au" value={value.end} onChange={(next) => onChange({ ...value, end: next })} clearable />
           </label>
         </>
       )}

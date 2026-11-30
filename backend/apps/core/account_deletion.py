@@ -8,7 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
-    AccountChange, Booking, Parcel, Passenger, PasswordResetCode, PasswordResetLink, PaymentAttempt, RentalBooking, Ticket, Transaction, User,
+    AccountChange, Booking, ClientNotification, Parcel, Passenger, PasswordResetCode, PasswordResetLink, PaymentAttempt, RentalBooking, Ticket, TicketReport, Transaction, User,
 )
 from .password_reset import close_sessions
 
@@ -70,14 +70,16 @@ def delete_client_account(user, password):
         raise ValidationError({"detail": reason})
     bookings = Booking.objects.filter(customer=user)
     tickets = Ticket.objects.filter(Q(customer=user) | Q(booking__customer=user))
-    tickets.update(passenger_name=ANONYMOUS_NAME, passenger_phone="")
+    tickets.update(passenger_name=ANONYMOUS_NAME, passenger_phone="", emergency_contact="")
     Passenger.objects.filter(booking__in=bookings).update(full_name=ANONYMOUS_NAME, phone="")
-    bookings.update(contact_phone="", contact_email="", buyer_ifu="")
+    bookings.update(contact_phone="", contact_email="", buyer_ifu="", emergency_contact="")
     Parcel.objects.filter(customer=user).update(
         sender_name=ANONYMOUS_NAME, sender_phone="", recipient_name=ANONYMOUS_NAME, recipient_phone="",
         pickup_recipient_identity="",
     )
     RentalBooking.objects.filter(customer=user).update(renter_full_name=ANONYMOUS_NAME, cip_number="", licence_number="")
+    TicketReport.objects.filter(ticket__in=tickets).update(payer_phone="")
+    ClientNotification.objects.filter(user=user).delete()
     PasswordResetCode.objects.filter(user=user).delete()
     PasswordResetLink.objects.filter(user=user).delete()
     user.username = f"supprime-{user.pk}-{uuid.uuid4().hex[:8]}"

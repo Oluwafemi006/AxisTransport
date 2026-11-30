@@ -228,6 +228,26 @@ export interface SegmentOffer {
   next_departure: string | null;
   // Avec scope=all : faux pour une montée à un arrêt intermédiaire (vendue à bord, pas en ligne).
   online_boarding?: boolean;
+  intermediate?: boolean;
+  advance_price_fcfa?: number | null;
+  onboard_price_fcfa?: number | null;
+  same_day_price_fcfa?: number | null;
+}
+
+// Les deux prix d'un trajet, tels que le serveur les donne : jamais un prix affiché et un autre facturé.
+export function segmentPriceLines(segment: SegmentOffer, money: (amount: number) => string): string[] {
+  const lines: string[] = [];
+  const base = segment.advance_price_fcfa ?? segment.price_fcfa;
+  if (segment.intermediate) {
+    if (segment.online_boarding) lines.push(`Réservation la veille, place garantie : ${money(base)}`);
+    const onboard = segment.same_day_price_fcfa ?? segment.onboard_price_fcfa;
+    if (onboard) lines.push(`À bord le jour du voyage : ${money(onboard)}, sous réserve de places`);
+    return lines;
+  }
+  if (!segment.online_boarding) return [money(segment.price_fcfa)];
+  lines.push(`Réservation avant le jour du voyage : ${money(base)}`);
+  if (segment.same_day_price_fcfa && segment.same_day_price_fcfa !== base) lines.push(`Le jour du voyage : ${money(segment.same_day_price_fcfa)}`);
+  return lines;
 }
 
 export type SegmentDirection = "aller" | "retour";
@@ -460,8 +480,11 @@ export function rentalIdentityError(values: RentalIdentity): string | null {
   return null;
 }
 
-// Montée à un arrêt intermédiaire : mot pour mot le texte de l'application (trip_results_screen.dart).
-export const ONBOARD_ONLY_MESSAGE = "Montée à bord, auprès du contrôleur : cette montée ne s’achète pas en ligne.";
+// Version du texte des conditions de vente accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
+export const SALES_TERMS_VERSION = "2026-11-29-2";
+
+// Trajet non réservable en ligne : mot pour mot le texte de l'application.
+export const CONTACT_AGENCY_MESSAGE = "Ce trajet ne se réserve pas en ligne. Contactez l’agence.";
 
 // Colis enregistré au guichet : mêmes exigences que le serveur (/staff/sales/parcel/) et l'application.
 export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string };
@@ -473,4 +496,18 @@ export function parcelFormError(draft: ParcelDraft, photoCount: number): string 
   if (draft.origin === draft.destination) return "Le départ et la destination du colis doivent être différents.";
   if (photoCount < 1 || photoCount > 3) return "Ajoutez 1 à 3 photos du colis.";
   return null;
+}
+
+// /admin : départs de demain, comptés par le serveur (annulés exclus).
+export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean };
+
+export function tomorrowAlert(info: TomorrowDepartures) {
+  const day = formatDayKey(info.date, { weekday: "long", day: "numeric", month: "long" });
+  if (info.departures === 0) {
+    return info.planned
+      ? `Aucun départ demain (${day}) : rien n’est en vente alors que le planning en prévoit un. Ouvrez « Planning » et cliquez sur « Générer ».`
+      : `Aucun départ demain (${day}) : le planning hebdomadaire n’en prévoit pas ce jour-là.`;
+  }
+  if (info.without_seats > 0) return `Demain (${day}) : ${info.without_seats} départ(s) sans siège, invendable(s). Saisissez la capacité du bus, puis ses sièges.`;
+  return "";
 }

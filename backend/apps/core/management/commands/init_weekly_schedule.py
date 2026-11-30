@@ -1,6 +1,6 @@
 from datetime import time
 from django.core.management.base import BaseCommand
-from apps.core.axis import AXIS_STOPS, axis_routes, set_route_stops
+from apps.core.axis import AXIS_STOPS, axis_routes, refuse_if_sales_exist, set_route_stops
 from apps.core.models import Location, Vehicle, WeeklySchedule
 from apps.core.services import generate_trips_from_schedule
 
@@ -23,6 +23,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        refuse_if_sales_exist("init_weekly_schedule")
         # Parcours et arrêts : créés seulement s'ils manquent (nouvelle base). La transition
         # d'une base existante se fait par apply_axis, jamais au démarrage.
         route_parakou_cotonou, route_cotonou_parakou = axis_routes()
@@ -45,21 +46,21 @@ class Command(BaseCommand):
         )
 
         # Spécification exacte du planning hebdomadaire :
-        # Dimanche : 13h00 (Cotonou → Parakou)
-        # Lundi : 13h00 (Parakou → Cotonou)
-        # Mardi : 08h00 (Cotonou → Parakou)
+        # Dimanche : 07h00 (Cotonou → Parakou)
+        # Lundi : 07h00 (Parakou → Cotonou)
+        # Mardi : 07h00 (Cotonou → Parakou)
         # Mercredi : Aucun trajet (Repos/Visite technique)
-        # Jeudi : 08h00 (Parakou → Cotonou)
-        # Vendredi : 08h00 (Cotonou → Parakou)
-        # Samedi : 08h00 (Parakou → Cotonou)
+        # Jeudi : 07h00 (Parakou → Cotonou)
+        # Vendredi : 07h00 (Cotonou → Parakou)
+        # Samedi : 07h00 (Parakou → Cotonou)
         specs = [
-            (WeeklySchedule.DayOfWeek.MONDAY, time(13, 0), route_parakou_cotonou, True, ""),
-            (WeeklySchedule.DayOfWeek.TUESDAY, time(8, 0), route_cotonou_parakou, True, ""),
+            (WeeklySchedule.DayOfWeek.MONDAY, time(7, 0), route_parakou_cotonou, True, ""),
+            (WeeklySchedule.DayOfWeek.TUESDAY, time(7, 0), route_cotonou_parakou, True, ""),
             (WeeklySchedule.DayOfWeek.WEDNESDAY, None, None, False, "Repos/Visite technique"),
-            (WeeklySchedule.DayOfWeek.THURSDAY, time(8, 0), route_parakou_cotonou, True, ""),
-            (WeeklySchedule.DayOfWeek.FRIDAY, time(8, 0), route_cotonou_parakou, True, ""),
-            (WeeklySchedule.DayOfWeek.SATURDAY, time(8, 0), route_parakou_cotonou, True, ""),
-            (WeeklySchedule.DayOfWeek.SUNDAY, time(13, 0), route_cotonou_parakou, True, ""),
+            (WeeklySchedule.DayOfWeek.THURSDAY, time(7, 0), route_parakou_cotonou, True, ""),
+            (WeeklySchedule.DayOfWeek.FRIDAY, time(7, 0), route_cotonou_parakou, True, ""),
+            (WeeklySchedule.DayOfWeek.SATURDAY, time(7, 0), route_parakou_cotonou, True, ""),
+            (WeeklySchedule.DayOfWeek.SUNDAY, time(7, 0), route_cotonou_parakou, True, ""),
         ]
 
         for day_of_week, dep_time, route, is_active, notes in specs:

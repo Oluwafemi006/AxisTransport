@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../sold/sold_ticket.dart';
 
+import '../../core/phone_rules.dart';
 import '../../core/formatters.dart';
 import '../../core/session.dart';
 import '../../core/theme/axis_spacing.dart';
@@ -42,6 +43,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
   late final SaleController _sale = SaleController(ref.read(apiClientProvider));
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _emergency = TextEditingController();
 
   @override
   void initState() {
@@ -75,6 +77,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     _sale.dispose();
     _name.dispose();
     _phone.dispose();
+    _emergency.dispose();
     super.dispose();
   }
 
@@ -154,6 +157,12 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
       );
       return;
     }
+    if (!isPlausiblePhone(_emergency.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saisissez le contact d’urgence.')),
+      );
+      return;
+    }
     if (!quote.online) {
       // Espèces : l'agent atteste avoir reçu l'argent avant que le billet soit émis.
       final received = await _confirm(
@@ -163,7 +172,11 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
       );
       if (!received) return;
     }
-    await _sale.sell(passengerName: _name.text, passengerPhone: _phone.text);
+    await _sale.sell(
+      passengerName: _name.text,
+      passengerPhone: _phone.text,
+      emergencyContact: _emergency.text,
+    );
     ref.read(staffActivityProvider.notifier).changed();
     if (quote.online &&
         _sale.checkout?.paymentUrl != null &&
@@ -185,6 +198,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
   Future<void> _newSale() async {
     _name.clear();
     _phone.clear();
+    _emergency.clear();
     await _sale.reset();
   }
 
@@ -574,6 +588,14 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                   label: 'Téléphone *',
                   hintText: '+229 01 ·· ·· ·· ··',
                   controller: _phone,
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: AxisSpacing.sm),
+                AxisTextField(
+                  key: const Key('sale-emergency-contact'),
+                  label: 'Contact d’urgence *',
+                  hintText: 'Téléphone d’un proche',
+                  controller: _emergency,
                   keyboardType: TextInputType.phone,
                 ),
               ],

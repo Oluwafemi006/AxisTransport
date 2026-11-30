@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.core import payments
+from apps.core.models import SegmentFare
 from apps.core.models import (
     Booking,
     Location,
@@ -378,7 +379,7 @@ class ReservationPlacesAttributionTests(APITestCase):
         self.assertEqual(booking.client_status_display, "Payée, places indisponibles")
         receipt = PaymentReceipt.objects.get(booking=booking)
         self.assertTrue(receipt.refund_due)
-        self.assertEqual(receipt.amount, Decimal("15000.00"))
+        self.assertEqual(receipt.amount, Decimal("13000.00"))
 
         # Visible dans l'admin via /api/v1/bookings/?status=REFUND_DUE
         self.client.force_authenticate(self.admin)
@@ -389,9 +390,11 @@ class ReservationPlacesAttributionTests(APITestCase):
         self.assertEqual(results[0]["reference"], booking.reference)
         self.assertEqual(results[0]["client_status_display"], "Payée, places indisponibles")
 
-    def test_segment_3500_and_full_trip_7500_prices_unchanged(self):
-        """Aucune régression sur les prix : Parakou -> Savè = 3500 FCFA, Parakou -> Cotonou = 7500 FCFA."""
+    def test_segment_3500_and_full_trip_6500_prices_unchanged(self):
+        """Aucune régression sur les prix : Parakou -> Savè = 3500 FCFA, Parakou -> Cotonou = 6500 FCFA."""
         self.client.force_authenticate(self.client1)
+        # Parakou → Savè ouvert en ligne par l'admin pour ce test (fermé par défaut).
+        SegmentFare.objects.filter(end__location=self.save_loc).update(online_forward=True)
 
         # Tronçon Parakou -> Savè (2 passagers sans choix de siège = 2 x 3500 = 7000 FCFA)
         res_seg = self.client.post(
@@ -412,7 +415,7 @@ class ReservationPlacesAttributionTests(APITestCase):
         for t in res_seg.data["tickets"]:
             self.assertEqual(Decimal(str(t["amount"])), Decimal("3500.00"))
 
-        # Trajet complet Parakou -> Cotonou (1 passager sans choix de siège = 7500 FCFA)
+        # Trajet complet Parakou -> Cotonou (1 passager sans choix de siège = 6500 FCFA)
         res_full = self.client.post(
             CLIENT_BOOKINGS,
             {
@@ -424,8 +427,8 @@ class ReservationPlacesAttributionTests(APITestCase):
             format="json",
         )
         self.assertEqual(res_full.status_code, 201, res_full.data)
-        self.assertEqual(Decimal(str(res_full.data["amount"])), Decimal("7500.00"))
-        self.assertEqual(Decimal(str(res_full.data["tickets"][0]["amount"])), Decimal("7500.00"))
+        self.assertEqual(Decimal(str(res_full.data["amount"])), Decimal("6500.00"))
+        self.assertEqual(Decimal(str(res_full.data["tickets"][0]["amount"])), Decimal("6500.00"))
 
     def test_cancel_pending_booking_and_client_my_bookings_list(self):
         """

@@ -478,6 +478,13 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
+                    icon: Icons.transfer_within_a_station,
+                    title: 'Montées à confirmer',
+                    subtitle: 'Places réservées en cours de ligne',
+                    onTap: () => context.push('/staff/montees'),
+                  ),
 
                   const SizedBox(height: AxisSpacing.lg),
 

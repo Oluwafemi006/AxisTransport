@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
@@ -11,6 +12,9 @@ import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
+import { CashClosing } from "./cash-closing";
+import { MissedTicket } from "./ticket-report";
+import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
 
@@ -20,11 +24,11 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, MissingSegmentFare, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
-type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "paiements" | "equipe";
+type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe";
 type Dashboard = {
   today: Headline & { date: string };
   tickets: { sold: number; online: number; counter: number; checked: number; refunded: number; cancelled_or_refunded: number };
@@ -54,7 +58,7 @@ const nextParcelStatus: Record<string, string> = {
 
 const tabs: Array<[AdminTab, string]> = [
   ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
-  ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
+  ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["caisse", "Clôture de caisse"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
 ];
 
 // Erreur de chargement affichée dans un panneau (les actions d'écriture passent par useActionFeedback).
@@ -135,17 +139,20 @@ export function AdminPortal() {
       {error && <Notice notice={{ text: error, tone: "error" }} className="mb-5" />}
       {dashboard && !holdMinutesConfigured(settings) && <Notice notice={{ text: "Aucune réservation possible : la durée de blocage d’un siège n’est pas saisie. Renseignez-la dans l’onglet « Tarifs & règles », bloc « Blocage d’un siège ».", tone: "error" }} className="mb-5" />}
       {dashboard && !offlinePaymentConfigured(payments) && <Notice notice={{ text: "Aucune vente en espèces possible au guichet : aucun moyen de paiement hors ligne n’est actif. Ajoutez-le dans l’onglet « Tarifs & règles », bloc « Moyens de paiement ».", tone: "error" }} className="mb-5" />}
+      {dashboard && <TomorrowAlert refresh={trips} />}
+      {tab === "dashboard" && dashboard && <MissingFaresAlert />}
       {!dashboard ? <Loading /> : (
         <>
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
-          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /></>}
+          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
           {tab === "points" && <BoardingPointsPanel locations={locations} onChanged={load} />}
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
           {tab === "locations" && <><RentalPanel /><RentalZonesPanel /></>}
           {tab === "flotte" && <FleetPanel locations={locations} vehicles={vehicles} onChanged={load} />}
+          {tab === "caisse" && <CashClosing />}
           {tab === "tarifs" && <PricingPanel routes={routes} fares={fares} flags={flags} payments={payments} settings={settings} onChanged={load} />}
           {tab === "villes" && <LinePanel locations={locations} onChanged={load} />}
           {tab === "troncons" && <SegmentFarePanel />}
@@ -279,7 +286,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   // Édition d'un jour du planning hebdomadaire par défaut
   const [editingSchedule, setEditingSchedule] = useState<WeeklySchedule | null>(null);
-  const [scheduleForm, setScheduleForm] = useState({ is_active: true, route: "", vehicle: "", departure_time: "08:00", notes: "" });
+  const [scheduleForm, setScheduleForm] = useState({ is_active: true, route: "", vehicle: "", departure_time: "07:00", notes: "" });
 
   function openEditSchedule(sched: WeeklySchedule) {
     setEditingSchedule(sched);
@@ -287,7 +294,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       is_active: sched.is_active,
       route: sched.route ? String(sched.route) : "",
       vehicle: sched.vehicle ? String(sched.vehicle) : "",
-      departure_time: sched.departure_time ? sched.departure_time.slice(0, 5) : "08:00",
+      departure_time: sched.departure_time ? sched.departure_time.slice(0, 5) : "07:00",
       notes: sched.notes || "",
     });
   }
@@ -325,7 +332,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
         body: JSON.stringify({ weeks: 4 }),
       });
       if (result.created === 0) {
-        feedback.info("Tous les trajets des 4 prochaines semaines existent déjà dans le planning réel.");
+        feedback.info("Aucun départ créé : ils existent déjà, ou le planning n’a pas de jour actif avec parcours, heure et bus.");
       } else {
         feedback.success(`${result.created} trajet(s) réel(s) généré(s) pour les 4 prochaines semaines.`);
       }
@@ -438,6 +445,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   async function generateAlternating(event: FormEvent) {
     event.preventDefault();
+    if (!plan.start_date) { feedback.failure(null, "Choisissez le 1er jour."); return; }
     setBusy(true);
     try {
       const result = await apiFetch<{ created: number; skipped: Array<{ date: string; reason: string }> }>("/trips/generate/", {
@@ -802,6 +810,31 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
   );
 }
 
+// Départs de demain, comptés par le serveur ; relus à chaque rechargement des départs. Un échec de lecture s'affiche aussi.
+function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let current = true;
+    const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
+      .then((info) => { if (current) setText(tomorrowAlert(info)); })
+      .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
+    read();
+    // Portail laissé ouvert : la date change à minuit.
+    const timer = window.setInterval(read, 10 * 60 * 1000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [refresh]);
+  if (!text) return null;
+  return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
+}
+
+// Trajets sans prix, lus sur le serveur : aucun prix n'est proposé ici.
+function MissingFaresAlert() {
+  const [missing, setMissing] = useState<MissingSegmentFare[]>([]);
+  useEffect(() => { apiFetch<MissingSegmentFare[]>("/segment-fares/missing/").then(setMissing).catch(() => undefined); }, []);
+  if (missing.length === 0) return null;
+  return <Notice notice={{ text: `Trajets sans prix, invendables à bord : ${missing.map((row) => `${row.origin} ↔ ${row.destination}`).join(", ")}. Saisissez leur prix dans « Tarifs par tronçon ».`, tone: "error" }} className="mb-5" />;
+}
+
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).
 // Le serveur décide de tout : départs vendables, tronçons avec tarif, prix, place tenue, paiement et émission.
 type SaleQuote = { payment_method: number; label: string; total: number | string; currency: string; online: boolean };
@@ -831,6 +864,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [seat, setSeat] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [emergency, setEmergency] = useState("");
   const [methodId, setMethodId] = useState<number | null>(null);
   const [result, setResult] = useState<SaleResult | null>(null);
   // Numéro WhatsApp du client, facultatif : prérempli avec son téléphone, sert seulement à lui envoyer son billet.
@@ -907,7 +941,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setMethodId(null); setSaleKey(null);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -921,6 +955,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     if (!seat) { feedback.failure(null, "Choisissez un siège libre."); return; }
     if (!name.trim()) { feedback.failure(null, "Saisissez le nom du passager."); return; }
     if (!phone.trim()) { feedback.failure(null, "Saisissez le téléphone du passager."); return; }
+    if (!emergency.trim()) { feedback.failure(null, "Saisissez le contact d’urgence."); return; }
     if (boardingPoints.length > 1 && !boardingPointId) { feedback.failure(null, "Choisissez le point d’embarquement."); return; }
     if (alightingPoints.length > 1 && !alightingPointId) { feedback.failure(null, "Choisissez le point de débarquement."); return; }
     const amount = money(quote.total, quote.currency);
@@ -937,6 +972,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           seat: Number(seat),
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
+          emergency_contact: emergency.trim(),
           payment_method: quote.payment_method,
           espace: space,
           origin: String(pair.origin_id),
@@ -1134,6 +1170,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             )}
             <Input label="Nom du passager" value={name} onChange={setName} />
             <Input label="Téléphone du passager" type="tel" value={phone} onChange={setPhone} />
+            <Input label="Contact d’urgence (téléphone d’un proche)" type="tel" value={emergency} onChange={setEmergency} />
             {quotes.length > 0 && (
               <div>
                 <span className="field-label">Paiement</span>
@@ -1304,14 +1341,32 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
   return (
     <div className="space-y-5">
       <section className="card">
-        <SectionHeading eyebrow="Billet non scanné le jour prévu" title="Délai de report" />
+        <SectionHeading eyebrow="Billet non scanné le jour prévu" title="Validité du billet et report" />
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-          <label className="block"><span className="field-label">Nombre de jours après le départ prévu</span>
+          <label className="block"><span className="field-label">Jours de validité après la date du voyage (15 sans saisie)</span>
             <input className="field" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} placeholder="À renseigner" />
           </label>
           <button className="primary-button" onClick={() => void saveDays()}>Enregistrer</button>
         </div>
-        <p className="mt-2 text-sm text-slate-500">Tant que ce délai n’est pas saisi, un billet ne se scanne que le jour de son départ. Un billet reporté se scanne une seule fois, sur un départ du même parcours.</p>
+        <p className="mt-2 text-sm text-slate-500">Un billet raté ne se scanne jamais sans report payé, quel que soit ce délai. Frais de report et nombre de reports : réglages ci-dessous (1 000 FCFA et 1 sans saisie).</p>
+      </section>
+      <section className="card">
+        <SectionHeading eyebrow="Report payant" title="Frais et nombre de reports" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([["report_fee_fcfa", "Frais de report (FCFA)", "1000", 1], ["max_reports", "Reports possibles par billet (à confirmer)", "1", 0]] as const).map(([key, label, fallback, least]) => (
+            <label key={key} className="block"><span className="field-label">{label}</span>
+              <input className="field" inputMode="numeric" defaultValue={String(settings.find((item) => item.key === key)?.value ?? fallback)} onBlur={(event) => {
+                const value = Number(event.target.value);
+                const current = settings.find((item) => item.key === key);
+                if (String(current?.value ?? fallback) === event.target.value.trim()) return;
+                if (!Number.isInteger(value) || value < least) { feedback.failure(null, `${label} : non enregistré.`); return; }
+                apiFetch(current ? `/settings/${current.id}/` : "/settings/", { method: current ? "PATCH" : "POST", body: JSON.stringify({ key, value, description: label }) })
+                  .then(() => { feedback.success(`${label} : enregistré.`); return onChanged(); })
+                  .catch((reason) => feedback.failure(reason, `${label} : non enregistré.`));
+              }} />
+            </label>
+          ))}
+        </div>
       </section>
       <section className="card">
         <SectionHeading eyebrow="Jour du départ, heure du Bénin" title="Billets" />
@@ -1331,6 +1386,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 <StatusBadge tone={ticketTone(ticket.status)}>{ticket.status_display}</StatusBadge>
                 <a className="secondary-button" href={`/t/${encodeURIComponent(ticket.reference)}`} target="_blank" rel="noreferrer">Voir</a>
                 {["HELD", "PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void cancel(ticket)}>Annuler</button>}
+                <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
               </li>
             ))}
           </ul>
@@ -1734,7 +1790,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
   const [form, setForm] = useState(formOf(vehicle));
   const [uploading, setUploading] = useState(false);
 
-  useEffect(() => { setForm(formOf(vehicle)); }, [vehicle]);
+  const [seatRules, setSeatRules] = useState({ controller: "", sellable: "" });
+  useEffect(() => { setForm(formOf(vehicle)); setSeatRules({ controller: String(vehicle.controller_seats ?? 0), sellable: vehicle.sellable_seats ? String(vehicle.sellable_seats) : "" }); }, [vehicle]);
 
   async function uploadPhoto(file: File | undefined) {
     if (!file) return;
@@ -1762,7 +1819,7 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
 
   async function save() {
     try {
-      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? rentalPayload(form) : {}) }) });
+      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, ...(vehicle.category === "BUS" ? { controller_seats: Number(seatRules.controller || 0), sellable_seats: seatRules.sellable ? Number(seatRules.sellable) : null } : {}), base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? rentalPayload(form) : {}) }) });
       setEditing(false);
       feedback.success(`Véhicule ${vehicle.name} enregistré.`);
       await onChanged();
@@ -1791,6 +1848,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
         <div className="mt-5 space-y-3">
           <Input label="Immatriculation" value={form.registration_number} onChange={(value) => setForm({ ...form, registration_number: value })} required={false} />
           <Input label="Capacité" type="number" value={form.capacity} onChange={(value) => setForm({ ...form, capacity: value })} required={false} />
+          {vehicle.category === "BUS" && <Input label="Premiers sièges réservés au contrôleur" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Places vendables hors sièges du contrôleur (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
           <Select label="Agence de base" value={form.base_location} onChange={(value) => setForm({ ...form, base_location: value })} options={locations.map((l) => [String(l.id), l.name])} required={false} />
           <Select label="État" value={form.state} onChange={(value) => setForm({ ...form, state: value as Vehicle["state"] })} options={[["ACTIVE", "Actif"], ["MAINTENANCE", "Maintenance"], ["UNAVAILABLE", "Indisponible"]]} />
           {vehicle.category === "BUS" && (
@@ -1895,6 +1954,7 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
     await saveSetting("boarding_lead_minutes", minutes, "Minutes entre l'embarquement et le départ", "Avance sur l’heure de départ");
   }
 
+  const [cutoff, setCutoff] = useState(() => String(settings.find((item) => item.key === "online_cutoff_time")?.value ?? ""));
   const [methodDrafts, setMethodDrafts] = useState<Record<number, { label: string; active: boolean }>>({});
   async function saveMethod(item: PaymentMethod) {
     const draft = methodDrafts[item.id];
@@ -1985,6 +2045,26 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
               <input className="field" type="number" min="0" placeholder="Durée en minutes" value={boardingLead} onChange={(e) => setBoardingLead(e.target.value)} />
               <button onClick={() => void saveBoardingLead()} className="primary-button">Enregistrer</button>
             </div>
+          </div>
+          <div className="card">
+            <SectionHeading eyebrow="Vente en ligne le jour du voyage" title="Heure limite d’achat" />
+            <p className="mb-3 text-sm text-slate-500">Heure du Bénin. Sans saisie : 06:00 (valeur provisoire, à confirmer).</p>
+            <div className="flex gap-2">
+              <input className="field" type="time" aria-label="Heure limite d’achat en ligne" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
+              <button onClick={() => { if (cutoff) void saveSetting("online_cutoff_time", cutoff, "Heure limite d'achat en ligne le jour du voyage", "Heure limite d’achat"); }} className="primary-button">Enregistrer</button>
+            </div>
+          </div>
+          <div className="card">
+            <SectionHeading eyebrow="Vente de billets" title="Contact d’urgence" />
+            {([
+              ["emergency_contact_required", "Exiger un contact d’urgence à chaque achat", "À ne suspendre qu’en dépannage : décoché, plus aucun achat (site, application, guichet, contrôleur) ne l’exige."],
+              ["legacy_app_tolerated", "Accepter l’ancienne application", "Tant que tous les clients n’ont pas la nouvelle version : l’ancienne achète sans contact d’urgence ni acceptation des conditions. À décocher ensuite."],
+            ] as const).map(([key, label, help]) => (
+              <label key={key} className="mb-3 block text-sm">
+                <span className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.find((item) => item.key === key)?.value !== false} onChange={(e) => { if (e.target.checked || window.confirm(`Décocher « ${label} » ?`)) void saveSetting(key, e.target.checked, label, label); }} />{label}</span>
+                <span className="text-slate-500">{help}</span>
+              </label>
+            ))}
           </div>
           <div className="card">
             <SectionHeading eyebrow="Canaux administrables" title="Moyens de paiement" />
@@ -2559,6 +2639,19 @@ function SegmentFarePanel() {
     } finally { setBusy(null); }
   }
 
+  // Prix du jour du voyage (vide = prix de base) et réservation en ligne par sens : contrôlés et journalisés par le serveur.
+  const [dayDrafts, setDayDrafts] = useState<Record<number, string>>({});
+  async function saveRules(fare: SegmentFare, patch: Record<string, unknown>) {
+    setBusy(fare.id);
+    try {
+      await apiFetch(`/segment-fares/${fare.id}/`, { method: "PATCH", body: JSON.stringify(patch) });
+      feedback.success(`${fare.label} : enregistré.`);
+      setDayDrafts(({ [fare.id]: _saved, ...rest }) => rest);
+      await load();
+    } catch (reason) { feedback.failure(reason, `${fare.label} : non enregistré.`); }
+    finally { setBusy(null); }
+  }
+
   async function create(event: FormEvent) {
     event.preventDefault();
     const typed = newFare.amount.replace(/[\s\u202f\u00a0]/g, "");
@@ -2619,7 +2712,7 @@ function SegmentFarePanel() {
         <SectionHeading eyebrow="Mêmes prix dans les deux sens" title="Tarifs par tronçon" />
         {missing.length > 0 && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
-            <p className="font-semibold">Tronçons sans tarif : non vendables (aucun prix décidé pour ces trajets).</p>
+            <p className="font-semibold">Trajets sans prix : invendables à bord (aucun prix décidé). Ceux qui finissent à un terminus restent réservables avant le jour du voyage, au prix du trajet complet.</p>
             <ul className="mt-1 list-disc pl-5">
               {missing.map((row) => <li key={`${row.origin_id}-${row.destination_id}`}>{row.origin} ↔ {row.destination}</li>)}
             </ul>
@@ -2630,7 +2723,7 @@ function SegmentFarePanel() {
         {fares === null ? <Loading /> : fares.length === 0 ? <EmptyState title="Aucun tronçon" text="La grille des prix n’est pas encore chargée." /> : (
           <div className="table-scroll">
             <table className="staff-table min-w-[620px]">
-              <thead><tr><th>Tronçon</th><th>Prix actuel</th><th>Nouveau prix</th><th /></tr></thead>
+              <thead><tr><th>Tronçon</th><th>Prix réservation</th><th>Nouveau prix</th><th>Jour du voyage</th><th>Réservable en ligne</th><th /></tr></thead>
               <tbody>
                 {fares.filter((fare) => showRetired || (fare.active && fare.start_position <= 100 && fare.end_position <= 100)).map((fare) => (
                   <tr key={fare.id} className={!fare.active || fare.start_position > 100 || fare.end_position > 100 ? "opacity-60" : undefined}>
@@ -2641,6 +2734,14 @@ function SegmentFarePanel() {
                     <td className="whitespace-nowrap">{money(fare.amount, fare.currency)}</td>
                     <td>
                       <input className="field max-w-40" inputMode="numeric" aria-label={`Nouveau prix ${fare.label}`} value={drafts[fare.id] ?? ""} onChange={(e) => setDrafts({ ...drafts, [fare.id]: e.target.value })} />
+                    </td>
+                    <td>
+                      <input className="field max-w-32" inputMode="numeric" placeholder="Prix de base" aria-label={`Prix le jour du voyage ${fare.label}`} value={dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")} onChange={(e) => setDayDrafts({ ...dayDrafts, [fare.id]: e.target.value })} />
+                      <button className="text-button" disabled={busy !== null || !fare.active} onClick={() => void saveRules(fare, { same_day_amount: (dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")).trim() })}>Enregistrer</button>
+                    </td>
+                    <td className="text-sm">
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={fare.online_forward} disabled={busy !== null} onChange={(e) => void saveRules(fare, { online_forward: e.target.checked })} />{fare.start_name} → {fare.end_name}</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={fare.online_backward} disabled={busy !== null} onChange={(e) => void saveRules(fare, { online_backward: e.target.checked })} />{fare.end_name} → {fare.start_name}</label>
                     </td>
                     <td className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">
@@ -3114,6 +3215,7 @@ function Input({ label, value, onChange, type = "text", required = true }: { lab
       <span className="field-label">{label}</span>
       {type === "password"
         ? <PasswordInput value={value} onChange={(e) => onChange(e.target.value)} required={required} autoComplete="new-password" />
+        : type === "date" ? <DateField label={label} value={value} onChange={onChange} />
         : <input className="field" type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required} />}
     </label>
   );

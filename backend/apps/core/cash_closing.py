@@ -1,22 +1,34 @@
 """Clôture de caisse : période du service, montant attendu, enregistrement non modifiable."""
+from datetime import datetime, time, timedelta
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
-from .models import CashHandover, Transaction, User
+from .cash_lock import lock_for_closing
+from .models import CashHandover, TicketReport, Transaction, User
 from .payments import ONLINE_PROVIDERS
 
 CLOSING_ROLES = {User.Role.COUNTER, User.Role.CONTROLLER}
 
 
 def cash_transactions(agent):
-    """Espèces : mêmes encaissements que le résumé du jour (réussis, ventes de l'agent, hors Mobile Money)."""
-    return (
-        Transaction.objects.filter(status=Transaction.Status.SUCCEEDED, ticket__booking__sold_by=agent)
-        .exclude(payment_method__code__in=[code.lower() for code in ONLINE_PROVIDERS])
-        .exclude(payment_method__code__in=list(ONLINE_PROVIDERS))
+    """
+    Espèces reçues par cet agent : billets et colis, hors paiements en ligne. Les lignes d'avant l'enregistrement
+    de l'agent (collected_by vide) reviennent au vendeur du billet.
+    """
+    rows = Transaction.objects.filter(status=Transaction.Status.SUCCEEDED).filter(
+        Q(collected_by=agent) | Q(collected_by__isnull=True, ticket__booking__sold_by=agent)
     )
+    for code in ONLINE_PROVIDERS:
+        rows = rows.exclude(payment_method__code__iexact=code)
+    return rows
+
+
+def cash_reports(agent):
+    """Frais de report encaissés en espèces par cet agent."""
+    return TicketReport.objects.filter(actor=agent, cash=True, status=TicketReport.Status.DONE)
 
 
 def period_start_for(agent):
@@ -24,13 +36,34 @@ def period_start_for(agent):
     last = CashHandover.objects.filter(agent=agent, corrects__isnull=True).order_by("-period_end").first()
     if last:
         return last.period_end
-    first = cash_transactions(agent).order_by("created_at").values_list("created_at", flat=True).first()
-    return first or timezone.now()
+    firsts = [
+        cash_transactions(agent).order_by("created_at").values_list("created_at", flat=True).first(),
+        cash_reports(agent).order_by("done_at").values_list("done_at", flat=True).first(),
+    ]
+    return min((moment for moment in firsts if moment), default=timezone.now())
+
+
+def cash_breakdown(agent, start, end):
+    """Espèces reçues dans la période, par catégorie. Seule source de la clôture, du résumé de l'agent et du bilan."""
+    rows = cash_transactions(agent).filter(created_at__gte=start, created_at__lt=end)
+    total = lambda queryset: int(queryset.aggregate(total=Sum("amount"))["total"] or 0)  # noqa: E731
+    parts = {
+        "tickets_fcfa": total(rows.filter(ticket__isnull=False)),
+        "reports_fcfa": total(cash_reports(agent).filter(done_at__gte=start, done_at__lt=end)),
+        "parcels_fcfa": total(rows.filter(parcel__isnull=False)),
+        # Location : aucun écran ne l'encaisse aujourd'hui ; comptée si elle l'était, jamais perdue.
+        "other_fcfa": total(rows.filter(ticket__isnull=True, parcel__isnull=True)),
+    }
+    return {**parts, "total_fcfa": sum(parts.values())}
+
+
+def day_bounds(day):
+    start = timezone.make_aware(datetime.combine(day, time.min))
+    return start, start + timedelta(days=1)
 
 
 def expected_between(agent, start, end):
-    total = cash_transactions(agent).filter(created_at__gte=start, created_at__lt=end).aggregate(total=Sum("amount"))["total"]
-    return int(total or 0)
+    return cash_breakdown(agent, start, end)["total_fcfa"]
 
 
 def _declared(value):
@@ -47,6 +80,7 @@ def _declared(value):
 def close_cash(*, agent, declared, received_by, note=""):
     if agent.role not in CLOSING_ROLES:
         raise ValidationError("La clôture concerne un agent du guichet ou un contrôleur.")
+    lock_for_closing(agent)  # aucun encaissement en cours ne peut échapper à cette clôture et à la suivante
     User.objects.select_for_update().get(pk=agent.pk)  # deux clôtures simultanées du même agent : l'une attend
     declared = _declared(declared)
     start, end = period_start_for(agent), timezone.now()

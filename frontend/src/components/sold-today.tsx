@@ -6,7 +6,7 @@ import { apiFetch, money } from "@/lib/api";
 import { soldTicketWhatsappHref } from "@/lib/portal-rules";
 import type { SoldTicket } from "@/lib/types";
 
-type DaySummary = { sold_tickets: number; parcels: number; cash_fcfa: number; mobile_money_fcfa: number; scanned_tickets: number };
+type DaySummary = { ticket_cash_fcfa: number; report_cash_fcfa: number; parcel_cash_fcfa: number; sold_tickets: number; parcels: number; cash_fcfa: number; mobile_money_fcfa: number; scanned_tickets: number };
 
 // Résumé du jour de l'agent connecté : chiffres calculés par le serveur (/staff/sales/summary/), jamais ici.
 export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
@@ -21,8 +21,11 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const tiles: [string, string][] = data ? [
     ["Billets vendus", String(data.sold_tickets)],
     ["Colis enregistrés", String(data.parcels)],
-    ["Encaissé en espèces", money(data.cash_fcfa)],
-    ["Encaissé en Mobile Money", money(data.mobile_money_fcfa)],
+    ["Espèces à remettre", money(data.cash_fcfa)],
+    ["Espèces : billets", money(data.ticket_cash_fcfa)],
+    ["Espèces : reports", money(data.report_cash_fcfa)],
+    ["Espèces : colis", money(data.parcel_cash_fcfa)],
+    ["Billets en Mobile Money", money(data.mobile_money_fcfa)],
   ] : [];
   return (
     <section className="card mt-5">
@@ -37,7 +40,7 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
               </div>
             ))}
           </div>
-          <p className="mt-3 text-sm">Total encaissé pour les billets : <b>{money(data.cash_fcfa + data.mobile_money_fcfa)}</b></p>
+          <p className="mt-3 text-sm">Espèces de la journée, calculées comme la clôture de caisse. La clôture couvre la période depuis la précédente.</p>
         </>
       )}
       <button className="secondary-button mt-3" onClick={() => void load()}>Actualiser</button>

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/formatters.dart';
 import '../../../core/api_client.dart';
 import '../../../core/models.dart';
+import '../../../core/phone_rules.dart';
 import '../../../core/session.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme/axis_spacing.dart';
@@ -38,6 +39,7 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
   late final List<TextEditingController> _names;
   late final List<TextEditingController> _phones;
   late final List<PassengerType> _types;
+  final _emergency = TextEditingController();
   late int _count;
   Trip? _trip;
   int? _originId;
@@ -77,6 +79,7 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
     _names = List.generate(_count, (_) => TextEditingController());
     _phones = List.generate(_count, (_) => TextEditingController());
     _types = List.generate(_count, (_) => PassengerType.adult);
+    _emergency.text = draft.emergencyContact;
     _load();
   }
 
@@ -122,7 +125,7 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
 
   @override
   void dispose() {
-    for (final controller in [..._names, ..._phones]) {
+    for (final controller in [..._names, ..._phones, _emergency]) {
       controller.dispose();
     }
     super.dispose();
@@ -227,6 +230,7 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
       alightingPointName: destPoints.where((p) => p.id == _alightingPointId).firstOrNull?.name,
     );
     ref.read(bookingDraftProvider.notifier).setPassengers(passengers);
+    ref.read(bookingDraftProvider.notifier).setEmergencyContact(_emergency.text);
     context.push('/billets/booking/${widget.tripId}/sieges');
   }
 
@@ -288,8 +292,11 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Form(
               key: _formKey,
-              child: ListView(
+              child: SingleChildScrollView(
+                // Tous les champs restent montés : un champ démonté échapperait à la validation.
                 padding: withSystemInsets(context, const EdgeInsets.fromLTRB(20, 12, 20, 32), bottom: true),
+                child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const _BookingProgress(currentStep: 1),
                   if (trip != null) ...[
@@ -303,6 +310,7 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
                     ..._buildBoardingPointSelectors(trip),
                   ],
                   if (_error != null) Notice(_error!, error: true),
+                  if (trip != null && trip.onlineNotice.isNotEmpty) Notice(trip.onlineNotice),
                   const SizedBox(height: 22),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -422,12 +430,25 @@ class _PassengersScreenState extends ConsumerState<PassengersScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    key: const Key('emergency-contact'),
+                    controller: _emergency,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Contact d’urgence *',
+                      helperText: 'Téléphone d’un proche',
+                    ),
+                    validator: (value) => isPlausiblePhone(value) ? null : 'Saisissez le téléphone d’un proche.',
+                  ),
+                  const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: trip == null ? null : _continue,
                     icon: const Icon(Icons.airline_seat_recline_normal),
                     label: const Text('Continuer vers les sièges'),
                   ),
                 ],
+                ),
               ),
             ),
     );

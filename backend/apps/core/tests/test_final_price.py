@@ -185,7 +185,7 @@ class FirstStartTests(APITestCase):
         self.assertEqual(
             FARES,
             {
-                ("Parakou", "Cotonou"): 7500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000,
+                ("Parakou", "Cotonou"): 6500, ("Parakou", "Bohicon"): 6000, ("Parakou", "Glazoué"): 5000,
                 ("Parakou", "Dassa"): 5000, ("Parakou", "Savè"): 3500, ("Savè", "Cotonou"): 6000,
                 ("Savè", "Bohicon"): 3000, ("Bohicon", "Cotonou"): 3000,
             },

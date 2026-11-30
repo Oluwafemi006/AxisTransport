@@ -57,7 +57,7 @@ a{color:#0b3c74}
 <p><a href="/">← Axis Transport</a></p>
 <h1>${escape(title)}</h1>
 ${body}
-<p class="links"><a href="/privacy">Politique de confidentialité</a> · <a href="/suppression-compte">Suppression de compte</a></p>
+<p class="links"><a href="/privacy">Politique de confidentialité</a> · <a href="/suppression-compte">Suppression de compte</a> · <a href="/conditions-de-vente">Conditions de vente</a></p>
 </main>
 </body>
 </html>`;
@@ -66,7 +66,7 @@ ${body}
 export function privacyPage(contact: PrivacyContact): string {
   const name = companyName(contact);
   return page("Politique de confidentialité", `
-<p>Dernière mise à jour : 23 novembre 2026.</p>
+<p>Dernière mise à jour : 29 novembre 2026.</p>
 <p>Cette politique explique quelles données ${name} utilise sur son site et dans son application (billets de car, colis, location de véhicules), pourquoi, avec qui elles sont partagées, combien de temps elles sont gardées et comment exercer vos droits.</p>
 
 <h2>1. Responsable et contact</h2>
@@ -77,6 +77,9 @@ ${contactBlock(contact)}
 <ul>
 <li><strong>Votre compte</strong> : identifiant, prénom, nom, téléphone, e-mail et mot de passe (gardé sous forme chiffrée, jamais lisible). Pour vous connecter, retrouver vos billets et vous envoyer les codes et liens de sécurité (vérification de l’e-mail, mot de passe oublié).</li>
 <li><strong>Billets</strong> : nom et téléphone de chaque passager, téléphone et e-mail de contact, trajet, date, siège, points de montée et de descente, montant. Pour émettre le billet, le contrôler à la montée et vous joindre en cas de changement.</li>
+<li><strong>Contact d’urgence</strong> : le numéro d’un proche, demandé à chaque achat de billet. Pour le prévenir en cas d’urgence ; le personnel peut le corriger. Il est effacé à la suppression du compte.</li>
+<li><strong>Report d’un voyage</strong> : ancien et nouveau départ, sièges, paiement, agent, et le numéro Mobile Money donné à l’agent. Pour tracer le report.</li>
+<li><strong>Conditions de vente</strong> : la date, la version du texte accepté et le canal (site ou application) sont enregistrés avec l’achat.</li>
 <li><strong>Réservation sans compte</strong> : les mêmes informations ; votre navigateur garde un lien vers la réservation pendant le paiement.</li>
 <li><strong>Colis</strong> : nom et téléphone de l’expéditeur et du destinataire, description, 1 à 3 photos prises au dépôt, départ et arrivée, identité de la personne qui retire le colis. Pour suivre le colis et le remettre à la bonne personne.</li>
 <li><strong>Locations</strong> : véhicule, dates, option chauffeur, nom et prénoms du conducteur, numéros du CIP et du permis de conduire, et le cas échéant une photo de ces pièces enregistrée par l’agence, zone de circulation, montant et caution. Pour vérifier l’identité du conducteur et suivre le véhicule loué.</li>
@@ -114,7 +117,7 @@ ${contactBlock(contact)}
 <ul>
 <li><strong>Le prestataire de paiement Mobile Money</strong> : nous lui transmettons le montant et la référence de la réservation, du billet ou du colis, jamais votre nom ni votre téléphone. Vous saisissez votre numéro de paiement directement sur sa page.</li>
 <li><strong>Cloudinary</strong>, pour conserver les photos des colis et des véhicules.</li>
-<li><strong>Google (Gmail)</strong>, pour envoyer les e-mails de vérification et de mot de passe oublié.</li>
+<li><strong>Un service d’envoi d’e-mails</strong>, pour les e-mails de vérification et de mot de passe oublié.${toValidate("nom du service")}</li>
 <li><strong>L’hébergeur du serveur.</strong>${toValidate("nom et pays de l’hébergeur")}</li>
 </ul>
 <p>Certains de ces prestataires peuvent conserver les données hors du Bénin.${toValidate("pays de conservation des données")}</p>
@@ -183,6 +186,30 @@ export function accountDeletionPage(contact: PrivacyContact): string {
 <p>Données anonymisées (billets, paiements, colis, locations) : ${TO_CONFIRM}.</p>
 <p>Sauvegardes de la base de données : 14 jours. Les données d’un compte supprimé peuvent y rester jusqu’à cette échéance.</p>
 <p>Plus de détails : <a href="/privacy">Politique de confidentialité</a>.</p>`);
+}
+
+export function salesTermsPage(contact: PrivacyContact): string {
+  return page("Conditions de vente", `
+<p>Version du 29 novembre 2026 (n° 2).</p>
+<p>Ces conditions s’appliquent aux billets de car vendus par ${companyName(contact)}, en ligne, au guichet ou à bord.</p>
+<h2>Prix</h2>
+<p>Le prix affiché est le prix payé. Le prix d’une réservation et celui du jour du voyage peuvent être différents ; le jour du voyage commence à minuit, heure du Bénin.</p>
+<h2>Remboursement</h2>
+<p>Aucun remboursement : un billet payé n’est ni repris ni remboursé.</p>
+<h2>Validité et report</h2>
+<ul>
+<li>Le billet est valable 15 jours.</li>
+<li>Un billet non utilisé peut être reporté une seule fois, contre 1 000 FCFA, pendant ces 15 jours et selon les places disponibles.</li>
+<li>Un voyage est raté quand le billet n’a pas été scanné à la fin du voyage, ou au plus tard à minuit (heure du Bénin).</li>
+<li>Le report se fait sur le même trajet, vers un départ situé dans ces 15 jours. Il ne prolonge pas la validité.</li>
+<li>Après 15 jours à partir de la date du voyage, le billet est expiré.</li>
+</ul>
+<h2>Montée dans une ville intermédiaire</h2>
+<p>Elle se réserve en ligne jusqu’à la veille du voyage. L’agence appelle le voyageur pour convenir du lieu de montée. Le jour du voyage, contactez l’agence.</p>
+<h2>Contact d’urgence</h2>
+<p>Le numéro d’un proche est demandé à chaque achat, pour le prévenir en cas d’urgence pendant le voyage.</p>
+<h2>Contact</h2>
+${contactBlock(contact)}`);
 }
 
 export async function loadPrivacyContact(apiUrl: string | undefined): Promise<PrivacyContact> {

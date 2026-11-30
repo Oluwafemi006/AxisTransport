@@ -16,6 +16,8 @@ export interface PassengerFormProps {
   maxPassengers?: number;
   contactPhone: string;
   onContactPhoneChange: (value: string) => void;
+  emergencyContact: string;
+  onEmergencyContactChange: (value: string) => void;
   isUserLoggedIn: boolean;
 }
 
@@ -28,6 +30,8 @@ export function PassengerForm({
   maxPassengers = 8,
   contactPhone,
   onContactPhoneChange,
+  emergencyContact,
+  onEmergencyContactChange,
   isUserLoggedIn,
 }: PassengerFormProps) {
   return (
@@ -188,6 +192,19 @@ export function PassengerForm({
           onChange={(e) => onContactPhoneChange(e.target.value)}
           required={!isUserLoggedIn}
           pattern={isUserLoggedIn ? undefined : "\\+?[0-9\\(][0-9 \\(\\)\\.\\-]{5,}"}
+          title="Numéro de téléphone"
+          style={{ width: "100%" }}
+        />
+        <label htmlFor="emergency-contact" style={{ fontSize: "13px", fontWeight: 700, display: "block", margin: "12px 0 6px" }}>
+          Contact d’urgence : téléphone d’un proche (obligatoire)
+        </label>
+        <input
+          id="emergency-contact"
+          type="tel"
+          value={emergencyContact}
+          onChange={(e) => onEmergencyContactChange(e.target.value)}
+          required
+          pattern={"\\+?[0-9\\(][0-9 \\(\\)\\.\\-]{5,}"}
           title="Numéro de téléphone"
           style={{ width: "100%" }}
         />

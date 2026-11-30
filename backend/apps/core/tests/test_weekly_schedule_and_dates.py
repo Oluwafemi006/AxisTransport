@@ -86,19 +86,19 @@ class WeeklyScheduleTests(APITestCase):
         schedules = list(WeeklySchedule.objects.order_by("day_of_week"))
         self.assertEqual(len(schedules), 7)
 
-        # Lundi (0) : 13h00 (Parakou -> Cotonou)
+        # Lundi (0) : 07h00 (Parakou -> Cotonou)
         mon = schedules[0]
         self.assertEqual(mon.day_of_week, WeeklySchedule.DayOfWeek.MONDAY)
         self.assertTrue(mon.is_active)
-        self.assertEqual(mon.departure_time, time(13, 0))
+        self.assertEqual(mon.departure_time, time(7, 0))
         self.assertEqual(mon.route.origin.name, "Parakou")
         self.assertEqual(mon.route.destination.name, "Cotonou")
 
-        # Mardi (1) : 08h00 (Cotonou -> Parakou)
+        # Mardi (1) : 07h00 (Cotonou -> Parakou)
         tue = schedules[1]
         self.assertEqual(tue.day_of_week, WeeklySchedule.DayOfWeek.TUESDAY)
         self.assertTrue(tue.is_active)
-        self.assertEqual(tue.departure_time, time(8, 0))
+        self.assertEqual(tue.departure_time, time(7, 0))
         self.assertEqual(tue.route.origin.name, "Cotonou")
         self.assertEqual(tue.route.destination.name, "Parakou")
 
@@ -108,25 +108,25 @@ class WeeklyScheduleTests(APITestCase):
         self.assertFalse(wed.is_active)
         self.assertIn("Repos", wed.notes)
 
-        # Jeudi (3) : 08h00 (Parakou -> Cotonou)
+        # Jeudi (3) : 07h00 (Parakou -> Cotonou)
         thu = schedules[3]
         self.assertTrue(thu.is_active)
-        self.assertEqual(thu.departure_time, time(8, 0))
+        self.assertEqual(thu.departure_time, time(7, 0))
 
-        # Vendredi (4) : 08h00 (Cotonou -> Parakou)
+        # Vendredi (4) : 07h00 (Cotonou -> Parakou)
         fri = schedules[4]
         self.assertTrue(fri.is_active)
-        self.assertEqual(fri.departure_time, time(8, 0))
+        self.assertEqual(fri.departure_time, time(7, 0))
 
-        # Samedi (5) : 08h00 (Parakou -> Cotonou)
+        # Samedi (5) : 07h00 (Parakou -> Cotonou)
         sat = schedules[5]
         self.assertTrue(sat.is_active)
-        self.assertEqual(sat.departure_time, time(8, 0))
+        self.assertEqual(sat.departure_time, time(7, 0))
 
-        # Dimanche (6) : 13h00 (Cotonou -> Parakou)
+        # Dimanche (6) : 07h00 (Cotonou -> Parakou)
         sun = schedules[6]
         self.assertTrue(sun.is_active)
-        self.assertEqual(sun.departure_time, time(13, 0))
+        self.assertEqual(sun.departure_time, time(7, 0))
         self.assertEqual(sun.route.origin.name, "Cotonou")
         self.assertEqual(sun.route.destination.name, "Parakou")
 

@@ -36,13 +36,16 @@ class TicketReportTests(APITestCase):
         with self.assertRaises(ValidationError):
             self.scan()
 
-    def test_within_delay_the_ticket_is_accepted_once(self):
-        SystemSetting.objects.create(key="ticket_report_days", value=2)
-        ticket, control = self.scan(self.today_trip)
-        self.assertEqual(ticket.status, Ticket.Status.CHECKED)
-        self.assertIn("reporté", control.note)
-        with self.assertRaises(ValidationError):
-            self.scan(self.today_trip)
+    def test_the_delay_never_accepts_a_missed_ticket_without_a_paid_report(self):
+        """Remplace l'ancienne règle (accepté dans le délai) : un report se paie toujours."""
+        setting = SystemSetting.objects.create(key="ticket_report_days", value=2)
+        for days in (0, 2, 15, 365):
+            SystemSetting.objects.filter(pk=setting.pk).update(value=days)
+            for trip in (None, self.today_trip):
+                with self.assertRaises(ValidationError):
+                    self.scan(trip)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, Ticket.Status.ISSUED)
 
     def test_beyond_delay_the_ticket_is_refused(self):
         SystemSetting.objects.create(key="ticket_report_days", value=0)
