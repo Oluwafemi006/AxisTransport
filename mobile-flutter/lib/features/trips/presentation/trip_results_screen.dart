@@ -604,7 +604,7 @@ class _TripResultCard extends ConsumerWidget {
           if (onboardOnly) ...[
             const SizedBox(height: AxisSpacing.s12),
             Text(
-              trip.onlineMessage.isEmpty ? 'Ce trajet ne se réserve pas en ligne. Contactez l’agence.' : trip.onlineMessage,
+              trip.onlineMessage.isEmpty ? 'Contactez l’agence.' : trip.onlineMessage,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.axis.warningText,
                     fontWeight: FontWeight.w600,

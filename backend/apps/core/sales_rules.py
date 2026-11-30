@@ -96,7 +96,7 @@ def online_refusal(trip, origin, destination, at=None):
     travel_day = is_travel_day(trip, at)
     if is_intermediate_boarding(trip, origin, destination):
         if not intermediate_online():
-            return SaleRefused("online_not_bookable", f"Ce trajet ne se réserve pas en ligne. {CONTACT_AGENCY}")
+            return SaleRefused("online_not_bookable", CONTACT_AGENCY)
         if travel_day:
             return SaleRefused(
                 "online_intermediate_same_day",
@@ -104,10 +104,10 @@ def online_refusal(trip, origin, destination, at=None):
             )
         full = resolve_segment_fare(trip.route.origin, trip.route.destination)
         if not online_enabled(full, trip.route.origin):
-            return SaleRefused("online_not_bookable", f"Ce trajet ne se réserve pas en ligne. {CONTACT_AGENCY}")
+            return SaleRefused("online_not_bookable", CONTACT_AGENCY)
         return None
     if origin.pk != trip.route.origin_id or not online_enabled(resolve_segment_fare(origin, destination), origin):
-        return SaleRefused("online_not_bookable", f"Ce trajet ne se réserve pas en ligne. {CONTACT_AGENCY}")
+        return SaleRefused("online_not_bookable", CONTACT_AGENCY)
     if travel_day and timezone.localtime(at).time() >= online_cutoff():
         return SaleRefused(
             "online_cutoff_passed",

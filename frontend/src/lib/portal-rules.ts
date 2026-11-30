@@ -494,7 +494,7 @@ export function rentalIdentityError(values: RentalIdentity): string | null {
 export const SALES_TERMS_VERSION = "2026-11-29-2";
 
 // Trajet non réservable en ligne : mot pour mot le texte de l'application.
-export const CONTACT_AGENCY_MESSAGE = "Ce trajet ne se réserve pas en ligne. Contactez l’agence.";
+export const CONTACT_AGENCY_MESSAGE = "Contactez l’agence.";
 
 // Colis enregistré au guichet : mêmes exigences que le serveur (/staff/sales/parcel/) et l'application.
 export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string };
