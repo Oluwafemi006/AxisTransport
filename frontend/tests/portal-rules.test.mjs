@@ -458,3 +458,9 @@ test("/admin : aucune alerte sur les trajets sans prix", async () => {
   const source = await readFile(new URL("../src/components/admin-portal.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /Trajets sans prix|segment-fares\/missing|MissingFaresAlert/);
 });
+
+test("recherche de colis : code, téléphone ou nom, saisies trop courtes refusées", async () => {
+  const { parcelSearchError } = await import(pathToFileURL(compiled).href);
+  for (const text of ["AX-COL-AB12CD34EF", "ax-col-ab12", "01 00 00 00 09", "+229 0100000009", "000009", "Élo", "Destinataire TEST"]) assert.equal(parcelSearchError(text), "", text);
+  for (const text of ["", "  ", "12345", "ab", "+1 23"]) assert.notEqual(parcelSearchError(text), "", text);
+});

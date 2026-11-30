@@ -65,6 +65,7 @@ Points d'attention :
 | `AXIS_PASSWORD_CHANGE_RATE` | Changement de mot de passe depuis le profil : essais par compte connecté. | `10/hour` (proposition) |
 | `AXIS_EMAIL_CODE_RATE` | Codes de vérification de l'e-mail envoyés par compte. | `5/hour` (proposition) |
 | `AXIS_COUNTER_TICKET_SEARCH_RATE` | Recherches de billet par agent du guichet. | `60/hour` (proposition) |
+| `AXIS_PARCEL_SEARCH_RATE` | Recherches de colis par agent du guichet. | `120/hour` (proposition) |
 | `AXIS_PASSWORD_RESET_CONFIRM_RATE` | Mot de passe oublié : saisies du code par adresse IP. | `30/hour` (proposition) |
 
 **Limite de connexion : fonctionnement et seuils proposés** (propositions techniques, pas des règles de la direction ; modifiables par les variables ci-dessus) :
