@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, formatDate, money } from "@/lib/api";
@@ -90,24 +91,24 @@ export function TicketReport({ ticket, staff = false, space, onDone }: { ticket:
             <p><b>{options.state.message}</b> · Frais : {money(options.state.fee_fcfa)}</p>
             {options.trips.length === 0 && <p>Aucun départ possible dans la durée de validité du billet.</p>}
             <label>Nouveau départ
-              <select className="field" value={trip} onChange={(e) => { setTrip(e.target.value); setSeat(""); }}>
+              <SelectField className="field" value={trip} onChange={(e) => { setTrip(e.target.value); setSeat(""); }}>
                 <option value="">Choisir</option>
                 {options.trips.map((row) => <option key={row.trip} value={row.trip} disabled={row.available_seats <= 0 && row.controller_seats.length === 0}>{formatDate(row.departure_at)} · {row.available_seats > 0 ? `${row.available_seats} place(s)` : FULL}</option>)}
-              </select>
+              </SelectField>
             </label>
             {chosenTrip && chosenTrip.controller_seats.length > 0 && (
               <label>Place d’imprévu (décision du contrôleur)
-                <select className="field" value={seat} onChange={(e) => setSeat(e.target.value)}>
+                <SelectField className="field" value={seat} onChange={(e) => setSeat(e.target.value)}>
                   <option value="">Non : place ordinaire</option>
                   {chosenTrip.controller_seats.map((row) => <option key={row.id} value={row.id}>Place {row.number}</option>)}
-                </select>
+                </SelectField>
               </label>
             )}
             <label>Paiement
-              <select className="field" value={method} onChange={(e) => setMethod(e.target.value)}>
+              <SelectField className="field" value={method} onChange={(e) => setMethod(e.target.value)}>
                 <option value="">Choisir</option>
                 {options.payment_methods.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
-              </select>
+              </SelectField>
             </label>
             {staff && chosenMethod?.online && <label>Numéro Mobile Money du client<input className="field" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>}
             <button type="button" className="btn p primary-button" disabled={busy || options.trips.length === 0} onClick={() => void start()}>{busy ? "Patientez…" : `Reporter (${money(options.state.fee_fcfa)})`}</button>

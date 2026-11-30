@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { FormEvent, useEffect, useState } from "react";
 
 import { apiFetch, apiList, money } from "@/lib/api";
@@ -110,10 +111,10 @@ export function ParcelRegister() {
   );
   const city = (key: "origin" | "destination", label: string, other: string) => (
     <label className="block"><span className="field-label">{label}</span>
-      <select className="field" value={draft[key]} onChange={(e) => set(key)(e.target.value)}>
+      <SelectField className="field" value={draft[key]} onChange={(e) => set(key)(e.target.value)}>
         <option value="">Choisir</option>
         {places.filter((place) => String(place.id) !== other).map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
-      </select>
+      </SelectField>
     </label>
   );
 

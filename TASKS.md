@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Listes de choix Axis communes à tout le site | `cc/listes-axis` | Claude Code | à valider par Eddy |
 | Vente en ligne limitée à Parakou ↔ Cotonou : montées en cours de ligne fermées par défaut | `cc/en-ligne-terminus` | Claude Code | à valider par Eddy |
 | Site : trajet fermé à la vente en ligne, motif affiché au lieu de « Continuer » | `cc/achat-ferme` | Claude Code | à valider par Eddy |
 | Flotte : nombres négatifs refusés (écran et serveur), champs marque et modèle retirés | `cc/saisies-flotte` | Claude Code | à valider par Eddy |

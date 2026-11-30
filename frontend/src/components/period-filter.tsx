@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { DateField } from "./date-field";
 import { type ListPeriod } from "@/lib/portal-rules";
 
@@ -14,11 +15,11 @@ export function PeriodFilter({ value, onChange, statuses, status, onStatus }: {
   return (
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
       <label className="block"><span className="field-label">Jours</span>
-        <select className="field" value={value.mode} onChange={(e) => onChange({ ...value, mode: e.target.value as ListPeriod["mode"] })}>
+        <SelectField className="field" value={value.mode} onChange={(e) => onChange({ ...value, mode: e.target.value as ListPeriod["mode"] })}>
           <option value="day">Un jour</option>
           <option value="period">Une période</option>
           <option value="all">Tous les jours</option>
-        </select>
+        </SelectField>
       </label>
       {value.mode === "day" && (
         <label className="block"><span className="field-label">Jour</span>
@@ -36,10 +37,10 @@ export function PeriodFilter({ value, onChange, statuses, status, onStatus }: {
         </>
       )}
       <label className="block"><span className="field-label">Statut</span>
-        <select className="field" value={status} onChange={(e) => onStatus(e.target.value)}>
+        <SelectField className="field" value={status} onChange={(e) => onStatus(e.target.value)}>
           <option value="">Tous les statuts</option>
           {statuses.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        </SelectField>
       </label>
     </div>
   );

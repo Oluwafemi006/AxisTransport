@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -347,10 +348,10 @@ export function ClientPortal() {
                 <div className="search">
                   <div className="f">
                     <label>Départ</label>
-                    <select value={searchOrigin} onChange={(e) => { setSearchOrigin(e.target.value); setSearchMessage(""); }}>
+                    <SelectField value={searchOrigin} onChange={(e) => { setSearchOrigin(e.target.value); setSearchMessage(""); }}>
                       <option value="">Choisir…</option>
                       {placeChoices(locations, searchDestination).map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
-                    </select>
+                    </SelectField>
                   </div>
                   <div className="f">
                     <div className="search-label-row">
@@ -360,10 +361,10 @@ export function ClientPortal() {
                         <SwapIcon size={16} /> Inverser
                       </button>
                     </div>
-                    <select value={searchDestination} onChange={(e) => { setSearchDestination(e.target.value); setSearchMessage(""); }}>
+                    <SelectField value={searchDestination} onChange={(e) => { setSearchDestination(e.target.value); setSearchMessage(""); }}>
                       <option value="">Choisir…</option>
                       {placeChoices(locations, searchOrigin).map(loc => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
-                    </select>
+                    </SelectField>
                   </div>
                   <div className="f">
                     <label htmlFor="search-date">Date de départ</label>
@@ -371,10 +372,10 @@ export function ClientPortal() {
                   </div>
                   <div className="f">
                     <label>Passagers</label>
-                    <select value={searchPassengers} onChange={(e) => setSearchPassengers(Number(e.target.value) || 1)}>
+                    <SelectField value={searchPassengers} onChange={(e) => setSearchPassengers(Number(e.target.value) || 1)}>
                       {/* Même limite que le serveur et l'application : 8 passagers par achat. */}
                       {Array.from({ length: 8 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} passager{count > 1 ? "s" : ""}</option>)}
-                    </select>
+                    </SelectField>
                   </div>
                   <button className="btn p" onClick={() => void runSearch()}>Rechercher</button>
                 </div>
@@ -1350,10 +1351,10 @@ function Tickets({
             <div className="trip-picker">
               <div>
                 <label htmlFor="pick-origin">Départ</label>
-                <select id="pick-origin" value={originId} onChange={(e) => pickCities(e.target.value, "")} required>
+                <SelectField id="pick-origin" value={originId} onChange={(e) => pickCities(e.target.value, "")} required>
                   <option value="">{routeSegments.length ? "Ville de départ" : "Chargement…"}</option>
                   {departureCities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
-                </select>
+                </SelectField>
               </div>
               <button type="button" className="swap-btn" aria-label="Inverser le départ et l’arrivée" disabled={!originId || !destinationId}
                 onClick={() => pickCities(destinationId, originId)}>
@@ -1361,10 +1362,10 @@ function Tickets({
               </button>
               <div>
                 <label htmlFor="pick-destination">Arrivée</label>
-                <select id="pick-destination" value={destinationId} onChange={(e) => pickCities(originId, e.target.value)} disabled={!originId} required>
+                <SelectField id="pick-destination" value={destinationId} onChange={(e) => pickCities(originId, e.target.value)} disabled={!originId} required>
                   <option value="">{originId ? "Ville d’arrivée" : "Choisissez d’abord le départ"}</option>
                   {arrivalSegments.map((segment) => <option key={segment.destination_id} value={segment.destination_id}>{segment.destination} · {money(segment.price_fcfa)}</option>)}
-                </select>
+                </SelectField>
               </div>
             </div>
 
@@ -1463,12 +1464,12 @@ function Tickets({
                       <p id="boarding-point" style={{ margin: '4px 0 0', fontWeight: 600 }}>{activeBoardingPoints[0].name}</p>
                     ) : (
                       <>
-                        <select id="boarding-point" value={boardingPointId} onChange={(e) => setBoardingPointId(e.target.value)} required>
+                        <SelectField id="boarding-point" value={boardingPointId} onChange={(e) => setBoardingPointId(e.target.value)} required>
                           <option value="">Choisir un point…</option>
                           {activeBoardingPoints.map((pt) => (
                             <option key={pt.id} value={pt.id}>{pt.name}</option>
                           ))}
-                        </select>
+                        </SelectField>
                         <small style={{ color: 'var(--mute)', display: 'block', marginTop: '4px' }}>{BOARDING_POINT_HELP}</small>
                       </>
                     )}
@@ -1488,12 +1489,12 @@ function Tickets({
                       <p id="alighting-point" style={{ margin: '4px 0 0', fontWeight: 600 }}>{activeAlightingPoints[0].name}</p>
                     ) : (
                       <>
-                        <select id="alighting-point" value={alightingPointId} onChange={(e) => setAlightingPointId(e.target.value)} required>
+                        <SelectField id="alighting-point" value={alightingPointId} onChange={(e) => setAlightingPointId(e.target.value)} required>
                           <option value="">Choisir un point…</option>
                           {activeAlightingPoints.map((pt) => (
                             <option key={pt.id} value={pt.id}>{pt.name}</option>
                           ))}
-                        </select>
+                        </SelectField>
                         <small style={{ color: 'var(--mute)', display: 'block', marginTop: '4px' }}>{BOARDING_POINT_HELP}</small>
                       </>
                     )}

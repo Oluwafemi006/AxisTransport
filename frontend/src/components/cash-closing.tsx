@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectField } from "./select-field";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { apiFetch, formatDate, money } from "@/lib/api";
@@ -72,10 +73,10 @@ export function CashClosing() {
         <SectionHeading eyebrow="Espèces : billets, reports et colis" title="Clôturer une caisse" />
         <form onSubmit={close} className="grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="field-label">Agent</span>
-            <select className="field" value={agent} onChange={(e) => setAgent(e.target.value)}>
+            <SelectField className="field" value={agent} onChange={(e) => setAgent(e.target.value)}>
               <option value="">Tous (historique)</option>
               {agents.map((row) => <option key={row.id} value={row.id}>{row.name} · {row.role_display}</option>)}
-            </select>
+            </SelectField>
           </label>
           <label className="block"><span className="field-label">Montant remis (FCFA)</span>
             <input className="field" inputMode="numeric" value={declared} onChange={(e) => setDeclared(e.target.value)} />
