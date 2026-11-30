@@ -3,7 +3,7 @@
 import { DateTimeField } from "./date-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, formatDate, money } from "@/lib/api";
-import { beninDateKey, beninDateTimeToIso, rentalDailyRate, rentalDays, rentalFormulas, rentalPeriodError, rentalIdentityError, rentalStatusTone, type RentalIdentity } from "@/lib/portal-rules";
+import { beninDateKey, beninDateTimeToIso, rentalDailyRate, rentalDays, rentalFormulas, rentalPeriodError, rentalIdentityError, rentalStatusTone, type RentalIdentity, rentalVehicleName } from "@/lib/portal-rules";
 import type { RentalBooking, User, Vehicle } from "@/lib/types";
 import { CarIcon } from "./icons";
 import { LoginCard } from "./login-card";
@@ -79,7 +79,7 @@ export function Rentals({ user, vehicles, rentals, onAuthenticated, onChanged }:
                     ? <img src={vehicle.photo_url} alt={vehicle.name} className="rental-photo" />
                     : <div aria-label="Pas de photo" className="rental-photo rental-photo-empty"><CarIcon size={40} /></div>}
                   <h4 style={{ color: "var(--navy)", marginTop: "12px" }}>{vehicle.name}</h4>
-                  {(vehicle.brand || vehicle.model_name) && <p style={{ fontSize: "13px" }}>{[vehicle.brand, vehicle.model_name].filter(Boolean).join(" ")}</p>}
+                  {(vehicle.brand || vehicle.model_name) && rentalVehicleName(vehicle.brand || "", vehicle.model_name || "") !== vehicle.name && <p style={{ fontSize: "13px" }}>{[vehicle.brand, vehicle.model_name].filter(Boolean).join(" ")}</p>}
                   {vehicleSpecs(vehicle) && <p style={{ fontSize: "13px", color: "var(--mute)" }}>{vehicleSpecs(vehicle)}</p>}
                   <p style={{ fontSize: "13px", color: "var(--mute)", marginTop: "4px" }}>
                     {[

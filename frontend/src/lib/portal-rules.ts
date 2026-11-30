@@ -378,6 +378,21 @@ export function formatBeninDateTime(value: string, options: Intl.DateTimeFormatO
   return new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: BENIN_TIME_ZONE }).format(new Date(value));
 }
 
+// Saisie d'un nombre entier positif : toute autre frappe ou collage (-12, 1e3, 15.5) est ignoré, jamais transformé.
+export function wholeNumberInput(next: string, previous: string): string {
+  return /^\d*$/.test(next) ? next : previous;
+}
+
+// Tarif lu du serveur (« 15000.00 ») en nombre entier pour le champ de saisie.
+export function rateInput(value: string | number | null | undefined): string {
+  return value === null || value === undefined || value === "" ? "" : String(Math.round(Number(value)));
+}
+
+// Véhicule de location : son nom est « Marque Modèle », saisi une seule fois.
+export function rentalVehicleName(brand: string, model: string): string {
+  return [brand, model].map((part) => part.trim()).filter(Boolean).join(" ");
+}
+
 // Jour calendaire AAAA-MM-JJ (déjà un jour du Bénin) : affiché tel quel, sans glisser d'un jour selon le fuseau de l'appareil.
 export function formatDayKey(key: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(new Date(`${key}T12:00:00Z`));

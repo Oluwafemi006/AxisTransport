@@ -24,7 +24,7 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, rentalVehicleName, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, MissingSegmentFare, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -1649,7 +1649,7 @@ function FleetPanel({ locations, vehicles, onChanged }: { locations: Location[];
     setBusy(true);
     try {
       const seatConfiguration = form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [];
-      await apiFetch("/vehicles/", { method: "POST", body: JSON.stringify({ ...form, ...rentalPayload(form), seat_configuration: seatConfiguration, capacity: form.capacity ? Number(form.capacity) : null, base_location: form.base_location ? Number(form.base_location) : null, registration_number: form.registration_number || null }) });
+      await apiFetch("/vehicles/", { method: "POST", body: JSON.stringify({ ...form, ...rentalPayload(form), ...(form.category === "RENTAL" ? { name: rentalVehicleName(form.brand, form.model_name) } : {}), seat_configuration: seatConfiguration, capacity: form.capacity ? Number(form.capacity) : null, base_location: form.base_location ? Number(form.base_location) : null, registration_number: form.registration_number || null }) });
       feedback.success("Véhicule ajouté.");
       setForm(emptyVehicle);
       await onChanged();
@@ -1667,7 +1667,8 @@ function FleetPanel({ locations, vehicles, onChanged }: { locations: Location[];
         <SectionHeading eyebrow="Flotte extensible" title="Ajouter un véhicule" />
         <form onSubmit={submit} className="space-y-4">
           <Select label="Catégorie" value={form.category} onChange={(value) => setForm({ ...form, category: value })} options={[["BUS", "Bus"], ["RENTAL", "Location"]]} />
-          <Input label="Nom / modèle" value={form.name} onChange={(value) => setForm({ ...form, name: value })} />
+          {/* Location : marque et modèle suffisent, le nom en est formé. */}
+          {form.category === "BUS" && <Input label="Nom du bus" value={form.name} onChange={(value) => setForm({ ...form, name: value })} />}
           <Input label="Immatriculation" value={form.registration_number} onChange={(value) => setForm({ ...form, registration_number: value })} required={false} />
           <Input label="Capacité" type="number" value={form.capacity} onChange={(value) => setForm({ ...form, capacity: value })} required={false} />
           <Select label="Agence de base" value={form.base_location} onChange={(value) => setForm({ ...form, base_location: value })} options={locations.map((l) => [String(l.id), l.name])} required={false} />
@@ -1692,7 +1693,7 @@ type RentalForm = typeof emptyRentalFields;
 
 function rentalFieldsOf(v: Vehicle): RentalForm {
   return {
-    rental_daily_rate: v.rental_daily_rate || "", rental_daily_rate_with_driver: v.rental_daily_rate_with_driver || "",
+    rental_daily_rate: rateInput(v.rental_daily_rate), rental_daily_rate_with_driver: rateInput(v.rental_daily_rate_with_driver),
     driver_available: v.driver_available, driver_required: Boolean(v.driver_required), brand: v.brand || "", model_name: v.model_name || "",
     transmission: v.transmission || "", fuel: v.fuel || "",
   };
@@ -1763,8 +1764,8 @@ function RentalFields({ form, onChange }: { form: RentalForm; onChange: (patch: 
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Input label="Marque" value={form.brand} onChange={(value) => onChange({ brand: value })} required={false} />
-        <Input label="Modèle" value={form.model_name} onChange={(value) => onChange({ model_name: value })} required={false} />
+        <Input label="Marque" value={form.brand} onChange={(value) => onChange({ brand: value })} />
+        <Input label="Modèle" value={form.model_name} onChange={(value) => onChange({ model_name: value })} />
         <Select label="Boîte" value={form.transmission} onChange={(value) => onChange({ transmission: value })} options={[["MANUAL", "Manuelle"], ["AUTOMATIC", "Automatique"]]} required={false} />
         <Select label="Carburant" value={form.fuel} onChange={(value) => onChange({ fuel: value })} options={[["PETROL", "Essence"], ["DIESEL", "Diesel"], ["HYBRID", "Hybride"], ["ELECTRIC", "Électrique"]]} required={false} />
       </div>
@@ -1819,7 +1820,7 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
 
   async function save() {
     try {
-      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, ...(vehicle.category === "BUS" ? { controller_seats: Number(seatRules.controller || 0), sellable_seats: seatRules.sellable ? Number(seatRules.sellable) : null } : {}), base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? rentalPayload(form) : {}) }) });
+      await apiFetch(`/vehicles/${vehicle.id}/`, { method: "PATCH", body: JSON.stringify({ registration_number: form.registration_number || null, capacity: form.capacity ? Number(form.capacity) : null, ...(vehicle.category === "BUS" ? { controller_seats: Number(seatRules.controller || 0), sellable_seats: seatRules.sellable ? Number(seatRules.sellable) : null } : {}), base_location: form.base_location ? Number(form.base_location) : null, state: form.state, seat_configuration: form.seat_configuration.trim() ? JSON.parse(form.seat_configuration) : [], ...(vehicle.category === "RENTAL" ? { ...rentalPayload(form), ...(rentalVehicleName(form.brand, form.model_name) ? { name: rentalVehicleName(form.brand, form.model_name) } : {}) } : {}) }) });
       setEditing(false);
       feedback.success(`Véhicule ${vehicle.name} enregistré.`);
       await onChanged();
@@ -1872,7 +1873,7 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
             <div><dt className="field-label">Base</dt><dd>{vehicle.base_location_detail?.name || "À renseigner"}</dd></div>
             <div><dt className="field-label">Tarif location</dt><dd>{vehicle.category === "RENTAL" ? (vehicle.driver_required ? "Avec chauffeur uniquement" : vehicle.rental_daily_rate ? money(vehicle.rental_daily_rate) : "À renseigner") : "—"}</dd></div>
             {vehicle.category === "RENTAL" && <div><dt className="field-label">Avec chauffeur</dt><dd>{vehicle.rental_daily_rate_with_driver ? money(vehicle.rental_daily_rate_with_driver) : "Non proposé"}</dd></div>}
-            {vehicle.category === "RENTAL" && (vehicle.brand || vehicle.model_name) && <div><dt className="field-label">Marque / modèle</dt><dd>{[vehicle.brand, vehicle.model_name].filter(Boolean).join(" ")}</dd></div>}
+            {vehicle.category === "RENTAL" && rentalVehicleName(vehicle.brand || "", vehicle.model_name || "") !== vehicle.name && (vehicle.brand || vehicle.model_name) && <div><dt className="field-label">Marque / modèle</dt><dd>{[vehicle.brand, vehicle.model_name].filter(Boolean).join(" ")}</dd></div>}
             {vehicle.category === "RENTAL" && (vehicle.transmission_display || vehicle.fuel_display) && <div><dt className="field-label">Boîte / carburant</dt><dd>{[vehicle.transmission_display, vehicle.fuel_display].filter(Boolean).join(" · ")}</dd></div>}
           </dl>
           <div className="mt-5 grid gap-3">
@@ -2035,14 +2036,14 @@ function PricingPanel({ routes, fares, flags, payments, settings, onChanged }: {
             <SectionHeading eyebrow="Expiration" title="Blocage d’un siège" />
             {!holdMinutesConfigured(settings) && <p className="mb-3 text-sm font-semibold text-red-700">À saisir : sans cette durée, ni les clients ni le guichet ne peuvent réserver.</p>}
             <div className="flex gap-2">
-              <input className="field" type="number" min="1" placeholder="Durée en minutes" value={setting} onChange={(e) => setSetting(e.target.value)} />
+              <input className="field" inputMode="numeric" placeholder="Durée en minutes" value={setting} onChange={(e) => setSetting(wholeNumberInput(e.target.value, setting))} />
               <button onClick={() => void saveHold()} className="primary-button">Enregistrer</button>
             </div>
           </div>
           <div className="card">
             <SectionHeading eyebrow="Embarquement" title="Avance sur l’heure de départ" />
             <div className="flex gap-2">
-              <input className="field" type="number" min="0" placeholder="Durée en minutes" value={boardingLead} onChange={(e) => setBoardingLead(e.target.value)} />
+              <input className="field" inputMode="numeric" placeholder="Durée en minutes" value={boardingLead} onChange={(e) => setBoardingLead(wholeNumberInput(e.target.value, boardingLead))} />
               <button onClick={() => void saveBoardingLead()} className="primary-button">Enregistrer</button>
             </div>
           </div>
@@ -2376,11 +2377,10 @@ function BoardingPointsPanel({ locations, onChanged }: { locations: Location[]; 
                       <td>
                         <input
                           className="field max-w-20"
-                          type="number"
-                          min={1}
+                          inputMode="numeric"
                           aria-label={`Ordre ${pt.name}`}
                           value={draft.order}
-                          onChange={(e) => setDrafts({ ...drafts, [pt.id]: { ...draft, order: e.target.value } })}
+                          onChange={(e) => setDrafts({ ...drafts, [pt.id]: { ...draft, order: wholeNumberInput(e.target.value, draft.order) } })}
                         />
                       </td>
                       <td>
@@ -3215,6 +3215,7 @@ function Input({ label, value, onChange, type = "text", required = true }: { lab
       <span className="field-label">{label}</span>
       {type === "password"
         ? <PasswordInput value={value} onChange={(e) => onChange(e.target.value)} required={required} autoComplete="new-password" />
+        : type === "number" ? <input className="field" inputMode="numeric" autoComplete="off" value={value} onChange={(e) => onChange(wholeNumberInput(e.target.value, value))} required={required} />
         : type === "date" ? <DateField label={label} value={value} onChange={onChange} />
         : <input className="field" type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required} />}
     </label>
