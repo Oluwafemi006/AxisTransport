@@ -584,8 +584,11 @@ class CounterWebSaleTests(SegmentsTestCase):
         pairs = {(row["origin"], row["destination"]) for row in options[0]["segments"]}
         self.assertIn(("Savè", "Bohicon"), pairs)
         self.assertNotIn(("Glazoué", "Dassa"), pairs)
-        # Sans prix propre : vendus seulement à l'avance vers le terminus, au prix du trajet complet.
-        self.assertEqual({end for origin, end in pairs if origin in {"Glazoué", "Dassa"}}, {"Cotonou"})
+        # Sans prix propre : pas vendus. Montées en cours de ligne ouvertes : à l'avance, au prix du trajet complet.
+        self.assertEqual({end for origin, end in pairs if origin in {"Glazoué", "Dassa"}}, set())
+        SystemSetting.objects.create(key="online_intermediate_enabled", value=True)
+        opened = self.client.get("/api/v1/staff/sales/options/").json()["trips"][0]["segments"]
+        self.assertEqual({row["destination"] for row in opened if row["origin"] in {"Glazoué", "Dassa"}}, {"Cotonou"})
         seat = self.trip.seats.order_by("number").first()
         response = self.client.post(
             "/api/v1/staff/sales/sell/",

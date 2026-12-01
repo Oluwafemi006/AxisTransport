@@ -506,8 +506,8 @@ def segment_catalog(direction, *, online=False):
             intermediate = from_index > 0 and end is ordered[-1]
             if fare is None:
                 missing.append(names)
-                # Réservable la veille au prix du trajet complet même sans prix propre (ex. Dassa vers le terminus).
-                if not intermediate or full is None:
+                # Montées en cours de ligne ouvertes : réservable la veille au prix du trajet complet, même sans prix propre.
+                if not intermediate or full is None or not open_intermediate:
                     continue
             trip = next_trip(start.location_id, end.location_id)
             rule = full if intermediate else (fare if from_index == 0 else None)

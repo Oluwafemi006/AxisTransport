@@ -499,6 +499,22 @@ class SalesRulesTests(APITestCase):
         rows = self.client.get("/api/v1/segment-fares/missing/").json()
         self.assertIn(("Dassa", "Cotonou"), [(r["origin"], r["destination"]) for r in rows])
 
+    def test_agency_segments_keep_their_own_fare_everywhere(self):
+        SystemSetting.objects.filter(key="online_intermediate_enabled").delete()
+        with self.at(local(8, 12)):
+            for city, end, trip, price in (("Savè", "Cotonou", self.out, 6000), ("Bohicon", "Cotonou", self.out, 3000), ("Bohicon", "Parakou", self.back, 6000)):
+                row = self.client.get("/api/v1/client/trips/search/", {
+                    "origin": self.places[city].pk, "destination": self.places[end].pk, "date": trip.departure_at.date().isoformat()}).json()
+                rows = row["results"] if isinstance(row, dict) else row
+                found = next(item for item in rows if item["id"] == trip.pk)
+                self.assertEqual(int(float(found["current_fare"]["amount"])), price, city)
+                for role in ("COUNTER", "ADMIN"):
+                    self.assertEqual(self.staff_price(role, trip, city, end), price, (role, city))
+            self.assertEqual(self.sell("COUNTER", "Savè", "Cotonou", self.seat(31)).status_code, 201)
+            self.assertEqual(int(Ticket.objects.latest("pk").amount), 6000)
+            # Le trajet complet ne change pas.
+            self.assertEqual(self.staff_price("COUNTER", self.out, "Parakou", "Cotonou"), 6500)
+
     def test_axis_commands_refuse_once_sales_exist(self):
         for command in ("apply_axis", "apply_axis_fares"):
             call_command(command, stdout=StringIO())
