@@ -1170,3 +1170,15 @@ footer {
   .booking-step { font-size: 14px; }
   .booking-step-now { display: block; }
 }
+
+/* Manifeste d'un départ (personnel). */
+.manifest-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.manifest-stats p { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.manifest-stats b { font-size: 26px; line-height: 1; color: var(--navy); }
+.manifest-stats span { font-size: 12px; color: var(--mute); }
+.manifest-bar { height: 8px; margin-top: 4px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.manifest-bar i { display: block; height: 100%; background: var(--blue); }
+.manifest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.manifest-seat { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; background: var(--tint); font-weight: 800; color: var(--navy); }
+@media (max-width: 420px) { .manifest-row { grid-template-columns: auto minmax(0, 1fr); } .manifest-row > :last-child { grid-column: 2; justify-self: start; } }
+@media print { .staff header, .staff-back, .print\:hidden { display: none !important; } .manifest .card { break-inside: avoid; } }

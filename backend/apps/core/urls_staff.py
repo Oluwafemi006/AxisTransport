@@ -8,6 +8,7 @@ from rest_framework.routers import DefaultRouter
 from .report_views import StaffReportViewSet
 from .boardings import StaffBoardingViewSet
 from .views import StaffSaleViewSet, StaffTicketViewSet
+from .manifest import StaffManifestView
 
 staff_router = DefaultRouter()
 staff_router.register("tickets", StaffTicketViewSet, basename="staff-ticket")
@@ -16,5 +17,6 @@ staff_router.register("boardings", StaffBoardingViewSet, basename="staff-boardin
 staff_router.register("sales", StaffSaleViewSet, basename="staff-sale")
 
 staff_urlpatterns = [
+    path("manifest/", StaffManifestView.as_view(), name="staff-manifest"),
     path("", include(staff_router.urls)),
 ]
