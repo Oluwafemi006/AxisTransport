@@ -80,11 +80,12 @@ export function ManifestPanel() {
           </section>
 
           <section className="card min-w-0">
-            <SectionHeading eyebrow="Entre deux arrêts" title="Places occupées par tronçon" />
+            <SectionHeading eyebrow="Entre deux arrêts" title="Passagers à bord par tronçon" />
+            <p className="mb-3 text-xs text-slate-500">Un siège vendu reste occupé jusqu’au terminus : les places libérées en cours de route ne se revendent pas encore.</p>
             <ul className="grid gap-2">
               {data.legs.map((leg) => (
                 <li key={`${leg.from}-${leg.to}`} className="min-w-0">
-                  <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{leg.from} → {leg.to}</span><span>{leg.on_board} à bord · <b>{leg.free} libres</b></span></div>
+                  <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{leg.from} → {leg.to}</span><span><b>{leg.on_board}</b> à bord</span></div>
                   <div className="manifest-bar"><i style={{ width: `${Math.min(100, (leg.on_board / Math.max(1, data.seats.capacity)) * 100)}%` }} /></div>
                 </li>
               ))}
