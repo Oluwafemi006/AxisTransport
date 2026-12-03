@@ -1158,3 +1158,15 @@ footer {
   .staff-actions, .staff-actions.small { grid-template-columns: 1fr; }
   .staff-action.main { min-height: 96px; }
 }
+
+/* Étapes de la réservation (client) : noms complets sur grand écran ; sur téléphone, numéros et étape en cours. */
+.booking-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; padding: 0; list-style: none; font-size: 12px; font-weight: 700; }
+.booking-step { min-width: 0; padding: 8px 6px; border-radius: 8px; text-align: center; background: var(--bg); color: var(--mute); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.booking-step.done { background: var(--okbg); color: var(--ok); }
+.booking-step.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+.booking-step-now { display: none; margin: 0 0 8px; font-size: 13px; color: var(--mute); }
+@media (max-width: 640px) {
+  .booking-step .lbl { display: none; }
+  .booking-step { font-size: 14px; }
+  .booking-step-now { display: block; }
+}

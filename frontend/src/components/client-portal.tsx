@@ -1199,38 +1199,19 @@ function Tickets({
     <div className="booking-layout">
       <div className="card">
         <h3>Réserver un billet</h3>
-        {/* Indicateur d'étapes */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-            gap: "8px",
-            marginTop: "12px",
-            marginBottom: "16px",
-            fontSize: "12px",
-            fontWeight: 700,
-          }}
-        >
-          {stepLabels.map((label, index) => [index + 1, `${index + 1}. ${label}`] as const).map(([stepNum, stepLabel]) => {
-            const active = currentStep === stepNum;
-            const done = currentStep > (stepNum as number);
+        {/* Indicateur d'étapes. Téléphone : pastilles numérotées et nom de l'étape en cours dessous (les noms ne tiennent pas). */}
+        <ol className="booking-steps" aria-label="Étapes de la réservation">
+          {stepLabels.map((label, index) => {
+            const stepNum = index + 1;
+            const state = currentStep === stepNum ? "on" : currentStep > stepNum ? "done" : "";
             return (
-              <div
-                key={stepNum}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: "8px",
-                  textAlign: "center",
-                  background: active ? "var(--blue)" : done ? "var(--okbg)" : "var(--bg)",
-                  color: active ? "#fff" : done ? "var(--ok)" : "var(--mute)",
-                  border: active ? "1px solid var(--blue)" : "1px solid var(--line)",
-                }}
-              >
-                {stepLabel}
-              </div>
+              <li key={label} className={`booking-step ${state}`} aria-current={state === "on" ? "step" : undefined}>
+                <span className="num">{stepNum}.</span> <span className="lbl">{label}</span>
+              </li>
             );
           })}
-        </div>
+        </ol>
+        <p className="booking-step-now">Étape {currentStep} sur {stepLabels.length} : <b>{stepLabels[currentStep - 1]}</b></p>
         <hr style={{ border: 0, borderBottom: '1px solid var(--line)', margin: '16px 0' }} />
         {summaryMode && (
           <div className="search-summary" role="status">
