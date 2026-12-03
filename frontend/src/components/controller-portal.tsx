@@ -4,7 +4,9 @@ import { SelectField } from "./select-field";
 import { MissedTicket } from "./ticket-report";
 import type { ReportState } from "@/lib/types";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { SoldToday } from "./sold-today";
+import { DaySummaryCard, SoldToday } from "./sold-today";
+import { BoardingsToConfirm } from "./boardings";
+import { ControllerTrip } from "./controller-trip";
 import { LoginCard } from "./login-card";
 import { SessionExpiredDialog } from "./session-expired";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
@@ -22,7 +24,7 @@ import type { Seat, Ticket, Trip, User } from "@/lib/types";
 
 type ScanResult = { ticket: Ticket; control_id: number };
 
-const CONTROLLER_PAGES = ["vente", "colis", "controle", "jour"] as const;
+const CONTROLLER_PAGES = ["vente", "colis", "controle", "trajet", "montees", "jour"] as const;
 type ControllerPage = (typeof CONTROLLER_PAGES)[number];
 
 // Accueil du contrôleur : vendre un billet ou enregistrer un colis ; contrôler un billet en troisième.
@@ -44,7 +46,9 @@ function ControllerPages({ page, go }: { page: ControllerPage | ""; go: (next: C
           { key: "vente", main: true, title: "Vendre un billet", text: "Départ, arrivée, date, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
           { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
           { key: "controle", title: "Contrôler un billet", text: "Scanner le QR code ou saisir la référence.", icon: <CheckCircleIcon />, onOpen: () => go("controle") },
-          { key: "jour", title: "Ventes du jour", text: "Billets vendus aujourd’hui.", icon: <BusIcon />, onOpen: () => go("jour") },
+          { key: "trajet", title: "Trajet en cours", text: "Arrêts du bus, confirmer une arrivée.", icon: <BusIcon />, onOpen: () => go("trajet") },
+          { key: "montees", title: "Montées à confirmer", text: "Places réservées en cours de ligne.", icon: <TicketIcon />, onOpen: () => go("montees") },
+          { key: "jour", title: "Ma journée", text: "Billets scannés et vendus, colis, espèces.", icon: <BusIcon />, onOpen: () => go("jour") },
         ]} />
       </>
     );
@@ -54,7 +58,9 @@ function ControllerPages({ page, go }: { page: ControllerPage | ""; go: (next: C
       <StaffBack onBack={() => go("")} />
       {page === "vente" && <><StaffTitle eyebrow="Contrôleur" title="Vendre un billet" /><CounterPanel onChanged={async () => undefined} space="controleur" onHome={() => go("")} /></>}
       {page === "colis" && <ParcelRegister />}
-      {page === "jour" && <SoldToday />}
+      {page === "trajet" && <><StaffTitle eyebrow="Contrôleur" title="Trajet en cours" /><ControllerTrip /></>}
+      {page === "montees" && <BoardingsToConfirm />}
+      {page === "jour" && <><StaffTitle eyebrow="Contrôleur" title="Ma journée" /><DaySummaryCard /><SoldToday /></>}
     </>
   );
 }
