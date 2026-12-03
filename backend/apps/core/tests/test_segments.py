@@ -364,6 +364,7 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.assertEqual(tomorrow.status, Trip.Status.SCHEDULED)
 
     def test_no_arrival_before_departure_time_on_the_day(self):
+        self.trip.refresh_from_db()
         response = self.arrive("Cotonou", at=self.trip.departure_at - timedelta(minutes=30))
         self.assertEqual(response.status_code, 400)
         self.assertIn("après le départ", str(response.data))

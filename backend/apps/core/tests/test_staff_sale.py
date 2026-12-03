@@ -101,14 +101,13 @@ class StaffSaleTests(APITestCase):
             self.assertEqual(self.sell(key=f"vente-agent-{index}", trip=trip, seat=seat).status_code, 201)
 
     # ── Ce que le contrôleur ne peut pas forcer
-    def test_controller_sells_only_on_today_departures(self):
+    def test_controller_also_sells_upcoming_departures(self):
+        # Décision d'Eddy (03/12/2026) : le contrôleur vend aussi à l'avance, comme le guichet.
         trip = self.tomorrow_trip()
         response = self.sell(trip=trip, seat=trip.seats.first())
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(Booking.objects.count(), 0)
-        # Le guichet, lui, vend les départs à venir.
+        self.assertEqual(response.status_code, 201, response.data)
         self.client.force_authenticate(self.counter)
-        self.assertEqual(self.sell(key="vente-guichet-1", trip=trip, seat=trip.seats.first()).status_code, 201)
+        self.assertEqual(self.sell(key="vente-guichet-1", trip=trip, seat=trip.seats.order_by("number")[1]).status_code, 201)
 
     def test_no_fare_means_no_sale_and_no_fallback_price(self):
         SegmentFare.objects.all().delete()  # le prix vient de la grille par tronçon
@@ -132,9 +131,10 @@ class StaffSaleTests(APITestCase):
 
     # ── Ce que l'application affiche avant la vente
     def test_options_list_today_departures_with_server_amounts(self):
-        self.tomorrow_trip()
+        # Application publiée : départs du jour et prochain jour de départ ; « all=1 » : tous les départs à venir.
+        tomorrow = self.tomorrow_trip()
         trips = self.client.get(f"{SALES}options/").json()["trips"]
-        self.assertEqual([item["id"] for item in trips], [self.trip.pk])
+        self.assertEqual([item["id"] for item in trips], [self.trip.pk, tomorrow.pk])
         self.assertEqual(trips[0]["available_seats"], 4)
         quotes = {item["code"]: item for item in trips[0]["quotes"]}
         self.assertEqual((Decimal(str(quotes["especes"]["total"])), quotes["especes"]["online"]), (Decimal("1000"), False))

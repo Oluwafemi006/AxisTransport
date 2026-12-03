@@ -32,7 +32,7 @@ class InvitationTakeoverTests(APITestCase):
         # Le compte client reste client, avec son mot de passe ; il a seulement cédé l'adresse.
         self.assertEqual((client.role, client.username, client.email, client.is_staff), (User.Role.CLIENT, "test_client", "", False))
         self.assertTrue(client.check_password(OLD))
-        member = User.objects.get(email="client.test@exemple.test")
+        member = User.objects.get(email__iexact="client.test@exemple.test")
         self.assertNotEqual(member.pk, client.pk)
         self.assertEqual(member.role, User.Role.CONTROLLER)
         self.assertTrue(member.check_password(NEW))
