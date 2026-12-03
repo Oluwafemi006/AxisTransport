@@ -25,7 +25,7 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -952,6 +952,8 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     if (alightingPoints.length > 1 && !alightingPointId) { feedback.failure(null, "Choisissez le point de débarquement."); return; }
     const amount = money(quote.total, quote.currency);
     if (!quote.online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${amount} du passager.`)) return;
+    // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
+    const tab = quote.online ? reservePaymentTab() : null;
     const key = saleKey ?? newSaleKey();
     setSaleKey(key);
     setBusy(true);
@@ -979,10 +981,12 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       if (payload.checkout && payload.booking.status === "HELD") {
         savePendingSale({ bookingId: payload.booking.id, paymentMethod: payload.checkout.payment_method, transactionId: payload.checkout.transaction_id, paymentUrl: payload.checkout.payment_url, space });
       }
+      const opened = payload.booking.status === "HELD" && sendPaymentTab(tab, payload.checkout?.payment_url);
+      if (!opened) sendPaymentTab(tab, null);
       if (payload.payment_error) feedback.failure(null, `Le paiement n’a pas pu démarrer : ${payload.payment_error}`);
       else if (payload.booking.status === "CONFIRMED") { feedback.success(`Billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`); setWhatsapp(phone.trim()); clearForm(); }
-      // Pas d'ouverture automatique : après un appel au serveur, Safari et Chrome mobile la bloquent.
-      // L'agent ouvre la page par le bouton « Ouvrir la page de paiement » de la vente en cours.
+      else if (opened) feedback.info("Page de paiement ouverte. Le paiement est vérifié quand vous revenez sur cette fenêtre.");
+      // Onglet bloqué par le navigateur : le bouton « Ouvrir la page de paiement » de la vente en cours reste là.
       else if (payload.checkout?.payment_url) feedback.info("Paiement demandé : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
       await refreshAfterSale();
     } catch (reason) {
@@ -990,6 +994,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       // passer côté serveur, on garde la même clé pour qu'un nouvel essai la reprenne sans doublon.
       const status = (reason as { status?: number }).status;
       if (status && status >= 400 && status < 500) setSaleKey(null);
+      sendPaymentTab(tab, null);
       feedback.failure(reason, "La vente n’a pas été enregistrée.");
     } finally { setBusy(false); }
   }
