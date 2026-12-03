@@ -515,6 +515,26 @@ class SalesRulesTests(APITestCase):
             # Le trajet complet ne change pas.
             self.assertEqual(self.staff_price("COUNTER", self.out, "Parakou", "Cotonou"), 6500)
 
+    def test_controller_sells_upcoming_departures_at_the_right_price(self):
+        with self.at(local(8, 12)):
+            self.assertEqual(self.staff_price("CONTROLLER", self.out, "Parakou", "Cotonou"), 6500)
+            response = self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(20))
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(int(Booking.objects.latest("pk").amount), 6500)
+        with self.at(local(10, 6)):
+            self.assertEqual(self.staff_price("CONTROLLER", self.out, "Parakou", "Cotonou"), 7000)
+            self.assertEqual(self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(21)).status_code, 201)
+            self.assertEqual(int(Booking.objects.latest("pk").amount), 7000)
+
+    def test_published_app_gets_today_and_next_departure_only(self):
+        later = Trip.objects.create(route=self.forward, vehicle=self.vehicle, departure_at=local(12, 7))
+        self.client.force_authenticate(self.staff["CONTROLLER"])
+        with self.at(local(8, 12)):
+            short = {row["id"] for row in self.client.get("/api/v1/staff/sales/options/").json()["trips"]}
+            full = {row["id"] for row in self.client.get("/api/v1/staff/sales/options/", {"all": "1"}).json()["trips"]}
+        self.assertEqual(short, {self.out.pk})
+        self.assertEqual(full, {self.out.pk, self.back.pk, later.pk})
+
     def test_axis_commands_refuse_once_sales_exist(self):
         for command in ("apply_axis", "apply_axis_fares"):
             call_command(command, stdout=StringIO())

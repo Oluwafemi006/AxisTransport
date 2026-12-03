@@ -701,7 +701,8 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> saleOptions() {
-    return _request<Map<String, dynamic>>('/staff/sales/options/', auth: true);
+    // « all=1 » : tous les départs à venir ; l'écran fait choisir départ, arrivée puis date.
+    return _request<Map<String, dynamic>>('/staff/sales/options/?all=1', auth: true);
   }
 
   /// Vend un billet. La même clé rejouée reprend la vente en cours : jamais de double vente.

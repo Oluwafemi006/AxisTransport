@@ -1185,7 +1185,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             {/* Bouton collé en bas de l'écran : visible pendant tout le remplissage (plan des sièges compris). */}
             <div className="sticky bottom-0 z-10 -mx-1 bg-white px-1 pb-3 pt-2 shadow-[0_-8px_12px_-12px_rgba(0,0,0,.35)]">
               <button className="primary-button w-full" disabled={busy || pending || !selectedTrip || !quote}>
-                {busy ? "Patientez…" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(quote.total, quote.currency)}` : "Choisissez un moyen de paiement"}
+                {busy ? "Patientez…" : !selectedTrip ? "Choisissez le départ" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(quote.total, quote.currency)}` : "Choisissez un moyen de paiement"}
               </button>
             </div>
           </form>

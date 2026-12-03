@@ -324,10 +324,15 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.client.force_authenticate(other)
         self.assertEqual(self.client.get("/api/v1/staff/sales/summary/").json()["sold_tickets"], 0)
 
-    def arrive(self, name):
-        return self.client.post(
-            "/api/v1/staff/sales/arrival/", {"trip": self.trip.pk, "stop": self.places[name].pk}, format="json"
-        )
+    def arrive(self, name, at=None):
+        """Arrivée confirmée à l'heure du départ du bus (23:59 dans ces tests), sauf heure donnée."""
+        from unittest import mock
+
+        self.trip.refresh_from_db()
+        with mock.patch("django.utils.timezone.now", return_value=at or self.trip.departure_at):
+            return self.client.post(
+                "/api/v1/staff/sales/arrival/", {"trip": self.trip.pk, "stop": self.places[name].pk}, format="json"
+            )
 
     def test_intermediate_stop_can_be_skipped_and_final_ends_the_trip(self):
         self.assertEqual(self.arrive("Dassa").status_code, 200)
@@ -357,6 +362,14 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.assertIn("jour du départ", str(response.data))
         tomorrow.refresh_from_db()
         self.assertEqual(tomorrow.status, Trip.Status.SCHEDULED)
+
+    def test_no_arrival_before_departure_time_on_the_day(self):
+        response = self.arrive("Cotonou", at=self.trip.departure_at - timedelta(minutes=30))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("après le départ", str(response.data))
+        self.trip.refresh_from_db()
+        self.assertEqual(self.trip.status, Trip.Status.SCHEDULED)
+        self.assertFalse(self.trip.stop_arrivals.exists())
 
     def test_first_stop_is_not_an_arrival(self):
         self.assertEqual(self.arrive("Parakou").status_code, 400)

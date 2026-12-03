@@ -8,6 +8,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 | /admin sans alerte « trajets sans prix » (tableau de bord et « Tarifs par tronçon »), quatre tarifs décidés notés | `cc/tarifs-sans-alerte` | Claude Code | à valider par Eddy |
 | Guichet : rechercher un colis (code, téléphone, nom), noter chargé, arrivé, remis | `cc/recherche-colis` | Claude Code | à valider par Eddy |
 | Trajets vendus en agence : prix du tronçon partout (site, application, guichet), plus le prix du trajet complet | `cc/prix-agence` | Claude Code | à valider par Eddy |
+| Contrôleur : arrivée refusée avant l’heure de départ ; guichet : bouton « Choisissez le départ » | `cc/controle-depart` | Claude Code | à valider par Eddy |
 | Listes de choix Axis communes à tout le site | `cc/listes-axis` | Claude Code | à valider par Eddy |
 | Vente en ligne limitée à Parakou ↔ Cotonou : montées en cours de ligne fermées par défaut | `cc/en-ligne-terminus` | Claude Code | à valider par Eddy |
 | Accueil : arrivée filtrée, résultat unique, trajets repliés | `cc/accueil-allege` | Claude Code | à valider par Eddy |
