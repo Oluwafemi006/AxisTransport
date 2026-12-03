@@ -464,3 +464,18 @@ test("recherche de colis : code, téléphone ou nom, saisies trop courtes refus�
   for (const text of ["AX-COL-AB12CD34EF", "ax-col-ab12", "01 00 00 00 09", "+229 0100000009", "000009", "Élo", "Destinataire TEST"]) assert.equal(parcelSearchError(text), "", text);
   for (const text of ["", "  ", "12345", "ab", "+1 23"]) assert.notEqual(parcelSearchError(text), "", text);
 });
+
+test("paiement Mobile Money : onglet ouvert au clic, envoyé vers la page, fermé en cas d'échec", async () => {
+  const { reservePaymentTab, sendPaymentTab } = await import(pathToFileURL(compiled).href);
+  const fake = () => ({ opener: "portail", closed: false, location: { href: "" }, close() { this.closed = true; }, document: { title: "" } });
+  const tab = reservePaymentTab(() => fake());
+  assert.equal(tab.opener, null);
+  assert.equal(sendPaymentTab(tab, "https://paiement.test/TEST"), true);
+  assert.equal(tab.location.href, "https://paiement.test/TEST");
+  const failed = reservePaymentTab(() => fake());
+  assert.equal(sendPaymentTab(failed, null), false);
+  assert.equal(failed.closed, true);
+  // Onglet bloqué par le navigateur : rien n'est ouvert, le bouton de secours reste.
+  assert.equal(reservePaymentTab(() => null), null);
+  assert.equal(sendPaymentTab(null, "https://paiement.test/TEST"), false);
+});

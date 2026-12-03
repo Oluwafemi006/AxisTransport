@@ -4,7 +4,7 @@ import { SelectField } from "./select-field";
 import { FormEvent, useEffect, useState } from "react";
 
 import { apiFetch, apiList, money } from "@/lib/api";
-import { parcelFormError, type ParcelDraft } from "@/lib/portal-rules";
+import { parcelFormError, reservePaymentTab, sendPaymentTab, type ParcelDraft } from "@/lib/portal-rules";
 import type { Location, PaymentMethod } from "@/lib/types";
 import { SectionHeading, useActionFeedback } from "./ui";
 
@@ -26,6 +26,11 @@ async function shrinkPhoto(file: File): Promise<File> {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
     return blob ? new File([blob], "colis.jpg", { type: "image/jpeg" }) : file;
   } catch { return file; }
+}
+
+// Moyen de paiement en ligne : même règle que la liste des colis du guichet.
+function isOnlineMethod(method: PaymentMethod) {
+  return method.online === true || ["FEDAPAY", "KKIAPAY"].includes(method.code.toUpperCase());
 }
 
 const emptyDraft: ParcelDraft = { sender_name: "", sender_phone: "", recipient_name: "", recipient_phone: "", origin: "", destination: "", description: "" };
@@ -80,13 +85,17 @@ export function ParcelRegister() {
 
   async function pay(method: PaymentMethod) {
     if (!created) return;
+    // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
+    const tab = isOnlineMethod(method) ? reservePaymentTab() : null;
     setBusy(true);
     try {
       const result = await apiFetch<{ checkout: { payment_url?: string | null } | null; receipt: Receipt }>(`/parcels/${created.id}/pay/`, { method: "POST", body: JSON.stringify({ payment_method: method.id }) });
       setReceipt(result.receipt);
       setPaymentUrl(result.checkout?.payment_url ?? null);
+      const opened = sendPaymentTab(tab, result.checkout?.payment_url);
       if (result.receipt.paid) feedback.success(`Colis ${created.tracking_number} encaissé.`);
-    } catch (reason) { feedback.failure(reason, "L’encaissement n’a pas abouti."); }
+      else if (result.checkout?.payment_url) feedback.info(opened ? "Page de paiement ouverte. Après le paiement, cliquez sur « Vérifier le paiement »." : "Cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
+    } catch (reason) { sendPaymentTab(tab, null); feedback.failure(reason, "L’encaissement n’a pas abouti."); }
     finally { setBusy(false); }
   }
 

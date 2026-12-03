@@ -4,6 +4,7 @@ import { SelectField } from "./select-field";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, formatDate, money } from "@/lib/api";
+import { reservePaymentTab, sendPaymentTab } from "@/lib/portal-rules";
 import type { ReportState } from "@/lib/types";
 
 type Option = { trip: number; departure_at: string; available_seats: number; controller_seats: Array<{ id: number; number: string }> };
@@ -49,6 +50,8 @@ export function TicketReport({ ticket, staff = false, space, onDone }: { ticket:
     if (chosenTrip.available_seats <= 0 && !seat) { setMessage(FULL); return; }
     if (staff && chosenMethod.online && !phone.trim()) { setMessage("Saisissez le numéro Mobile Money du client."); return; }
     if (!chosenMethod.online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${money(options.state.fee_fcfa)} du passager.`)) return;
+    // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
+    const tab = chosenMethod.online ? reservePaymentTab() : null;
     setBusy(true); setMessage("");
     try {
       const done = await apiFetch<Result>(base, {
@@ -56,8 +59,10 @@ export function TicketReport({ ticket, staff = false, space, onDone }: { ticket:
         body: JSON.stringify({ ticket, trip: chosenTrip.trip, payment_method: chosenMethod.id, idempotency_key: key, seat: seat || undefined, ...(staff ? { payer_phone: phone.trim(), espace: space } : {}) }),
       });
       setResult(done);
+      sendPaymentTab(tab, done.status === "DONE" ? null : done.payment_url);
       if (done.status === "DONE") onDone?.();
     } catch (reason) {
+      sendPaymentTab(tab, null);
       // Refus net du serveur : nouvelle clé. Erreur réseau ou 5xx : la même clé reprend la même demande.
       const status = (reason as { status?: number }).status;
       if (status && status >= 400 && status < 500) setKey(newKey());

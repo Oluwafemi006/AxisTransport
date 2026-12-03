@@ -547,3 +547,25 @@ export function parcelSearchError(query: string) {
   const valid = /^\+?\d+$/.test(compact) ? compact.replace("+", "").length >= 6 : (text.match(/\p{L}/gu) ?? []).length >= 3;
   return valid ? "" : "Saisissez le code du colis (AX-COL-…), un téléphone (6 chiffres au moins) ou un nom (3 lettres au moins).";
 }
+
+// Page de paiement Mobile Money ouverte tout de suite, sur téléphone comme sur ordinateur : l'onglet est ouvert
+// au clic (un navigateur bloque une ouverture faite après la réponse du serveur), puis envoyé vers la page reçue.
+// `opener` coupé : la page de paiement ne peut pas agir sur le portail.
+type PaymentTab = { opener: unknown; closed: boolean; location: { href: string }; close: () => void; document?: { title: string } };
+export function reservePaymentTab(open: (url: string, target: string) => PaymentTab | null = (url, target) => window.open(url, target) as PaymentTab | null): PaymentTab | null {
+  try {
+    const tab = open("", "_blank");
+    if (!tab) return null;
+    tab.opener = null;
+    if (tab.document) tab.document.title = "Paiement…";
+    return tab;
+  } catch { return null; }
+}
+
+// Vrai si l'onglet réservé a été envoyé vers la page de paiement ; sinon il est fermé (pas d'onglet vide).
+export function sendPaymentTab(tab: PaymentTab | null, url: string | null | undefined): boolean {
+  if (!tab || tab.closed) return false;
+  if (!url) { try { tab.close(); } catch { /* déjà fermé */ } return false; }
+  tab.location.href = url;
+  return true;
+}

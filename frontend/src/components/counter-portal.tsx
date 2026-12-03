@@ -15,7 +15,7 @@ import { AccessDenied, Loading, Notice, SectionHeading, StaffLogin, StaffShell, 
 import type { NoticeState } from "./ui";
 import { apiFetch, apiList, clearTokens, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
-import { actionErrorText } from "@/lib/portal-rules";
+import { actionErrorText, reservePaymentTab, sendPaymentTab } from "@/lib/portal-rules";
 import type { Parcel, PaymentMethod, User } from "@/lib/types";
 
 export function CounterPortal() {
@@ -101,18 +101,21 @@ function ParcelPrices() {
     // La liste du personnel ne porte pas « online » : le code du moyen de paiement suffit.
     const online = method.online === true || ["FEDAPAY", "KKIAPAY"].includes(method.code.toUpperCase());
     if (!online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${money(parcel.amount, "XOF")} de l’expéditeur.`)) return;
+    // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
+    const tab = online ? reservePaymentTab() : null;
     setBusyId(parcel.id);
     try {
       const result = await apiFetch<{ checkout: { payment_url: string } | null }>(`/parcels/${parcel.id}/pay/`, { method: "POST", body: JSON.stringify({ payment_method: method.id }) });
       if (result.checkout?.payment_url) {
         setCheckouts({ ...checkouts, [parcel.id]: result.checkout.payment_url });
-        // Pas d'ouverture automatique après un appel au serveur (bloquée sur mobile) : lien « Ouvrir la page de paiement ».
-        setNotice({ text: `Paiement demandé pour le colis ${parcel.tracking_number} : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`, tone: "info" });
+        const opened = sendPaymentTab(tab, result.checkout.payment_url);
+        setNotice({ text: opened ? `Page de paiement ouverte pour le colis ${parcel.tracking_number}. Après le paiement, cliquez sur « Vérifier le paiement ».` : `Paiement demandé pour le colis ${parcel.tracking_number} : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`, tone: "info" });
       } else {
+        sendPaymentTab(tab, null);
         setNotice({ text: `Colis ${parcel.tracking_number} payé. Imprimez-le avec « Ticket colis ».`, tone: "ok" });
       }
       await read();
-    } catch (reason) { setNotice({ text: actionErrorText(reason, "L’encaissement n’a pas été enregistré."), tone: "error" }); }
+    } catch (reason) { sendPaymentTab(tab, null); setNotice({ text: actionErrorText(reason, "L’encaissement n’a pas été enregistré."), tone: "error" }); }
     finally { setBusyId(null); }
   }
 
