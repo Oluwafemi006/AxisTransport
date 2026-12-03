@@ -6,6 +6,7 @@ import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { CloseIcon } from "@/components/icons";
 import { API_URL } from "@/lib/api";
 import { ticketFooter, ticketRows } from "@/lib/ticket-print";
+import { jpegToPdf } from "@/lib/ticket-pdf";
 import type { TicketPrintInfo } from "@/lib/types";
 
 interface PublicTicketData {
@@ -37,6 +38,11 @@ export default function PublicTicketPage() {
   const [ticket, setTicket] = useState<PublicTicketData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Fichier préparé (PDF ou image) : lien de secours si le navigateur bloque le téléchargement.
+  const [savedUrl, setSavedUrl] = useState<{ href: string; name: string } | null>(null);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => { setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function"); }, []);
 
   useEffect(() => {
     if (!reference) return;
@@ -112,8 +118,8 @@ export default function PublicTicketPage() {
   const rows = ticketRows(ticket, formatDate);
   const footer = ticketFooter(ticket.print_info);
 
-  // Compose le billet en image avec exactement les mêmes lignes que la page.
-  const downloadTicket = async () => {
+  // Compose le billet en image avec exactement les mêmes lignes que la page ; une valeur longue passe à la ligne.
+  const ticketCanvas = async (): Promise<HTMLCanvasElement | null> => {
     // Logo du site ; s'il ne se charge pas, le nom est écrit en texte.
     const logo = await new Promise<HTMLImageElement | null>((resolve) => {
       const image = new Image();
@@ -123,10 +129,22 @@ export default function PublicTicketPage() {
     });
     const qr = document.getElementById("ticket-qr-canvas") as HTMLCanvasElement | null;
     const canvas = document.createElement("canvas");
-    canvas.width = 800;
-    canvas.height = 700 + rows.length * 46 + footer.length * 30;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return null;
+    const wrap = (text: string, width: number, font: string) => {
+      ctx.font = font;
+      const lines: string[] = [];
+      let line = "";
+      for (const word of String(text).split(/\s+/)) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+      }
+      return lines.concat(line ? [line] : []);
+    };
+    const valueLines = rows.map(([, value]) => wrap(value, 420, "22px sans-serif"));
+    const footerLines = footer.flatMap((line) => wrap(line, 700, "16px sans-serif"));
+    canvas.width = 800;
+    canvas.height = 720 + valueLines.reduce((total, lines) => total + Math.max(1, lines.length) * 32 + 14, 0) + footerLines.length * 26;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#0f172a";
@@ -137,25 +155,73 @@ export default function PublicTicketPage() {
       ctx.fillText(ticket.company_name || "AXIS Transport", 50, 80);
     }
     ctx.font = "24px sans-serif";
-    ctx.fillText("Billet de transport", 50, 144);
+    ctx.fillText(`Billet de transport · ${ticket.reference}`, 50, 144);
     if (qr) ctx.drawImage(qr, 200, 160, 400, 400);
     let y = 628;
-    rows.forEach(([label, value]) => {
+    rows.forEach(([label], index) => {
       ctx.font = "bold 22px sans-serif";
       ctx.fillText(label, 50, y);
       ctx.font = "22px sans-serif";
-      ctx.fillText(value, 300, y);
-      y += 46;
+      for (const line of valueLines[index]) { ctx.fillText(line, 335, y); y += 32; }
+      y += 14;
     });
     ctx.font = "20px sans-serif";
     ctx.fillText("Présentez ce QR code à l'embarquement.", 50, y + 10);
     y += 50;
     ctx.font = "16px sans-serif";
-    footer.forEach((line) => { ctx.fillText(line, 50, y); y += 30; });
+    footerLines.forEach((line) => { ctx.fillText(line, 50, y); y += 26; });
+    return canvas;
+  };
+
+  const blobOf = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92));
+
+  // Téléchargement : un lien vers le fichier, cliqué aussitôt ; il reste affiché si le navigateur l'a bloqué
+  // (navigateur intégré de WhatsApp, par exemple).
+  const deliver = (blob: Blob, name: string) => {
+    if (savedUrl) URL.revokeObjectURL(savedUrl.href);
+    const href = URL.createObjectURL(blob);
+    setSavedUrl({ href, name });
     const link = document.createElement("a");
-    link.download = `billet-axis-${ticket.reference}.png`;
-    link.href = canvas.toDataURL("image/png");
+    link.href = href;
+    link.download = name;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
+  };
+
+  const pdfOf = async () => {
+    const canvas = await ticketCanvas();
+    const jpeg = canvas && (await blobOf(canvas, "image/jpeg"));
+    if (!canvas || !jpeg) return null;
+    const bytes = jpegToPdf(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height);
+    return new Blob([bytes as BlobPart], { type: "application/pdf" });
+  };
+
+  const downloadPdf = async () => {
+    setFileBusy(true);
+    try { const pdf = await pdfOf(); if (pdf) deliver(pdf, `billet-axis-${ticket.reference}.pdf`); }
+    finally { setFileBusy(false); }
+  };
+
+  const downloadImage = async () => {
+    setFileBusy(true);
+    try {
+      const canvas = await ticketCanvas();
+      const png = canvas && (await blobOf(canvas, "image/png"));
+      if (png) deliver(png, `billet-axis-${ticket.reference}.png`);
+    } finally { setFileBusy(false); }
+  };
+
+  // Partage : le PDF lui-même si le téléphone le permet (WhatsApp, Enregistrer…), sinon le lien du billet.
+  const shareTicket = async () => {
+    setFileBusy(true);
+    try {
+      const pdf = await pdfOf();
+      const file = pdf ? new File([pdf], `billet-axis-${ticket.reference}.pdf`, { type: "application/pdf" }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `Billet AXIS Transport ${ticket.reference}` });
+      else if (navigator.share) await navigator.share({ title: `Billet AXIS Transport ${ticket.reference}`, url: window.location.href });
+    } catch { /* partage annulé */ }
+    finally { setFileBusy(false); }
   };
 
   return (
@@ -205,13 +271,20 @@ export default function PublicTicketPage() {
               <div className="hidden">
                 <QRCodeCanvas id="ticket-qr-canvas" value={ticket.qr_token} size={400} level="H" includeMargin={true} />
               </div>
-              <button
-                type="button"
-                onClick={downloadTicket}
-                className="mt-4 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white"
-              >
-                Télécharger le billet (image)
-              </button>
+              <div className="mt-4 grid gap-2">
+                <button type="button" onClick={() => void downloadPdf()} disabled={fileBusy} className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white">
+                  {fileBusy ? "Préparation…" : "Télécharger le billet (PDF)"}
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => void downloadImage()} disabled={fileBusy} className="rounded-xl border border-slate-300 px-3 py-3 text-sm font-bold text-slate-900">Image</button>
+                  {canShare && <button type="button" onClick={() => void shareTicket()} disabled={fileBusy} className="rounded-xl border border-slate-300 px-3 py-3 text-sm font-bold text-slate-900">Partager</button>}
+                </div>
+                {savedUrl && (
+                  <p className="text-xs text-slate-500">
+                    Le téléchargement ne démarre pas ? <a className="font-bold text-slate-900 underline" href={savedUrl.href} download={savedUrl.name} target="_blank" rel="noopener">Ouvrir le fichier</a>, ou ouvrez ce lien dans Chrome (menu ⋮ → « Ouvrir dans Chrome »).
+                  </p>
+                )}
+              </div>
             </>
           )}
           {/* Lien saisi par l'agence dans /admin (vérifié par le serveur) ; aucun lien dans le code. */}
