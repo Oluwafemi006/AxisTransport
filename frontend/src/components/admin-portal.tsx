@@ -861,6 +861,9 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   // Noms sur les billets : celui de l'acheteur sur tous (par défaut), ou un nom par billet.
   const [sameName, setSameName] = useState(true);
   const [ticketNames, setTicketNames] = useState<Record<number, string>>({});
+  // Sans siège choisi : nombre de billets, sièges attribués par le serveur.
+  const [ticketCount, setTicketCount] = useState(1);
+  const count = seatIds.length || ticketCount;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [emergency, setEmergency] = useState("");
@@ -950,7 +953,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({});
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -961,7 +964,6 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   async function sell(event: FormEvent) {
     event.preventDefault();
     if (busy || !selectedTrip || !pair || !quote) return;
-    if (!seat) { feedback.failure(null, "Choisissez un siège libre."); return; }
     if (!name.trim()) { feedback.failure(null, "Saisissez le nom du passager."); return; }
     if (!phone.trim()) { feedback.failure(null, "Saisissez le téléphone du passager."); return; }
     if (!emergency.trim()) { feedback.failure(null, "Saisissez le contact d’urgence."); return; }
@@ -969,7 +971,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     if (alightingPoints.length > 1 && !alightingPointId.trim()) { feedback.failure(null, "Indiquez le lieu de débarquement (choisissez-le dans la liste ou écrivez-le)."); return; }
     const boardingPlace = placeOf(boardingPoints, boardingPointId);
     const alightingPlace = placeOf(alightingPoints, alightingPointId);
-    const amount = money(Number(quote.total) * seatIds.length, quote.currency);
+    const amount = money(Number(quote.total) * count, quote.currency);
     if (!quote.online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${amount} du passager.`)) return;
     // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
     const tab = quote.online ? reservePaymentTab() : null;
@@ -982,8 +984,10 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
         body: JSON.stringify({
           idempotency_key: key,
           trip: selectedTrip.id,
-          seat: Number(seat),
-          ...(seatIds.length > 1 ? { passengers: seatIds.map((id) => ({ seat: id, full_name: sameName ? "" : (ticketNames[id] ?? "").trim() })) } : {}),
+          // Un billet par siège choisi ; sans siège, `count` billets placés par le serveur.
+          passengers: seatIds.length
+            ? seatIds.map((id, index) => ({ seat: id, full_name: sameName ? "" : (ticketNames[index] ?? "").trim() }))
+            : Array.from({ length: count }, (_, index) => ({ full_name: sameName ? "" : (ticketNames[index] ?? "").trim() })),
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
           emergency_contact: emergency.trim(),
@@ -1210,17 +1214,26 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             )}
             {selectedTrip && (
               <div>
-                <span className="field-label">Sièges : touchez un siège par billet (8 au plus)</span>
+                <span className="field-label">Sièges (facultatif) : touchez un siège par billet, sinon ils sont attribués automatiquement</span>
+                {seatIds.length === 0 && (
+                  <label className="mb-3 flex flex-wrap items-center gap-3 text-sm font-semibold">Nombre de billets
+                    <span className="flex items-center gap-2">
+                      <button type="button" className="secondary-button" aria-label="Un billet de moins" disabled={ticketCount <= 1} onClick={() => setTicketCount(Math.max(1, ticketCount - 1))}>−</button>
+                      <b className="min-w-6 text-center text-lg">{ticketCount}</b>
+                      <button type="button" className="secondary-button" aria-label="Un billet de plus" disabled={ticketCount >= 8} onClick={() => setTicketCount(Math.min(8, ticketCount + 1))}>+</button>
+                    </span>
+                  </label>
+                )}
                 {seats.length === 0 ? <p className="text-sm text-slate-500">Chargement des sièges…</p> : (
                   <div className="overflow-x-auto"><BusSeatMap seats={seats} selectedSeatIds={seatIds} onToggleSeat={(item) => setSeatIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : current.length >= 8 ? current : [...current, item.id])} maxSeats={8} /></div>
                 )}
-                {seatIds.length > 1 && (
+                {count > 1 && (
                   <div className="mt-3 grid gap-2 rounded-[12px] border border-[var(--line)] p-3">
-                    <p className="text-sm font-semibold">{seatIds.length} billets · sièges {seatIds.map((id) => seats.find((row) => row.id === id)?.number ?? id).join(", ")}</p>
+                    <p className="text-sm font-semibold">{count} billets{seatIds.length ? ` · sièges ${seatIds.map((id) => seats.find((row) => row.id === id)?.number ?? id).join(", ")}` : " · sièges attribués automatiquement"}</p>
                     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sameName} onChange={(e) => setSameName(e.target.checked)} />Même nom sur tous les billets ({name.trim() || "nom du passager"})</label>
-                    {!sameName && seatIds.map((id) => (
-                      <label key={id} className="block min-w-0"><span className="field-label">Nom sur le billet · siège {seats.find((row) => row.id === id)?.number ?? id}</span>
-                        <input className="field" value={ticketNames[id] ?? ""} onChange={(e) => setTicketNames({ ...ticketNames, [id]: e.target.value })} placeholder={name.trim() || "Vide : nom du passager"} />
+                    {!sameName && Array.from({ length: count }, (_, index) => (
+                      <label key={index} className="block min-w-0"><span className="field-label">Nom sur le billet {index + 1}{seatIds[index] ? ` · siège ${seats.find((row) => row.id === seatIds[index])?.number ?? ""}` : ""}</span>
+                        <input className="field" value={ticketNames[index] ?? ""} onChange={(e) => setTicketNames({ ...ticketNames, [index]: e.target.value })} placeholder={name.trim() || "Vide : nom du passager"} />
                       </label>
                     ))}
                   </div>
@@ -1230,7 +1243,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             {/* Bouton collé en bas de l'écran : visible pendant tout le remplissage (plan des sièges compris). */}
             <div className="sticky bottom-0 z-10 -mx-1 bg-white px-1 pb-3 pt-2 shadow-[0_-8px_12px_-12px_rgba(0,0,0,.35)]">
               <button className="primary-button w-full" disabled={busy || pending || !selectedTrip || !quote}>
-                {busy ? "Patientez…" : !selectedTrip ? "Choisissez le départ" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(Number(quote.total) * Math.max(1, seatIds.length), quote.currency)}${seatIds.length > 1 ? ` (${seatIds.length} billets)` : ""}` : "Choisissez un moyen de paiement"}
+                {busy ? "Patientez…" : !selectedTrip ? "Choisissez le départ" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(Number(quote.total) * count, quote.currency)}${count > 1 ? ` (${count} billets)` : ""}` : "Choisissez un moyen de paiement"}
               </button>
             </div>
           </form>

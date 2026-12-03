@@ -2080,8 +2080,9 @@ STAFF_SALE_MAX_TICKETS = 8
 
 def staff_sale_passengers(data, trip, buyer_name):
     """
-    Billets d'une vente au guichet ou à bord : un siège (« seat ») ou plusieurs (« passengers » : siège et nom).
-    Un nom laissé vide prend celui de l'acheteur : plusieurs billets peuvent porter le même nom.
+    Billets d'une vente au guichet ou à bord : un billet (« seat » facultatif) ou plusieurs (« passengers » :
+    siège facultatif et nom). Sans siège, le serveur en attribue un libre (jamais une place du contrôleur pour
+    un autre vendeur). Un nom laissé vide prend celui de l'acheteur : plusieurs billets peuvent porter le même nom.
     """
     phone = str(data.get("passenger_phone") or "").strip()
     rows = data.get("passengers")
@@ -2091,15 +2092,18 @@ def staff_sale_passengers(data, trip, buyer_name):
         raise ValidationError({"passengers": f"De 1 à {STAFF_SALE_MAX_TICKETS} billets par vente."})
     seen, passengers = set(), []
     for row in rows:
-        seat_id = row.get("seat") if isinstance(row, dict) else None
-        if not str(seat_id).isdigit():
-            raise ValidationError("Le départ et le siège sont requis.")
-        if str(seat_id) in seen:
-            raise ValidationError({"seat": "Un même siège ne peut pas être vendu deux fois dans la vente."})
-        seen.add(str(seat_id))
-        seat = Seat.objects.filter(pk=seat_id, trip=trip).first()
-        if not seat:
-            raise ValidationError({"seat": "Siège introuvable pour ce départ."})
+        if not isinstance(row, dict):
+            raise ValidationError({"passengers": "Billet mal décrit."})
+        seat_id, seat = row.get("seat"), None
+        if seat_id not in (None, ""):
+            if not str(seat_id).isdigit():
+                raise ValidationError({"seat": "Siège introuvable pour ce départ."})
+            if str(seat_id) in seen:
+                raise ValidationError({"seat": "Un même siège ne peut pas être vendu deux fois dans la vente."})
+            seen.add(str(seat_id))
+            seat = Seat.objects.filter(pk=seat_id, trip=trip).first()
+            if not seat:
+                raise ValidationError({"seat": "Siège introuvable pour ce départ."})
         name = " ".join(str(row.get("full_name") or "").split())[:160] or buyer_name
         passengers.append({"full_name": name, "phone": phone, "seat": seat})
     return passengers
