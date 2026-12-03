@@ -749,6 +749,14 @@ cd ../mobile-staff && flutter build apk --release --dart-define=AXIS_API_URL=htt
 
 Les APK sont dans `build/app/outputs/flutter-apk/app-release.apk` de chaque dossier.
 
+**Fichier AAB pour la Play Console** (toujours avec `--dart-define`, sinon l'application publiée s'arrête au démarrage sur un écran gris : incident du 03/12/2026, version 12) :
+
+```bash
+cd mobile-flutter && flutter build appbundle --release --dart-define=AXIS_API_URL=https://api.<DOMAINE>/api/v1
+```
+
+Le fichier est `mobile-flutter/build/app/outputs/bundle/release/app-release.aab`. Avant l'envoi, construire l'APK de la même façon et l'ouvrir sur un téléphone : l'écran d'accueil doit s'afficher.
+
 **Avant toute publication**, deux points non traités :
 - Les deux apps autorisent encore le HTTP non chiffré (`android:usesCleartextTraffic="true"` dans `android/app/src/main/AndroidManifest.xml` de `mobile-flutter` et de `mobile-staff`). À passer à `false` : c'est une modification du code, non faite.
 - Les APK release sont signés avec la clé de débogage (`signingConfig = signingConfigs.getByName("debug")`). Une publication demande une vraie clé de signature.
