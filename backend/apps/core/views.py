@@ -135,6 +135,7 @@ from .rental_admin import manage_rental
 from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
 from .services import (
+    parse_fcfa_amount,
     ReservationsClosed,
     SEGMENT_DIRECTION_FORWARD,
     SegmentFareMissing,
@@ -962,14 +963,20 @@ class AcceptStaffInvitationView(FrenchThrottleMixin, APIView):
         username = invitation.email
         names = {key: value for key, value in (("first_name", invitation.first_name), ("last_name", invitation.last_name)) if value}
         # Si un utilisateur existe déjà avec cet email ou username
-        user = User.objects.filter(Q(username__iexact=username) | Q(email__iexact=invitation.email)).first()
-        if user and user.role == User.Role.CLIENT:
-            # Un compte client ne devient jamais un compte du personnel par une invitation.
-            return Response(
-                {"error": "Cette adresse appartient à un compte client : elle ne peut pas servir à un compte du personnel. "
-                          "Demandez à l'administrateur une invitation avec une autre adresse."},
-                status=status.HTTP_400_BAD_REQUEST,
+        # Un compte client ne devient jamais un compte du personnel : il garde son rôle, son mot de passe et ses
+        # billets, mais cède l'adresse au nouveau compte (décision d'Eddy, 03/12/2026). Changement journalisé.
+        same_address = Q(username__iexact=username) | Q(email__iexact=invitation.email)
+        for client in User.objects.filter(same_address, role=User.Role.CLIENT):
+            client.email = ""
+            client.email_verified = False
+            if client.username.lower() == username.lower():
+                client.username = f"client-{client.pk}"
+            client.save(update_fields=["email", "email_verified", "username"])
+            AccountChange.objects.create(
+                target=client, actor=invitation.invited_by, action=AccountChange.Action.UPDATED,
+                detail="e-mail cédé à un compte du personnel",
             )
+        user = User.objects.filter(same_address).exclude(role=User.Role.CLIENT).first()
         if user:
             user.email = invitation.email
             # L'invitation a été reçue à cette adresse : elle est vérifiée.
@@ -2785,10 +2792,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             route__active=True, status__in=[Trip.Status.SCHEDULED, Trip.Status.BOARDING]
         )
         today = timezone.localdate()
-        if self.request.user.role == User.Role.CONTROLLER:
-            # Le contrôleur vend sur les départs du jour (vente à l'arrêt, y compris après l'heure de départ).
-            return trips.filter(departure_at__date=today)
-        # Guichet et admin : départs à venir, plus ceux du jour déjà partis (passagers des arrêts suivants,
+        # Contrôleur, guichet et admin (décision d'Eddy, 03/12/2026) : départs à venir, plus ceux du jour déjà partis (passagers des arrêts suivants,
         # décision transmise par Eddy). Un départ d'un jour passé, annulé ou terminé reste exclu.
         return trips.filter(Q(departure_at__gte=timezone.now()) | Q(departure_at__date=today))
 
@@ -2802,7 +2806,15 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             if method.code.upper() != SIMULATION or (settings.DEBUG and settings.AXIS_PAYMENT_SIMULATION)
         ]
         trips = []
-        for trip in self._sellable_trips().order_by("departure_at"):
+        rows = self._sellable_trips().order_by("departure_at")
+        if request.user.role == User.Role.CONTROLLER and request.query_params.get("all") != "1":
+            # Application publiée (une carte par trajet et par départ) : départs du jour et prochain jour de départ.
+            # La nouvelle application (« all=1 ») choisit départ, arrivée puis date parmi tous les départs.
+            today = timezone.localdate()
+            upcoming = rows.filter(departure_at__date__gt=today).first()
+            days = [today] + ([timezone.localdate(upcoming.departure_at)] if upcoming else [])
+            rows = rows.filter(departure_at__date__in=days)
+        for trip in rows:
             item = TripSerializer(trip, context={"request": request}).data
             try:
                 fare = trip_fare(trip)
@@ -2899,6 +2911,15 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             )}
         )
         serializer.is_valid(raise_exception=True)
+        # Prix fixé par la personne qui enregistre (hausse ou baisse) ; absent : prix de base de l'agence.
+        typed_amount = request.data.get("amount")
+        if typed_amount not in (None, ""):
+            try:
+                typed_amount = parse_fcfa_amount(typed_amount)
+            except DjangoValidationError as exc:
+                raise ValidationError({"amount": exc.messages})
+        else:
+            typed_amount = None
         trip = self._parcel_trip(request, serializer.validated_data["origin"], serializer.validated_data["destination"])
         # Envoi avant la transaction : une base ne doit pas rester verrouillée pendant un appel réseau.
         try:
@@ -2908,7 +2929,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         with transaction.atomic():
             # Prix de base réglé par l'admin ; sans réglage, l'agence le fixe ensuite.
             base = SystemSetting.objects.filter(key="parcel_base_price_fcfa").first()
-            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=base.value if base else None, trip=trip)
+            amount = typed_amount if typed_amount is not None else (base.value if base else None)
+            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip)
             ParcelPhoto.objects.bulk_create(
                 ParcelPhoto(parcel=parcel, url=url, public_id=public_id) for url, public_id in stored
             )
@@ -3291,8 +3313,6 @@ class StaffInvitationViewSet(viewsets.GenericViewSet):
             raise ValidationError({"role": "Rôle attendu : guichetier, contrôleur ou administrateur."})
         if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email), is_active=True).exclude(role=User.Role.CLIENT).exists():
             raise ValidationError({"email": "Un membre du personnel utilise déjà cette adresse."})
-        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email), role=User.Role.CLIENT).exists():
-            raise ValidationError({"email": "Cette adresse appartient à un compte client : choisissez une autre adresse pour ce membre du personnel."})
         group, _ = Group.objects.get_or_create(name=INVITATION_GROUPS[role])
         invitation = StaffInvitation.objects.create(
             email=email,

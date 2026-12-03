@@ -536,6 +536,9 @@ def confirm_trip_arrival(trip, location_id, *, actor):
     # Seulement le jour du départ (heure du Bénin) : un essai ne peut pas terminer un voyage à l'avance.
     if timezone.localdate(trip.departure_at) != timezone.localdate():
         raise ValidationError("L'arrivée ne se confirme que le jour du départ.")
+    # Avant l'heure de départ, le bus n'a quitté aucun arrêt : un clic par erreur ne doit pas terminer le voyage.
+    if timezone.now() < trip.departure_at:
+        raise ValidationError(f"Le bus part à {timezone.localtime(trip.departure_at):%H:%M} : l'arrivée se confirme après le départ.")
     stops = [location.pk for location in trip.route.get_stops_sequence()]
     if location_id not in stops[1:]:
         raise ValidationError("Cet arrêt n'est pas une arrivée de ce départ.")

@@ -18,7 +18,6 @@ import '../../core/theme/axis_typography.dart';
 import '../../core/widgets/axis_button.dart';
 import '../../core/widgets/axis_header.dart';
 import '../../core/widgets/axis_text_field.dart';
-import '../../core/widgets/choice_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/segmented_toggle.dart';
 import '../../core/widgets/skeleton_box.dart';
@@ -427,26 +426,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
         ),
       ),
       const SizedBox(height: AxisSpacing.xs),
-      for (final item in _sale.trips) ...[
-        ChoiceCard(
-          key: item.key == trip?.key ? const Key('sale-trip') : null,
-          tone: ChoiceCardTone.ink,
-          selected: item.key == trip?.key,
-          onTap: () => _selectTripWithDefaultQuote(item),
-          title: item.label,
-          subtitle:
-              '${item.departed ? 'Déjà parti · ' : ''}'
-              '${item.availableSeats} places libres'
-              '${item.departureAt != null ? ' · Départ ${formatTime(item.departureAt!)}' : ''}',
-          price: item.quotes.isNotEmpty
-              ? formatMoney(
-                  item.quotes.first.amount,
-                  item.quotes.first.currency,
-                )
-              : 'Tarif absent',
-        ),
-        const SizedBox(height: AxisSpacing.xs),
-      ],
+      ..._tripPicker(context, trip),
 
       if (trip != null) ...[
         if (!trip.hasFare) ...[
@@ -650,6 +630,82 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
           ),
         ),
       ),
+    ];
+  }
+
+  /// Départ, arrivée, puis date : trois listes courtes au lieu d'une carte par trajet et par départ.
+  /// Les choix proposés viennent des départs vendables envoyés par le serveur, rien n'est calculé ici.
+  List<Widget> _tripPicker(BuildContext context, SaleTrip? trip) {
+    final theme = Theme.of(context);
+    final axis = context.axis;
+    final all = _sale.trips;
+    final origins = <String>[];
+    for (final item in all) {
+      if (!origins.contains(item.originName)) origins.add(item.originName);
+    }
+    final from = trip?.originName;
+    final destinations = <String>[];
+    for (final item in all.where((row) => row.originName == from)) {
+      if (!destinations.contains(item.destinationName)) destinations.add(item.destinationName);
+    }
+    final to = trip?.destinationName;
+    final departures = all.where((row) => row.originName == from && row.destinationName == to).toList();
+
+    SaleTrip? firstMatch(String origin, [String? destination]) =>
+        all.where((row) => row.originName == origin && (destination == null || row.destinationName == destination)).firstOrNull;
+
+    String dayLabel(SaleTrip row) {
+      final at = row.departureAt;
+      if (at == null) return 'Date inconnue';
+      return '${row.departed ? 'Déjà parti · ' : ''}${formatBeninDateTime(at)} · ${row.availableSeats} pl.';
+    }
+
+    return [
+      DropdownButtonFormField<String>(
+        key: const Key('sale-origin'),
+        initialValue: origins.contains(from) ? from : null,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Départ'),
+        items: [for (final name in origins) DropdownMenuItem(value: name, child: Text(name))],
+        onChanged: (value) {
+          final next = value == null ? null : firstMatch(value);
+          if (next != null) _selectTripWithDefaultQuote(next);
+        },
+      ),
+      const SizedBox(height: AxisSpacing.sm),
+      DropdownButtonFormField<String>(
+        key: ValueKey('sale-destination-$from'),
+        initialValue: destinations.contains(to) ? to : null,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Arrivée'),
+        items: [for (final name in destinations) DropdownMenuItem(value: name, child: Text(name))],
+        onChanged: (value) {
+          final next = value == null || from == null ? null : firstMatch(from, value);
+          if (next != null) _selectTripWithDefaultQuote(next);
+        },
+      ),
+      const SizedBox(height: AxisSpacing.sm),
+      DropdownButtonFormField<String>(
+        key: ValueKey('sale-date-$from-$to'),
+        initialValue: departures.any((row) => row.key == trip?.key) ? trip!.key : null,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Date du départ'),
+        items: [for (final row in departures) DropdownMenuItem(value: row.key, child: Text(dayLabel(row)))],
+        onChanged: (value) {
+          final next = departures.where((row) => row.key == value).firstOrNull;
+          if (next != null) _selectTripWithDefaultQuote(next);
+        },
+      ),
+      if (trip != null) ...[
+        const SizedBox(height: AxisSpacing.sm),
+        Text(
+          trip.quotes.isNotEmpty
+              ? 'Prix : ${formatMoney(trip.quotes.first.amount, trip.quotes.first.currency)}'
+              : 'Tarif absent',
+          key: const Key('sale-trip'),
+          style: theme.textTheme.titleSmall?.copyWith(color: axis.ink),
+        ),
+      ],
     ];
   }
 

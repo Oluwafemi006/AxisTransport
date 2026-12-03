@@ -324,10 +324,15 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.client.force_authenticate(other)
         self.assertEqual(self.client.get("/api/v1/staff/sales/summary/").json()["sold_tickets"], 0)
 
-    def arrive(self, name):
-        return self.client.post(
-            "/api/v1/staff/sales/arrival/", {"trip": self.trip.pk, "stop": self.places[name].pk}, format="json"
-        )
+    def arrive(self, name, at=None):
+        """Arrivée confirmée à l'heure du départ du bus (23:59 dans ces tests), sauf heure donnée."""
+        from unittest import mock
+
+        self.trip.refresh_from_db()
+        with mock.patch("django.utils.timezone.now", return_value=at or self.trip.departure_at):
+            return self.client.post(
+                "/api/v1/staff/sales/arrival/", {"trip": self.trip.pk, "stop": self.places[name].pk}, format="json"
+            )
 
     def test_intermediate_stop_can_be_skipped_and_final_ends_the_trip(self):
         self.assertEqual(self.arrive("Dassa").status_code, 200)
@@ -358,6 +363,15 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         tomorrow.refresh_from_db()
         self.assertEqual(tomorrow.status, Trip.Status.SCHEDULED)
 
+    def test_no_arrival_before_departure_time_on_the_day(self):
+        self.trip.refresh_from_db()
+        response = self.arrive("Cotonou", at=self.trip.departure_at - timedelta(minutes=30))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("après le départ", str(response.data))
+        self.trip.refresh_from_db()
+        self.assertEqual(self.trip.status, Trip.Status.SCHEDULED)
+        self.assertFalse(self.trip.stop_arrivals.exists())
+
     def test_first_stop_is_not_an_arrival(self):
         self.assertEqual(self.arrive("Parakou").status_code, 400)
 
@@ -371,17 +385,29 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         self.client.force_authenticate(client)
         self.assertEqual(self.client.get("/api/v1/bus-positions/").status_code, 403)
 
-    def post_parcel(self, photos=1):
+    def post_parcel(self, photos=1, **extra):
         files = [SimpleUploadedFile(f"test{index}.jpg", b"TEST", content_type="image/jpeg") for index in range(photos)]
         return self.client.post(
             "/api/v1/staff/sales/parcel/",
             {
                 "sender_name": "TEST exp", "sender_phone": "90000000", "recipient_name": "TEST dest",
                 "recipient_phone": "90000001", "origin": self.places["Parakou"].pk,
-                "destination": self.places["Savè"].pk, "description": "TEST colis", "photos": files,
+                "destination": self.places["Savè"].pk, "description": "TEST colis", "photos": files, **extra,
             },
             format="multipart",
         )
+
+    def test_parcel_price_is_set_by_the_agent_or_falls_back_to_base(self):
+        from apps.core.models import Parcel, SystemSetting
+
+        SystemSetting.objects.update_or_create(key="parcel_base_price_fcfa", defaults={"value": 1500})
+        with mock.patch("apps.core.views.upload_parcel_photo", return_value=("https://test.invalid/a.jpg", "TEST")):
+            self.assertEqual(self.post_parcel().data["amount"], 1500)
+            self.assertEqual(self.post_parcel(amount="2500").data["amount"], 2500)
+            self.assertEqual(self.post_parcel(amount="1 000").data["amount"], 1000)
+            for bad in ("0", "-5", "abc"):
+                self.assertEqual(self.post_parcel(amount=bad).status_code, 400, bad)
+        self.assertEqual(Parcel.objects.count(), 3)
 
     def test_parcel_needs_a_photo(self):
         self.assertEqual(self.post_parcel(photos=0).status_code, 400)
