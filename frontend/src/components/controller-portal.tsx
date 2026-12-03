@@ -9,6 +9,11 @@ import { LoginCard } from "./login-card";
 import { SessionExpiredDialog } from "./session-expired";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
+import { CounterPanel } from "./admin-portal";
+import { ParcelRegister } from "./parcel-register";
+import { StaffActions, StaffBack, useStaffPage } from "./staff-home";
+import { loadPendingSale } from "@/lib/staff-sale";
+import { BusIcon, CheckCircleIcon, PackageIcon, TicketIcon } from "./icons";
 import { AccessDenied, EmptyState, Loading, Notice, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge } from "./ui";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken } from "@/lib/api";
 import { registerControllerServiceWorker } from "@/lib/pwa";
@@ -17,7 +22,45 @@ import type { Seat, Ticket, Trip, User } from "@/lib/types";
 
 type ScanResult = { ticket: Ticket; control_id: number };
 
+const CONTROLLER_PAGES = ["vente", "colis", "controle", "jour"] as const;
+type ControllerPage = (typeof CONTROLLER_PAGES)[number];
+
+// Accueil du contrôleur : vendre un billet ou enregistrer un colis ; contrôler un billet en troisième.
+function ControllerPages({ page, go }: { page: ControllerPage | ""; go: (next: ControllerPage | "") => void }) {
+  // Vente Mobile Money laissée en attente (retour de la page de paiement) : on la propose dès l'accueil.
+  const [pendingSale, setPendingSale] = useState(false);
+  useEffect(() => { setPendingSale(Boolean(loadPendingSale())); }, [page]);
+  if (!page) {
+    return (
+      <>
+        <StaffTitle eyebrow="Contrôleur" title="Que voulez-vous faire ?" />
+        {pendingSale && (
+          <div className="notice mb-4 flex flex-wrap items-center gap-3">
+            <span className="min-w-0 flex-1">Une vente Mobile Money attend la confirmation du paiement.</span>
+            <button type="button" className="primary-button" onClick={() => go("vente")}>Reprendre la vente</button>
+          </div>
+        )}
+        <StaffActions actions={[
+          { key: "vente", main: true, title: "Vendre un billet", text: "Départ, arrivée, date, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
+          { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
+          { key: "controle", title: "Contrôler un billet", text: "Scanner le QR code ou saisir la référence.", icon: <CheckCircleIcon />, onOpen: () => go("controle") },
+          { key: "jour", title: "Ventes du jour", text: "Billets vendus aujourd’hui.", icon: <BusIcon />, onOpen: () => go("jour") },
+        ]} />
+      </>
+    );
+  }
+  return (
+    <>
+      <StaffBack onBack={() => go("")} />
+      {page === "vente" && <><StaffTitle eyebrow="Contrôleur" title="Vendre un billet" /><CounterPanel onChanged={async () => undefined} space="controleur" onHome={() => go("")} /></>}
+      {page === "colis" && <ParcelRegister />}
+      {page === "jour" && <SoldToday />}
+    </>
+  );
+}
+
 export function ControllerPortal() {
+  const [page, go] = useStaffPage(CONTROLLER_PAGES);
   const [user, setUser] = useState<User | null>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
   // Échec du chargement des départs : l'agent garde son écran, avec un message et « Réessayer ».
@@ -102,9 +145,12 @@ export function ControllerPortal() {
     <>
     {expired && <SessionExpiredDialog title="Interface contrôleur" onSuccess={() => { setExpired(false); void load(); }} />}
     <StaffShell user={user}>
-      <StaffTitle eyebrow="Contrôle embarquement / à bord" title="Vérifier un billet" />
-      {!user ? <Loading /> : (
+      {!user ? <Loading /> : page !== "controle" ? (
+        <ControllerPages page={page} go={go} />
+      ) : (
         <>
+          <StaffBack onBack={() => go("")} />
+          <StaffTitle eyebrow="Contrôle embarquement / à bord" title="Vérifier un billet" />
           <section className="card">
             <label className="field-label" htmlFor="controlledTrip">Voyage contrôlé</label>
             <SelectField id="controlledTrip" className="field" value={tripId} onChange={(e) => setTripId(e.target.value)}>
@@ -141,7 +187,6 @@ export function ControllerPortal() {
             </article>
           )}
           <SeatOverview seats={seats} tickets={tickets} enabled={Boolean(tripId)} />
-          <SoldToday />
         </>
       )}
     </StaffShell>

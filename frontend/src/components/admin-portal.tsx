@@ -847,7 +847,7 @@ function newSaleKey() {
 export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Promise<void>; space: StaffSpace; onHome?: () => void }) {
   const feedback = useActionFeedback();
   const [saleTrips, setSaleTrips] = useState<SaleTrip[] | null>(null);
-  const [routeLabel, setRouteLabel] = useState("");
+  const [fromId, setFromId] = useState("");
   const [pairKey, setPairKey] = useState("");
   const [tripId, setTripId] = useState("");
   const [boardingPointId, setBoardingPointId] = useState("");
@@ -879,7 +879,8 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
 
   const loadOptions = useCallback(async () => {
     try {
-      const payload = await apiFetch<{ trips: SaleTrip[] }>("/staff/sales/options/");
+      // « all=1 » : tous les départs à venir, y compris pour le contrôleur (choix du départ par date dans la liste).
+      const payload = await apiFetch<{ trips: SaleTrip[] }>("/staff/sales/options/?all=1");
       // Le serveur ne renvoie que les départs vendables (à venir, ni annulés ni terminés) : tri du plus proche au plus lointain.
       setSaleTrips([...(payload.trips || [])].sort((a, b) => a.departure_at.localeCompare(b.departure_at)));
     } catch (reason) { setSaleTrips([]); feedback.failure(reason, "Les départs à vendre n’ont pas pu être chargés."); }
@@ -889,12 +890,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
 
   const pairOf = (item: { origin_id: number; destination_id: number }) => `${item.origin_id}-${item.destination_id}`;
   const trips = saleTrips ?? [];
-  const routeLabels = Array.from(new Set(trips.map((trip) => trip.route_detail.label)));
-  const currentRoute = routeLabel || routeLabels[0] || "";
-  const routeTrips = trips.filter((trip) => trip.route_detail.label === currentRoute);
-  // Tronçons avec tarif, dans l'ordre du bus, sans doublon d'un départ à l'autre.
+  // Choix en trois listes courtes : ville de départ, ville d'arrivée, puis date du départ (comme l'application).
+  // Les trajets proposés sont les tronçons vendables envoyés par le serveur, dans le sens de chaque bus.
+  const routeTrips = trips;
   const pairs: SaleSegment[] = [];
   for (const trip of routeTrips) for (const segment of trip.segments || []) if (!pairs.some((item) => pairOf(item) === pairOf(segment))) pairs.push(segment);
+  const origins = pairs.filter((item, index) => pairs.findIndex((other) => other.origin_id === item.origin_id) === index);
+  const destinations = pairs.filter((item) => String(item.origin_id) === fromId);
   const pair = pairs.find((item) => pairOf(item) === pairKey) || null;
   const pairTrips = pair ? routeTrips.filter((trip) => (trip.segments || []).some((segment) => pairOf(segment) === pairKey)) : [];
   const selectedTrip = pairTrips.find((trip) => String(trip.id) === tripId) || null;
@@ -924,8 +926,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }, [feedback]);
   useEffect(() => { void loadSeats(tripId); }, [tripId, loadSeats]);
 
-  function chooseRoute(label: string) { setRouteLabel(label); setPairKey(""); setTripId(""); setSeat(""); setMethodId(null); }
-  // Après le choix du trajet, on amène le formulaire en haut de l'écran (mesuré : il était sous la ligne de flottaison).
+  // Départ choisi : l'arrivée se choisit parmi les villes desservies ensuite ; un seul choix possible est pris d'office.
+  function chooseFrom(value: string) {
+    setFromId(value); setTripId(""); setSeat(""); setMethodId(null);
+    const next = pairs.filter((item) => String(item.origin_id) === value);
+    setPairKey(next.length === 1 ? pairOf(next[0]) : "");
+  }
+  // Après le choix du trajet, on amène le formulaire à l'écran (étape suivante sans chercher).
   const saleForm = useRef<HTMLElement>(null);
   function choosePair(key: string) {
     setPairKey(key); setTripId(""); setSeat(""); setMethodId(null);
@@ -1125,36 +1132,36 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     <div className="grid min-w-0 gap-5 lg:grid-cols-2">
       <section className="card min-w-0 lg:col-span-2">
         <SectionHeading eyebrow="À vendre" title="Trajet du passager" />
-        {routeLabels.length === 0 ? <EmptyState title="Aucun départ à vendre" text="Créez les départs dans l’onglet « Trajets & planning »." /> : (
-          <>
-            <div role="tablist" className="mb-4 flex flex-wrap gap-2">
-              {routeLabels.map((label) => (
-                <button key={label} type="button" role="tab" aria-selected={currentRoute === label} className={currentRoute === label ? "primary-button" : "secondary-button"} onClick={() => chooseRoute(label)}>{label}</button>
-              ))}
-            </div>
-            {pairs.length === 0 ? <EmptyState title="Aucun trajet avec tarif" text="Aucun tronçon de ce sens n’a de prix." /> : (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {pairs.map((item) => (
-                  <button key={pairOf(item)} type="button" onClick={() => choosePair(pairOf(item))} className={`min-w-0 rounded-[14px] border p-4 text-left ${pairOf(item) === pairKey ? "border-[var(--blue)] bg-[var(--tint)]" : "border-[var(--line)] bg-white"}`}>
-                    <span className="block font-bold text-axis-900">{item.origin} → {item.destination}</span>
-                    <span className="mt-1 block text-lg font-extrabold">{item.quotes[0] ? money(item.quotes[0].total, item.quotes[0].currency) : "Prix indisponible"}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+        {pairs.length === 0 ? <EmptyState title="Aucun départ à vendre" text="Créez les départs dans l’onglet « Trajets & planning »." /> : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block min-w-0">
+              <span className="field-label">Départ</span>
+              <SelectField className="field" value={fromId} onChange={(e) => chooseFrom(e.target.value)}>
+                <option value="">Choisir la ville de départ</option>
+                {origins.map((item) => <option key={item.origin_id} value={item.origin_id}>{item.origin}</option>)}
+              </SelectField>
+            </label>
+            <label className="block min-w-0">
+              <span className="field-label">Arrivée</span>
+              <SelectField className="field" value={pairKey} onChange={(e) => choosePair(e.target.value)} disabled={!fromId}>
+                <option value="">{fromId ? "Choisir la ville d’arrivée" : "Choisissez d’abord le départ"}</option>
+                {destinations.map((item) => <option key={pairOf(item)} value={pairOf(item)}>{item.destination} · {item.quotes[0] ? money(item.quotes[0].total, item.quotes[0].currency) : "prix indisponible"}</option>)}
+              </SelectField>
+            </label>
+          </div>
         )}
       </section>
 
-      <section ref={saleForm} className="card min-w-0 scroll-mt-4">
+      {/* Étapes affichées l'une après l'autre : le formulaire apparaît une fois le trajet choisi. */}
+      <section ref={saleForm} className={`card min-w-0 scroll-mt-4 ${pair ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Vente" title="Vendre un billet" />
         {!pair ? <p className="text-sm text-slate-500">Choisissez d’abord un trajet ci-dessus.</p> : (
           <form onSubmit={sell} className="space-y-4">
             <p className="rounded-[10px] bg-[var(--tint)] p-3 text-sm"><b>{pair.origin} → {pair.destination}</b> · prix du billet : <b>{price}</b></p>
             <label className="block">
-              <span className="field-label">Départ</span>
+              <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
-                <option value="">Choisir un départ</option>
+                <option value="">Choisir la date</option>
                 {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
               </SelectField>
             </label>
@@ -1197,7 +1204,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
         )}
       </section>
 
-      <section className="card min-w-0">
+      <section className={`card min-w-0 ${booking || cancelled ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Encaissement" title="Vente en cours" action={booking && <StatusBadge tone={issued ? "green" : pending ? "amber" : "grey"}>{booking.client_status_display || booking.status_display}</StatusBadge>} />
         {!booking ? (
           <>

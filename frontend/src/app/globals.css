@@ -1139,3 +1139,22 @@ footer {
 .route-tag { font-size: 13px; color: var(--mute); }
 .route-tag.on { color: var(--blue-d); font-weight: 800; }
 @media (max-width: 480px) { .home-routes li button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .home-routes .route-tag { grid-row: 2; } }
+
+/* Accueil du personnel : gros boutons, une page par action (guichet, contrôleur). */
+.staff-home { display: grid; gap: 14px; min-width: 0; }
+.staff-actions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); min-width: 0; }
+.staff-actions.small { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.staff-action { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px; text-align: left; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--navy); cursor: pointer; text-decoration: none; }
+.staff-action:hover, .staff-action:focus-visible { border-color: var(--blue); background: var(--tint); }
+.staff-action.main { min-height: 112px; padding: 20px; border-width: 2px; }
+.staff-action-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--tint); color: var(--blue); }
+.staff-action.main .staff-action-icon { width: 60px; height: 60px; }
+.staff-action-title { display: block; font-weight: 800; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.staff-action.main .staff-action-title { font-size: 21px; }
+.staff-action-text { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: #64748b; overflow-wrap: anywhere; }
+.staff-home-more { margin-top: 8px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
+.staff-back { margin-bottom: 16px; }
+@media (max-width: 560px) {
+  .staff-actions, .staff-actions.small { grid-template-columns: 1fr; }
+  .staff-action.main { min-height: 96px; }
+}

@@ -16,6 +16,9 @@ import type { NoticeState } from "./ui";
 import { apiFetch, apiList, clearTokens, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { actionErrorText, reservePaymentTab, sendPaymentTab } from "@/lib/portal-rules";
+import { loadPendingSale } from "@/lib/staff-sale";
+import { StaffActions, StaffBack, useStaffPage } from "./staff-home";
+import { BusIcon, CarIcon, PackageIcon, TicketIcon } from "./icons";
 import type { Parcel, PaymentMethod, User } from "@/lib/types";
 
 export function CounterPortal() {
@@ -62,17 +65,57 @@ export function CounterPortal() {
     <>
     {expired && <SessionExpiredDialog title="Interface guichet" onSuccess={() => { setExpired(false); void load(); }} />}
     <StaffShell user={user}>
-      <StaffTitle eyebrow="Guichet" title="Vente de billets" action={<a className="secondary-button" href="/guichet/colis">Rechercher un colis</a>} />
       {message && <Notice notice={{ text: message, tone: "error" }} className="mb-5" />}
-      {user ? <CounterPanel onChanged={load} space="guichet" /> : <Loading />}
-      {user && <TicketFinder />}
-      {user && <DaySummaryCard />}
-      {user && <SoldToday />}
-      {user && <BoardingsToConfirm />}
-      {user && <ParcelRegister />}
-      {user && <ParcelPrices />}
-      {user && <CounterRentals />}
+      {user ? <CounterPages onChanged={load} /> : <Loading />}
     </StaffShell>
+    </>
+  );
+}
+
+const COUNTER_PAGES = ["vente", "colis", "billet", "colis-enregistres", "jour", "location"] as const;
+const COUNTER_TITLES: Record<(typeof COUNTER_PAGES)[number], string> = {
+  vente: "Vendre un billet", colis: "Enregistrer un colis", billet: "Retrouver un billet",
+  "colis-enregistres": "Colis enregistrés", jour: "Ventes du jour", location: "Location",
+};
+
+// Accueil du guichet : vendre un billet ou enregistrer un colis ; le reste en actions secondaires.
+function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [page, go] = useStaffPage(COUNTER_PAGES);
+  // Vente Mobile Money laissée en attente (retour de la page de paiement) : on la propose dès l'accueil.
+  const [pendingSale, setPendingSale] = useState(false);
+  useEffect(() => { setPendingSale(Boolean(loadPendingSale())); }, [page]);
+  if (!page) {
+    return (
+      <>
+        <StaffTitle eyebrow="Guichet" title="Que voulez-vous faire ?" />
+        {pendingSale && (
+          <div className="notice mb-4 flex flex-wrap items-center gap-3">
+            <span className="min-w-0 flex-1">Une vente Mobile Money attend la confirmation du paiement.</span>
+            <button type="button" className="primary-button" onClick={() => go("vente")}>Reprendre la vente</button>
+          </div>
+        )}
+        <StaffActions actions={[
+          { key: "vente", main: true, title: "Vendre un billet", text: "Trajet, départ, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
+          { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
+          { key: "recherche", title: "Rechercher un colis", text: "Où en est un colis : arrivé, retiré…", icon: <PackageIcon />, onOpen: () => undefined, href: "/guichet/colis" },
+          { key: "billet", title: "Retrouver un billet", text: "Par référence ou téléphone.", icon: <TicketIcon />, onOpen: () => go("billet") },
+          { key: "colis-enregistres", title: "Colis enregistrés", text: "Prix, encaissement, ticket colis.", icon: <PackageIcon />, onOpen: () => go("colis-enregistres") },
+          { key: "jour", title: "Ventes du jour", text: "Total encaissé, billets vendus, montées.", icon: <BusIcon />, onOpen: () => go("jour") },
+          { key: "location", title: "Location", text: "Demande de location d’un véhicule.", icon: <CarIcon />, onOpen: () => go("location") },
+        ]} />
+      </>
+    );
+  }
+  return (
+    <>
+      <StaffBack onBack={() => go("")} />
+      {(page === "vente" || page === "jour") && <StaffTitle eyebrow="Guichet" title={COUNTER_TITLES[page]} />}
+      {page === "vente" && <CounterPanel onChanged={onChanged} space="guichet" onHome={() => go("")} />}
+      {page === "colis" && <ParcelRegister />}
+      {page === "billet" && <TicketFinder />}
+      {page === "colis-enregistres" && <ParcelPrices />}
+      {page === "jour" && <><DaySummaryCard /><SoldToday /><BoardingsToConfirm /></>}
+      {page === "location" && <CounterRentals />}
     </>
   );
 }
