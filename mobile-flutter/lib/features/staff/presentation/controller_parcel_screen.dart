@@ -100,6 +100,8 @@ class _ControllerParcelScreenState
   final _recipientName = TextEditingController();
   final _recipientPhone = TextEditingController();
   final _description = TextEditingController();
+  // Prix fixé par la personne qui enregistre ; prérempli avec le prix de base de l'agence (/admin).
+  final _price = TextEditingController();
 
   List<Place> _locations = const [];
   int? _selectedDestinationId;
@@ -144,6 +146,7 @@ class _ControllerParcelScreenState
       if (!mounted) return;
       setState(() {
         _serverFare = options['parcel_base_fcfa'] as num?;
+        if (_price.text.isEmpty && _serverFare != null) _price.text = '${_serverFare!.round()}';
         _trips = trips;
         if (trips.isNotEmpty) _chooseTrip(trips.first.id);
       });
@@ -202,6 +205,7 @@ class _ControllerParcelScreenState
     _recipientName.dispose();
     _recipientPhone.dispose();
     _description.dispose();
+    _price.dispose();
     super.dispose();
   }
 
@@ -263,6 +267,11 @@ class _ControllerParcelScreenState
       setState(() {
         _formError = 'Veuillez renseigner l’expéditeur, le destinataire et la description du colis.';
       });
+      return;
+    }
+    final price = _price.text.replaceAll(RegExp(r'\s'), '');
+    if (price.isNotEmpty && (int.tryParse(price) ?? 0) <= 0) {
+      setState(() => _formError = 'Prix du colis : un nombre entier de francs CFA, supérieur à zéro.');
       return;
     }
 
@@ -343,6 +352,8 @@ class _ControllerParcelScreenState
           'origin': _originId,
           'destination': _selectedDestinationId,
           'description': _description.text.trim(),
+          if (_price.text.replaceAll(RegExp(r'\s'), '').isNotEmpty)
+            'amount': _price.text.replaceAll(RegExp(r'\s'), ''),
         },
         await compute(compressParcelPhotos, [
           for (final photo in _photos) ?photo.imageBytes,
@@ -578,6 +589,7 @@ class _ControllerParcelScreenState
       ]) {
         field.clear();
       }
+      _price.text = _serverFare == null ? '' : '${_serverFare!.round()}';
     });
   }
 
@@ -934,6 +946,14 @@ class _ControllerParcelScreenState
                         label: 'Description & poids estimé *',
                         hintText: 'Ex. Carton vêtements ~8 kg',
                         controller: _description,
+                      ),
+                      const SizedBox(height: AxisSpacing.sm),
+                      AxisTextField(
+                        key: const Key('parcel-price'),
+                        label: 'Prix du colis (FCFA)',
+                        hintText: 'Ex. 1500',
+                        controller: _price,
+                        keyboardType: TextInputType.number,
                       ),
                       const SizedBox(height: AxisSpacing.sm),
                       Row(

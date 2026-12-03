@@ -135,6 +135,7 @@ from .rental_admin import manage_rental
 from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
 from .services import (
+    parse_fcfa_amount,
     ReservationsClosed,
     SEGMENT_DIRECTION_FORWARD,
     SegmentFareMissing,
@@ -2910,6 +2911,15 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             )}
         )
         serializer.is_valid(raise_exception=True)
+        # Prix fixé par la personne qui enregistre (hausse ou baisse) ; absent : prix de base de l'agence.
+        typed_amount = request.data.get("amount")
+        if typed_amount not in (None, ""):
+            try:
+                typed_amount = parse_fcfa_amount(typed_amount)
+            except DjangoValidationError as exc:
+                raise ValidationError({"amount": exc.messages})
+        else:
+            typed_amount = None
         trip = self._parcel_trip(request, serializer.validated_data["origin"], serializer.validated_data["destination"])
         # Envoi avant la transaction : une base ne doit pas rester verrouillée pendant un appel réseau.
         try:
@@ -2919,7 +2929,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         with transaction.atomic():
             # Prix de base réglé par l'admin ; sans réglage, l'agence le fixe ensuite.
             base = SystemSetting.objects.filter(key="parcel_base_price_fcfa").first()
-            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=base.value if base else None, trip=trip)
+            amount = typed_amount if typed_amount is not None else (base.value if base else None)
+            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip)
             ParcelPhoto.objects.bulk_create(
                 ParcelPhoto(parcel=parcel, url=url, public_id=public_id) for url, public_id in stored
             )
