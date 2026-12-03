@@ -1,7 +1,7 @@
 "use client";
 
 import { SelectField } from "./select-field";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { apiFetch, apiList, money } from "@/lib/api";
 import { parcelFormError, reservePaymentTab, sendPaymentTab, type ParcelDraft } from "@/lib/portal-rules";
@@ -72,38 +72,56 @@ export function ParcelRegister() {
     setPhotos((current) => [...current, ...Array.from(files)].slice(0, 3));
   }
 
+  // Un bouton par mode : le premier moyen en ligne actif, et le premier moyen hors ligne (espèces).
+  const onlineMethod = methods.find(isOnlineMethod) ?? null;
+  const cashMethod = methods.find((method) => !isOnlineMethod(method)) ?? null;
+
   const set = (key: keyof ParcelDraft) => (value: string) => setDraft({ ...draft, [key]: value });
 
-  async function register(event: FormEvent) {
-    event.preventDefault();
+  // Un seul clic : le colis est enregistré puis encaissé. Mobile Money : l'onglet de paiement est ouvert dès le
+  // clic (un navigateur bloque une ouverture faite après la réponse du serveur). Espèces : l'agent atteste les avoir reçues.
+  async function registerAndPay(method: PaymentMethod) {
+    if (busy) return;
     const problem = parcelFormError(draft, photos.length);
     if (problem) { feedback.failure(null, problem); return; }
+    const online = isOnlineMethod(method);
+    if (!online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${money(draft.amount.replace(/[\s\u202f\u00a0]/g, ""))} de l’expéditeur.`)) return;
+    const tab = online ? reservePaymentTab() : null;
     const body = new FormData();
     Object.entries(draft).forEach(([key, value]) => body.append(key, value.trim()));
     setBusy(true);
+    let parcel: Created | null = null;
     try {
       (await Promise.all(photos.map(shrinkPhoto))).forEach((photo) => body.append("photos", photo));
-      const result = await apiFetch<Created>("/staff/sales/parcel/", { method: "POST", body });
-      setCreated(result);
-      feedback.success(`Colis ${result.tracking_number} enregistré. Encaissez-le maintenant.`);
-    } catch (reason) { feedback.failure(reason, "Le colis n’a pas été enregistré."); }
-    finally { setBusy(false); }
+      parcel = await apiFetch<Created>("/staff/sales/parcel/", { method: "POST", body });
+      setCreated(parcel);
+    } catch (reason) {
+      sendPaymentTab(tab, null);
+      feedback.failure(reason, "Le colis n’a pas été enregistré.");
+      setBusy(false);
+      return;
+    }
+    await pay(method, parcel, tab);
   }
 
-  async function pay(method: PaymentMethod) {
-    if (!created) return;
-    // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
-    const tab = isOnlineMethod(method) ? reservePaymentTab() : null;
+  async function pay(method: PaymentMethod, parcel: Created | null = created, reserved?: ReturnType<typeof reservePaymentTab>) {
+    if (!parcel) return;
+    // Relance depuis l'écran suivant : l'agent atteste encore les espèces reçues.
+    if (reserved === undefined && !isOnlineMethod(method) && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${money(parcel.amount)} de l’expéditeur.`)) return;
+    const tab = reserved !== undefined ? reserved : isOnlineMethod(method) ? reservePaymentTab() : null;
     setBusy(true);
     try {
-      const result = await apiFetch<{ checkout: { payment_url?: string | null } | null; receipt: Receipt }>(`/parcels/${created.id}/pay/`, { method: "POST", body: JSON.stringify({ payment_method: method.id }) });
+      const result = await apiFetch<{ checkout: { payment_url?: string | null } | null; receipt: Receipt }>(`/parcels/${parcel.id}/pay/`, { method: "POST", body: JSON.stringify({ payment_method: method.id }) });
       setReceipt(result.receipt);
       setPaymentUrl(result.checkout?.payment_url ?? null);
-      const opened = sendPaymentTab(tab, result.checkout?.payment_url);
-      if (result.receipt.paid) feedback.success(`Colis ${created.tracking_number} encaissé.`);
-      else if (result.checkout?.payment_url) feedback.info(opened ? "Page de paiement ouverte. Après le paiement, cliquez sur « Vérifier le paiement »." : "Cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
-    } catch (reason) { sendPaymentTab(tab, null); feedback.failure(reason, "L’encaissement n’a pas abouti."); }
-    finally { setBusy(false); }
+      const opened = sendPaymentTab(tab, result.receipt.paid ? null : result.checkout?.payment_url);
+      if (result.receipt.paid) feedback.success(`Colis ${parcel.tracking_number} enregistré et encaissé.`);
+      else if (result.checkout?.payment_url) feedback.info(opened ? `Colis ${parcel.tracking_number} enregistré. Page de paiement ouverte : après le paiement, cliquez sur « Vérifier le paiement ».` : `Colis ${parcel.tracking_number} enregistré. Cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`);
+    } catch (reason) {
+      sendPaymentTab(tab, null);
+      // Le colis est enregistré : l'agent relance l'encaissement depuis l'écran suivant, sans le ressaisir.
+      feedback.failure(reason, `Colis ${parcel.tracking_number} enregistré, mais l’encaissement n’a pas abouti. Réessayez ci-dessous.`);
+    } finally { setBusy(false); }
   }
 
   async function verify() {
@@ -138,19 +156,7 @@ export function ParcelRegister() {
     <section className="card mt-5 min-w-0">
       <SectionHeading eyebrow="Colis déposé au guichet" title="Enregistrer un colis" />
       {!created ? (
-        <form onSubmit={register} className="grid gap-3 sm:grid-cols-2">
-          {field("sender_name", "Nom de l’expéditeur")}
-          {field("sender_phone", "Téléphone de l’expéditeur", "tel")}
-          {field("recipient_name", "Nom du destinataire")}
-          {field("recipient_phone", "Téléphone du destinataire", "tel")}
-          {city("origin", "Ville de départ", draft.destination)}
-          {city("destination", "Ville d’arrivée", draft.origin)}
-          <label className="block"><span className="field-label">Prix du colis (FCFA)</span>
-            <input className="field" inputMode="numeric" value={draft.amount} onChange={(e) => set("amount")(e.target.value)} placeholder="Ex. 1500" />
-          </label>
-          <label className="block"><span className="field-label">Description du colis</span>
-            <input className="field" value={draft.description} onChange={(e) => set("description")(e.target.value)} placeholder="Ex. : carton, sac, contenu" />
-          </label>
+        <form onSubmit={(event) => event.preventDefault()} className="grid gap-3 sm:grid-cols-2">
           {/* Deux boutons : la caméra du téléphone, ou une image déjà prise (ordinateur, galerie). Les photos s'ajoutent (3 au plus). */}
           <div className="block sm:col-span-2">
             <span className="field-label">Photos du colis (1 à 3)</span>
@@ -175,7 +181,23 @@ export function ParcelRegister() {
               </div>
             ) : <span className="mt-1 block text-xs text-slate-500">Prenez ou choisissez au moins une photo.</span>}
           </div>
-          <button className="primary-button sm:col-span-2" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le colis"}</button>
+          {field("sender_name", "Nom de l’expéditeur")}
+          {field("sender_phone", "Téléphone de l’expéditeur", "tel")}
+          {field("recipient_name", "Nom du destinataire")}
+          {field("recipient_phone", "Téléphone du destinataire", "tel")}
+          {city("origin", "Ville de départ", draft.destination)}
+          {city("destination", "Ville d’arrivée", draft.origin)}
+          <label className="block sm:col-span-2"><span className="field-label">Description du colis</span>
+            <input className="field" value={draft.description} onChange={(e) => set("description")(e.target.value)} placeholder="Ex. : carton de vêtements, 8 kg" />
+          </label>
+          <label className="block sm:col-span-2"><span className="field-label">Prix du colis (FCFA)</span>
+            <input className="field" inputMode="numeric" value={draft.amount} onChange={(e) => set("amount")(e.target.value)} placeholder="Ex. 1500" />
+          </label>
+          <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
+            {onlineMethod && <button type="button" className="primary-button" disabled={busy} onClick={() => void registerAndPay(onlineMethod)}>{busy ? "Patientez…" : "Demander le paiement Mobile Money"}</button>}
+            {cashMethod && <button type="button" className="secondary-button" disabled={busy} onClick={() => void registerAndPay(cashMethod)}>{busy ? "Patientez…" : "Payé en espèces"}</button>}
+          </div>
+          {!onlineMethod && !cashMethod && <p className="text-sm text-slate-500 sm:col-span-2">Aucun moyen de paiement actif : ajoutez-en un dans « Tarifs & règles ».</p>}
         </form>
       ) : (
         <div className="space-y-3">
@@ -183,7 +205,8 @@ export function ParcelRegister() {
           <p className="text-sm">Prix : <b>{created.amount !== null && created.amount !== "" ? money(created.amount) : "À renseigner par l’agence"}</b></p>
           {!receipt?.paid && (
             <div className="flex flex-wrap gap-2">
-              {methods.map((method) => <button key={method.id} type="button" className="primary-button" disabled={busy || created.amount === null} onClick={() => void pay(method)}>Encaisser · {method.label}</button>)}
+              {onlineMethod && <button type="button" className="primary-button" disabled={busy || created.amount === null} onClick={() => void pay(onlineMethod)}>Demander le paiement Mobile Money</button>}
+              {cashMethod && <button type="button" className="secondary-button" disabled={busy || created.amount === null} onClick={() => void pay(cashMethod)}>Payé en espèces</button>}
               {paymentUrl && <a className="secondary-button" href={paymentUrl} target="_blank" rel="noopener noreferrer">Ouvrir la page de paiement</a>}
               {paymentUrl && <button type="button" className="secondary-button" disabled={busy} onClick={() => void verify()}>Vérifier le paiement</button>}
             </div>
