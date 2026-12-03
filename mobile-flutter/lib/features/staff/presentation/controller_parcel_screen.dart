@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
@@ -311,12 +313,18 @@ class _ControllerParcelScreenState
     final when = trip.departureAt == null
         ? ''
         : ', départ du ${formatFullDateTime(trip.departureAt!.toLocal())}';
+    // Un seul geste : ce récapitulatif vaut aussi attestation des espèces reçues ; en Mobile Money,
+    // la page de paiement s'ouvre juste après l'enregistrement.
+    final typedPrice = _price.text.replaceAll(RegExp(r'\s'), '');
+    final payment = _paymentIndex == 1
+        ? 'La page de paiement Mobile Money s’ouvrira ensuite.'
+        : 'Espèces reçues : ${typedPrice.isEmpty ? 'prix de base' : '$typedPrice FCFA'}.';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confirmer le colis'),
         content: Text(
-          'Colis ${_nameOf(_originId)} → ${_nameOf(_selectedDestinationId)}$when (bus ${trip.label}).',
+          'Colis ${_nameOf(_originId)} → ${_nameOf(_selectedDestinationId)}$when (bus ${trip.label}).\n$payment',
         ),
         actions: [
           TextButton(
@@ -369,6 +377,8 @@ class _ControllerParcelScreenState
           _checkoutUrl = null;
           _paymentError = null;
         });
+        // Encaissement enchaîné : pas de second bouton à chercher. En cas d'échec, le bouton reste pour réessayer.
+        if (_savedAmount != null) unawaited(_collect(cashConfirmed: true));
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _formError = e.message);
@@ -384,7 +394,7 @@ class _ControllerParcelScreenState
     return methods.where((m) => m.active && m.online == wantOnline).firstOrNull;
   }
 
-  Future<void> _collect() async {
+  Future<void> _collect({bool cashConfirmed = false}) async {
     final id = _savedParcelId;
     if (id == null || _paying) return;
     final amount = _savedAmount;
@@ -415,7 +425,7 @@ class _ControllerParcelScreenState
       return;
     }
     // Espèces : l'agent confirme avoir reçu le montant, avant tout appel au serveur.
-    if (!method.online) {
+    if (!method.online && !cashConfirmed) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -526,7 +536,7 @@ class _ControllerParcelScreenState
               ? 'Demander $_savedAmount FCFA par Mobile Money'
               : 'Encaisser $_savedAmount FCFA en espèces',
           loading: _paying,
-          onPressed: _paying ? null : _collect,
+          onPressed: _paying ? null : () => _collect(),
         ),
       );
       if (_checkoutUrl != null) {
@@ -666,7 +676,11 @@ class _ControllerParcelScreenState
     final theme = Theme.of(context);
     final hasPhoto = _photos.isNotEmpty;
     final fare = widget.fareFcfa ?? _serverFare;
-    final submitLabel = _sending ? 'Envoi en cours…' : 'Enregistrer le colis';
+    final submitLabel = _sending
+        ? 'Envoi en cours…'
+        : _paymentIndex == 1
+            ? 'Enregistrer et demander le paiement'
+            : 'Enregistrer · espèces reçues';
     final savedCode = _savedTrackingNumber;
     if (savedCode != null) return _buildConfirmation(savedCode);
 

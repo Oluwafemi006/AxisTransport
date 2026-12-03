@@ -442,7 +442,7 @@ void main() {
         );
         expect(submitBtnAfter.onPressed, isNotNull);
         expect(
-          find.text('Enregistrer le colis'),
+          find.text('Enregistrer · espèces reçues'),
           findsOneWidget,
         );
         expect(find.text(formatMoney(2500, 'FCFA')), findsOneWidget);

@@ -127,7 +127,9 @@ Future<void> _registerParcel(
   await tester.tap(find.widgetWithText(TextButton, 'Enregistrer'));
   for (
     var step = 0;
-    step < 30 && find.byKey(const Key('parcel-pay')).evaluate().isEmpty;
+    step < 30 &&
+        find.byKey(const Key('parcel-pay')).evaluate().isEmpty &&
+        find.byKey(const Key('parcel-paid')).evaluate().isEmpty;
     step++
   ) {
     await tester.runAsync(
@@ -135,20 +137,16 @@ Future<void> _registerParcel(
     );
     await tester.pump();
   }
-  expect(find.byKey(const Key('parcel-pay')), findsOneWidget);
+  await tester.pumpAndSettle();
 }
 
 void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
 
-  testWidgets('Espèces : confirmation, puis colis payé', (tester) async {
+  testWidgets('Espèces : le récapitulatif vaut attestation, le colis est encaissé sans second clic', (tester) async {
     final api = _PayApi(methods: const [_cash, _momo]);
     await _registerParcel(tester, api);
-    expect(find.text('Encaisser 2000 FCFA en espèces'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('parcel-pay')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Oui, reçues'));
-    await tester.pumpAndSettle();
+    expect(find.text('Oui, reçues'), findsNothing);
     expect(api.paid, [
       [77, 1],
     ]);
@@ -163,8 +161,7 @@ void main() {
         checkoutUrl: 'https://paiement.test/TEST',
       );
       await _registerParcel(tester, api, mobileMoney: true);
-      await tester.tap(find.byKey(const Key('parcel-pay')));
-      await tester.pumpAndSettle();
+      // Demande partie d'elle-même après l'enregistrement, sans second clic.
       expect(api.paid, [
         [77, 2],
       ]);
