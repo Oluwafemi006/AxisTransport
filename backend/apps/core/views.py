@@ -136,6 +136,7 @@ from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
 from .services import (
     parse_fcfa_amount,
+    resolve_location,
     ReservationsClosed,
     SEGMENT_DIRECTION_FORWARD,
     SegmentFareMissing,
@@ -2074,6 +2075,58 @@ class BookingViewSet(viewsets.ModelViewSet):
         return Response({"booking": self._serialized_booking(booking, request), "transactions": transactions})
 
 
+STAFF_SALE_MAX_TICKETS = 8
+
+
+def staff_sale_passengers(data, trip, buyer_name):
+    """
+    Billets d'une vente au guichet ou à bord : un siège (« seat ») ou plusieurs (« passengers » : siège et nom).
+    Un nom laissé vide prend celui de l'acheteur : plusieurs billets peuvent porter le même nom.
+    """
+    phone = str(data.get("passenger_phone") or "").strip()
+    rows = data.get("passengers")
+    if rows in (None, "", []):
+        rows = [{"seat": data.get("seat"), "full_name": buyer_name}]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= STAFF_SALE_MAX_TICKETS:
+        raise ValidationError({"passengers": f"De 1 à {STAFF_SALE_MAX_TICKETS} billets par vente."})
+    seen, passengers = set(), []
+    for row in rows:
+        seat_id = row.get("seat") if isinstance(row, dict) else None
+        if not str(seat_id).isdigit():
+            raise ValidationError("Le départ et le siège sont requis.")
+        if str(seat_id) in seen:
+            raise ValidationError({"seat": "Un même siège ne peut pas être vendu deux fois dans la vente."})
+        seen.add(str(seat_id))
+        seat = Seat.objects.filter(pk=seat_id, trip=trip).first()
+        if not seat:
+            raise ValidationError({"seat": "Siège introuvable pour ce départ."})
+        name = " ".join(str(row.get("full_name") or "").split())[:160] or buyer_name
+        passengers.append({"full_name": name, "phone": phone, "seat": seat})
+    return passengers
+
+
+def staff_boarding_point(location, typed, role_label):
+    """
+    Lieu d'embarquement ou de débarquement tapé par l'agent : celui de la liste s'il existe déjà (sans tenir
+    compte des majuscules), sinon un nouveau lieu actif de la ville, proposé ensuite à tous. Un lieu désactivé
+    dans /admin n'est jamais réactivé ici.
+    """
+    if location is None:
+        raise ValidationError(f"Ville de {role_label} introuvable.")
+    name = " ".join(str(typed or "").split())
+    if not 2 <= len(name) <= 160:
+        raise ValidationError(f"Lieu de {role_label} : de 2 à 160 caractères.")
+    point = BoardingPoint.objects.filter(location=location, name__iexact=name).first()
+    if point is None:
+        last = BoardingPoint.objects.filter(location=location).order_by("-order").first()
+        point, _ = BoardingPoint.objects.get_or_create(
+            location=location, name=name, defaults={"order": (last.order + 1) if last else 1}
+        )
+    if not point.active:
+        raise ValidationError(f"Le lieu « {point.name} » est désactivé dans l'administration : choisissez-en un autre.")
+    return point
+
+
 class ParcelSearchThrottle(SimpleRateThrottle):
     """Recherches de colis par agent du guichet."""
 
@@ -3058,15 +3111,13 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                     passenger_name = str(request.data.get("passenger_name") or "").strip()
                     if not passenger_name:
                         raise ValidationError({"passenger_name": "Le nom du passager est requis."})
-                    trip_id, seat_id = request.data.get("trip"), request.data.get("seat")
-                    if not str(trip_id).isdigit() or not str(seat_id).isdigit():
+                    trip_id = request.data.get("trip")
+                    if not str(trip_id).isdigit():
                         raise ValidationError("Le départ et le siège sont requis.")
                     trip = self._sellable_trips().filter(pk=trip_id).first()
                     if not trip:
                         raise ValidationError({"trip": "Ce départ n'est pas vendable par cet agent."})
-                    seat = Seat.objects.filter(pk=seat_id, trip=trip).first()
-                    if not seat:
-                        raise ValidationError({"seat": "Siège introuvable pour ce départ."})
+                    passengers = staff_sale_passengers(request.data, trip, passenger_name)
                     origin = request.data.get("origin")
                     destination = request.data.get("destination")
                     boarding_point = request.data.get("boarding_point_id")
@@ -3075,15 +3126,19 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                     alighting_point = request.data.get("alighting_point_id")
                     if alighting_point is None:
                         alighting_point = request.data.get("alighting_point")
+                    # Lieu tapé par l'agent (absent de la liste) : ajouté à la ville, puis proposé aux ventes suivantes.
+                    if boarding_point in (None, "") and request.data.get("boarding_point_name"):
+                        boarding_point = staff_boarding_point(
+                            resolve_location(origin) if origin else trip.route.origin, request.data["boarding_point_name"], "embarquement"
+                        )
+                    if alighting_point in (None, "") and request.data.get("alighting_point_name"):
+                        alighting_point = staff_boarding_point(
+                            resolve_location(destination) if destination else trip.route.destination,
+                            request.data["alighting_point_name"], "débarquement",
+                        )
                     booking, _ = reserve_booking(
                         trip=trip,
-                        passengers=[
-                            {
-                                "full_name": passenger_name,
-                                "phone": str(request.data.get("passenger_phone") or "").strip(),
-                                "seat": seat,
-                            }
-                        ],
+                        passengers=passengers,
                         contact_phone=str(request.data.get("passenger_phone") or "").strip(),
                         channel=Ticket.Channel.COUNTER,
                         sold_by=request.user,

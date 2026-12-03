@@ -71,6 +71,55 @@ class StaffSaleTests(APITestCase):
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, Seat.Status.PAID)
 
+    # ── Plusieurs billets dans une vente (décision d'Eddy, 03/12/2026)
+    def test_several_tickets_with_the_buyer_name_or_their_own_one_payment(self):
+        seats = list(self.trip.seats.order_by("number")[:3])
+        response = self.sell(passengers=[{"seat": seats[0].pk}, {"seat": seats[1].pk, "full_name": "Kofi TEST"}, {"seat": seats[2].pk, "full_name": "  "}])
+        self.assertEqual(response.status_code, 201, response.data)
+        names = sorted(Ticket.objects.values_list("passenger_name", flat=True))
+        self.assertEqual(names, ["Awa Test", "Awa Test", "Kofi TEST"])
+        booking = Booking.objects.get()
+        self.assertEqual(booking.amount, Decimal("3000.00"))
+        # Un seul encaissement, pour le total.
+        self.assertEqual(list(PaymentReceipt.objects.values_list("amount", flat=True)), [Decimal("3000.00")])
+        self.assertEqual(len(response.data["booking"]["tickets"]), 3)
+
+    def test_several_tickets_refused_when_a_seat_repeats_or_too_many(self):
+        seat = self.trip.seats.order_by("number").first()
+        self.assertEqual(self.sell(key="vente-0101", passengers=[{"seat": seat.pk}, {"seat": seat.pk}]).status_code, 400)
+        self.assertEqual(self.sell(key="vente-0102", passengers=[{"seat": seat.pk}] * 9).status_code, 400)
+        self.assertEqual(self.sell(key="vente-0103", passengers=[{"seat": "x"}]).status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_several_tickets_by_mobile_money_ask_for_the_total(self):
+        seats = list(self.trip.seats.order_by("number")[:2])
+        response = self.sell_mobile_money(passengers=[{"seat": seats[0].pk}, {"seat": seats[1].pk}])
+        self.assertEqual(response.status_code, 201, response.data)
+        booking = Booking.objects.get()
+        self.assertEqual((booking.status, booking.amount, booking.tickets.count()), (Booking.Status.HELD, Decimal("2000.00"), 2))
+
+    # ── Lieu d'embarquement tapé par l'agent
+    def test_typed_boarding_place_is_added_once_and_reused(self):
+        from apps.core.models import BoardingPoint
+
+        first = self.sell(key="vente-0201", boarding_point_name="  Gare   TEST ")
+        self.assertEqual(first.status_code, 201, first.data)
+        point = BoardingPoint.objects.get()
+        self.assertEqual((point.name, point.location, point.active), ("Gare TEST", self.trip.route.origin, True))
+        other = self.trip.seats.order_by("number")[1]
+        second = self.sell(key="vente-0202", seat=other, boarding_point_name="gare test")
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertEqual(BoardingPoint.objects.count(), 1)
+        self.assertEqual(set(Booking.objects.values_list("boarding_point", flat=True)), {point.pk})
+
+    def test_typed_place_disabled_by_admin_or_too_short_is_refused(self):
+        from apps.core.models import BoardingPoint
+
+        BoardingPoint.objects.create(location=self.trip.route.origin, name="Ancienne gare TEST", active=False)
+        self.assertEqual(self.sell(key="vente-0301", boarding_point_name="ancienne gare test").status_code, 400)
+        self.assertEqual(self.sell(key="vente-0302", boarding_point_name="x").status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+
     def test_same_key_replayed_never_sells_twice(self):
         first, second = self.sell(), self.sell()
         self.assertEqual((first.status_code, second.status_code), (201, 200))

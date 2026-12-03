@@ -847,13 +847,20 @@ function newSaleKey() {
 export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Promise<void>; space: StaffSpace; onHome?: () => void }) {
   const feedback = useActionFeedback();
   const [saleTrips, setSaleTrips] = useState<SaleTrip[] | null>(null);
-  const [routeLabel, setRouteLabel] = useState("");
+  const [fromId, setFromId] = useState("");
   const [pairKey, setPairKey] = useState("");
   const [tripId, setTripId] = useState("");
+  // Lieux tapés librement, avec les lieux connus en suggestions ; un nouveau lieu est ajouté par le serveur.
   const [boardingPointId, setBoardingPointId] = useState("");
   const [alightingPointId, setAlightingPointId] = useState("");
   const [seats, setSeats] = useState<Seat[]>([]);
-  const [seat, setSeat] = useState("");
+  // Plusieurs sièges possibles : un billet par siège, un seul encaissement pour le total.
+  const [seatIds, setSeatIds] = useState<number[]>([]);
+  const seat = seatIds.length ? String(seatIds[0]) : "";
+  const setSeat = (value: string) => setSeatIds(value ? [Number(value)] : []);
+  // Noms sur les billets : celui de l'acheteur sur tous (par défaut), ou un nom par billet.
+  const [sameName, setSameName] = useState(true);
+  const [ticketNames, setTicketNames] = useState<Record<number, string>>({});
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [emergency, setEmergency] = useState("");
@@ -879,7 +886,8 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
 
   const loadOptions = useCallback(async () => {
     try {
-      const payload = await apiFetch<{ trips: SaleTrip[] }>("/staff/sales/options/");
+      // « all=1 » : tous les départs à venir, y compris pour le contrôleur (choix du départ par date dans la liste).
+      const payload = await apiFetch<{ trips: SaleTrip[] }>("/staff/sales/options/?all=1");
       // Le serveur ne renvoie que les départs vendables (à venir, ni annulés ni terminés) : tri du plus proche au plus lointain.
       setSaleTrips([...(payload.trips || [])].sort((a, b) => a.departure_at.localeCompare(b.departure_at)));
     } catch (reason) { setSaleTrips([]); feedback.failure(reason, "Les départs à vendre n’ont pas pu être chargés."); }
@@ -889,12 +897,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
 
   const pairOf = (item: { origin_id: number; destination_id: number }) => `${item.origin_id}-${item.destination_id}`;
   const trips = saleTrips ?? [];
-  const routeLabels = Array.from(new Set(trips.map((trip) => trip.route_detail.label)));
-  const currentRoute = routeLabel || routeLabels[0] || "";
-  const routeTrips = trips.filter((trip) => trip.route_detail.label === currentRoute);
-  // Tronçons avec tarif, dans l'ordre du bus, sans doublon d'un départ à l'autre.
+  // Choix en trois listes courtes : ville de départ, ville d'arrivée, puis date du départ (comme l'application).
+  // Les trajets proposés sont les tronçons vendables envoyés par le serveur, dans le sens de chaque bus.
+  const routeTrips = trips;
   const pairs: SaleSegment[] = [];
   for (const trip of routeTrips) for (const segment of trip.segments || []) if (!pairs.some((item) => pairOf(item) === pairOf(segment))) pairs.push(segment);
+  const origins = pairs.filter((item, index) => pairs.findIndex((other) => other.origin_id === item.origin_id) === index);
+  const destinations = pairs.filter((item) => String(item.origin_id) === fromId);
   const pair = pairs.find((item) => pairOf(item) === pairKey) || null;
   const pairTrips = pair ? routeTrips.filter((trip) => (trip.segments || []).some((segment) => pairOf(segment) === pairKey)) : [];
   const selectedTrip = pairTrips.find((trip) => String(trip.id) === tripId) || null;
@@ -909,14 +918,17 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const boardingPoints = pointsOf(pair?.origin_id);
   const alightingPoints = pointsOf(pair?.destination_id);
 
-  useEffect(() => {
-    if (boardingPoints.length === 1) setBoardingPointId(String(boardingPoints[0].id));
-    else if (!boardingPoints.some((point) => String(point.id) === boardingPointId)) setBoardingPointId("");
-  }, [boardingPoints, boardingPointId]);
-  useEffect(() => {
-    if (alightingPoints.length === 1) setAlightingPointId(String(alightingPoints[0].id));
-    else if (!alightingPoints.some((point) => String(point.id) === alightingPointId)) setAlightingPointId("");
-  }, [alightingPoints, alightingPointId]);
+  // Un seul lieu connu : proposé d'office (modifiable). `boardingPointId` contient le texte du lieu.
+  const boardingKey = boardingPoints.map((point) => point.id).join(",");
+  const alightingKey = alightingPoints.map((point) => point.id).join(",");
+  useEffect(() => { setBoardingPointId(boardingPoints.length === 1 ? boardingPoints[0].name : ""); }, [boardingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAlightingPointId(alightingPoints.length === 1 ? alightingPoints[0].name : ""); }, [alightingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lieu connu (sans tenir compte des majuscules) : son identifiant ; sinon le texte, ajouté par le serveur.
+  const placeOf = (points: BoardingPoint[], typed: string) => {
+    const text = typed.trim().replace(/\s+/g, " ");
+    const known = points.find((point) => point.name.toLowerCase() === text.toLowerCase());
+    return known ? { id: known.id } : text ? { name: text } : {};
+  };
 
   const loadSeats = useCallback(async (id: string) => {
     if (!id) { setSeats([]); return; }
@@ -924,8 +936,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }, [feedback]);
   useEffect(() => { void loadSeats(tripId); }, [tripId, loadSeats]);
 
-  function chooseRoute(label: string) { setRouteLabel(label); setPairKey(""); setTripId(""); setSeat(""); setMethodId(null); }
-  // Après le choix du trajet, on amène le formulaire en haut de l'écran (mesuré : il était sous la ligne de flottaison).
+  // Départ choisi : l'arrivée se choisit parmi les villes desservies ensuite ; un seul choix possible est pris d'office.
+  function chooseFrom(value: string) {
+    setFromId(value); setTripId(""); setSeat(""); setMethodId(null);
+    const next = pairs.filter((item) => String(item.origin_id) === value);
+    setPairKey(next.length === 1 ? pairOf(next[0]) : "");
+  }
+  // Après le choix du trajet, on amène le formulaire à l'écran (étape suivante sans chercher).
   const saleForm = useRef<HTMLElement>(null);
   function choosePair(key: string) {
     setPairKey(key); setTripId(""); setSeat(""); setMethodId(null);
@@ -933,7 +950,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({});
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -948,9 +965,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     if (!name.trim()) { feedback.failure(null, "Saisissez le nom du passager."); return; }
     if (!phone.trim()) { feedback.failure(null, "Saisissez le téléphone du passager."); return; }
     if (!emergency.trim()) { feedback.failure(null, "Saisissez le contact d’urgence."); return; }
-    if (boardingPoints.length > 1 && !boardingPointId) { feedback.failure(null, "Choisissez le point d’embarquement."); return; }
-    if (alightingPoints.length > 1 && !alightingPointId) { feedback.failure(null, "Choisissez le point de débarquement."); return; }
-    const amount = money(quote.total, quote.currency);
+    if (boardingPoints.length > 1 && !boardingPointId.trim()) { feedback.failure(null, "Indiquez le lieu d’embarquement (choisissez-le dans la liste ou écrivez-le)."); return; }
+    if (alightingPoints.length > 1 && !alightingPointId.trim()) { feedback.failure(null, "Indiquez le lieu de débarquement (choisissez-le dans la liste ou écrivez-le)."); return; }
+    const boardingPlace = placeOf(boardingPoints, boardingPointId);
+    const alightingPlace = placeOf(alightingPoints, alightingPointId);
+    const amount = money(Number(quote.total) * seatIds.length, quote.currency);
     if (!quote.online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${amount} du passager.`)) return;
     // Mobile Money : onglet ouvert dès le clic, la page de paiement s'y affiche dès la réponse du serveur.
     const tab = quote.online ? reservePaymentTab() : null;
@@ -964,6 +983,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           idempotency_key: key,
           trip: selectedTrip.id,
           seat: Number(seat),
+          ...(seatIds.length > 1 ? { passengers: seatIds.map((id) => ({ seat: id, full_name: sameName ? "" : (ticketNames[id] ?? "").trim() })) } : {}),
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
           emergency_contact: emergency.trim(),
@@ -971,8 +991,10 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           espace: space,
           origin: String(pair.origin_id),
           destination: String(pair.destination_id),
-          boarding_point_id: boardingPointId ? Number(boardingPointId) : undefined,
-          alighting_point_id: alightingPointId ? Number(alightingPointId) : undefined,
+          boarding_point_id: boardingPlace.id,
+          boarding_point_name: boardingPlace.name,
+          alighting_point_id: alightingPlace.id,
+          alighting_point_name: alightingPlace.name,
         }),
       });
       setResult(payload);
@@ -1125,44 +1147,51 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
     <div className="grid min-w-0 gap-5 lg:grid-cols-2">
       <section className="card min-w-0 lg:col-span-2">
         <SectionHeading eyebrow="À vendre" title="Trajet du passager" />
-        {routeLabels.length === 0 ? <EmptyState title="Aucun départ à vendre" text="Créez les départs dans l’onglet « Trajets & planning »." /> : (
-          <>
-            <div role="tablist" className="mb-4 flex flex-wrap gap-2">
-              {routeLabels.map((label) => (
-                <button key={label} type="button" role="tab" aria-selected={currentRoute === label} className={currentRoute === label ? "primary-button" : "secondary-button"} onClick={() => chooseRoute(label)}>{label}</button>
-              ))}
-            </div>
-            {pairs.length === 0 ? <EmptyState title="Aucun trajet avec tarif" text="Aucun tronçon de ce sens n’a de prix." /> : (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {pairs.map((item) => (
-                  <button key={pairOf(item)} type="button" onClick={() => choosePair(pairOf(item))} className={`min-w-0 rounded-[14px] border p-4 text-left ${pairOf(item) === pairKey ? "border-[var(--blue)] bg-[var(--tint)]" : "border-[var(--line)] bg-white"}`}>
-                    <span className="block font-bold text-axis-900">{item.origin} → {item.destination}</span>
-                    <span className="mt-1 block text-lg font-extrabold">{item.quotes[0] ? money(item.quotes[0].total, item.quotes[0].currency) : "Prix indisponible"}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+        {pairs.length === 0 ? <EmptyState title="Aucun départ à vendre" text="Créez les départs dans l’onglet « Trajets & planning »." /> : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block min-w-0">
+              <span className="field-label">Départ</span>
+              <SelectField className="field" value={fromId} onChange={(e) => chooseFrom(e.target.value)}>
+                <option value="">Choisir la ville de départ</option>
+                {origins.map((item) => <option key={item.origin_id} value={item.origin_id}>{item.origin}</option>)}
+              </SelectField>
+            </label>
+            <label className="block min-w-0">
+              <span className="field-label">Arrivée</span>
+              <SelectField className="field" value={pairKey} onChange={(e) => choosePair(e.target.value)} disabled={!fromId}>
+                <option value="">{fromId ? "Choisir la ville d’arrivée" : "Choisissez d’abord le départ"}</option>
+                {destinations.map((item) => <option key={pairOf(item)} value={pairOf(item)}>{item.destination} · {item.quotes[0] ? money(item.quotes[0].total, item.quotes[0].currency) : "prix indisponible"}</option>)}
+              </SelectField>
+            </label>
+          </div>
         )}
       </section>
 
-      <section ref={saleForm} className="card min-w-0 scroll-mt-4">
+      {/* Étapes affichées l'une après l'autre : le formulaire apparaît une fois le trajet choisi. */}
+      <section ref={saleForm} className={`card min-w-0 scroll-mt-4 ${pair ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Vente" title="Vendre un billet" />
         {!pair ? <p className="text-sm text-slate-500">Choisissez d’abord un trajet ci-dessus.</p> : (
           <form onSubmit={sell} className="space-y-4">
             <p className="rounded-[10px] bg-[var(--tint)] p-3 text-sm"><b>{pair.origin} → {pair.destination}</b> · prix du billet : <b>{price}</b></p>
             <label className="block">
-              <span className="field-label">Départ</span>
+              <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
-                <option value="">Choisir un départ</option>
+                <option value="">Choisir la date</option>
                 {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
               </SelectField>
             </label>
             {selectedTrip?.departed && <p className="notice notice-error mt-2" role="alert">Ce départ est déjà parti. Vérifiez que le passager monte à un arrêt que le bus n’a pas encore passé.</p>}
-            {selectedTrip && (boardingPoints.length > 0 || alightingPoints.length > 0) && (
+            {selectedTrip && (
               <div className="grid gap-3 sm:grid-cols-2">
-                {boardingPoints.length > 0 && <Select label={`Embarquement (${pair.origin})`} value={boardingPointId} onChange={setBoardingPointId} options={boardingPoints.map((point) => [String(point.id), point.name])} required={boardingPoints.length > 1} />}
-                {alightingPoints.length > 0 && <Select label={`Débarquement (${pair.destination})`} value={alightingPointId} onChange={setAlightingPointId} options={alightingPoints.map((point) => [String(point.id), point.name])} required={alightingPoints.length > 1} />}
+                <label className="block min-w-0"><span className="field-label">Lieu d’embarquement ({pair.origin})</span>
+                  <input className="field" list="sale-boarding-points" value={boardingPointId} onChange={(e) => setBoardingPointId(e.target.value)} placeholder="Choisir ou écrire le lieu" autoComplete="off" />
+                  <datalist id="sale-boarding-points">{boardingPoints.map((point) => <option key={point.id} value={point.name} />)}</datalist>
+                </label>
+                <label className="block min-w-0"><span className="field-label">Lieu de débarquement ({pair.destination})</span>
+                  <input className="field" list="sale-alighting-points" value={alightingPointId} onChange={(e) => setAlightingPointId(e.target.value)} placeholder="Choisir ou écrire le lieu" autoComplete="off" />
+                  <datalist id="sale-alighting-points">{alightingPoints.map((point) => <option key={point.id} value={point.name} />)}</datalist>
+                </label>
+                <p className="text-xs text-slate-500 sm:col-span-2">Un lieu écrit pour la première fois est ajouté à la liste de la ville et proposé ensuite.</p>
               </div>
             )}
             <Input label="Nom du passager" value={name} onChange={setName} />
@@ -1181,23 +1210,34 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             )}
             {selectedTrip && (
               <div>
-                <span className="field-label">Siège (Libre · Retenu · Occupé)</span>
+                <span className="field-label">Sièges : touchez un siège par billet (8 au plus)</span>
                 {seats.length === 0 ? <p className="text-sm text-slate-500">Chargement des sièges…</p> : (
-                  <div className="overflow-x-auto"><BusSeatMap seats={seats} selectedSeatIds={seat ? [Number(seat)] : []} onToggleSeat={(item) => setSeat(String(item.id))} maxSeats={1} /></div>
+                  <div className="overflow-x-auto"><BusSeatMap seats={seats} selectedSeatIds={seatIds} onToggleSeat={(item) => setSeatIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : current.length >= 8 ? current : [...current, item.id])} maxSeats={8} /></div>
+                )}
+                {seatIds.length > 1 && (
+                  <div className="mt-3 grid gap-2 rounded-[12px] border border-[var(--line)] p-3">
+                    <p className="text-sm font-semibold">{seatIds.length} billets · sièges {seatIds.map((id) => seats.find((row) => row.id === id)?.number ?? id).join(", ")}</p>
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sameName} onChange={(e) => setSameName(e.target.checked)} />Même nom sur tous les billets ({name.trim() || "nom du passager"})</label>
+                    {!sameName && seatIds.map((id) => (
+                      <label key={id} className="block min-w-0"><span className="field-label">Nom sur le billet · siège {seats.find((row) => row.id === id)?.number ?? id}</span>
+                        <input className="field" value={ticketNames[id] ?? ""} onChange={(e) => setTicketNames({ ...ticketNames, [id]: e.target.value })} placeholder={name.trim() || "Vide : nom du passager"} />
+                      </label>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
             {/* Bouton collé en bas de l'écran : visible pendant tout le remplissage (plan des sièges compris). */}
             <div className="sticky bottom-0 z-10 -mx-1 bg-white px-1 pb-3 pt-2 shadow-[0_-8px_12px_-12px_rgba(0,0,0,.35)]">
               <button className="primary-button w-full" disabled={busy || pending || !selectedTrip || !quote}>
-                {busy ? "Patientez…" : !selectedTrip ? "Choisissez le départ" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(quote.total, quote.currency)}` : "Choisissez un moyen de paiement"}
+                {busy ? "Patientez…" : !selectedTrip ? "Choisissez le départ" : quote ? `${quote.online ? "Demander le paiement de" : "Encaisser"} ${money(Number(quote.total) * Math.max(1, seatIds.length), quote.currency)}${seatIds.length > 1 ? ` (${seatIds.length} billets)` : ""}` : "Choisissez un moyen de paiement"}
               </button>
             </div>
           </form>
         )}
       </section>
 
-      <section className="card min-w-0">
+      <section className={`card min-w-0 ${booking || cancelled ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Encaissement" title="Vente en cours" action={booking && <StatusBadge tone={issued ? "green" : pending ? "amber" : "grey"}>{booking.client_status_display || booking.status_display}</StatusBadge>} />
         {!booking ? (
           <>
@@ -1208,8 +1248,26 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           <div>
             <p className="text-lg font-extrabold text-axis-900">{ticket?.reference ?? booking.reference}</p>
             <p className="text-sm font-semibold text-slate-700">{booking.segment_label}</p>
-            <p className="field-label mt-4">Prix du billet</p>
+            <p className="field-label mt-4">{(booking.tickets?.length ?? 0) > 1 ? `Montant (${booking.tickets.length} billets)` : "Prix du billet"}</p>
             <p className="price">{money(booking.amount, booking.currency)}</p>
+            {issued && (booking.tickets?.length ?? 0) > 1 && (
+              <ul className="mt-4 grid gap-2">
+                {booking.tickets.map((item) => {
+                  const link = `${window.location.origin}/t/${encodeURIComponent(item.reference)}`;
+                  const to = internationalNumber(whatsappCode === "autre" ? otherCode : whatsappCode, whatsapp) ?? "";
+                  return (
+                    <li key={item.reference} className="min-w-0 rounded-[12px] border border-[var(--line)] p-3 text-sm">
+                      <p className="break-all font-semibold">{item.reference}</p>
+                      <p>{item.passenger_name}{item.seat_detail?.number ? ` · siège ${item.seat_detail.number}` : ""}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <a className="secondary-button" href={link} target="_blank" rel="noreferrer">Imprimer</a>
+                        <a className="secondary-button" target="_blank" rel="noopener noreferrer" href={soldTicketWhatsappHref({ reference: item.reference, passenger_name: item.passenger_name ?? "", passenger_phone: to }, link)}>WhatsApp</a>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {pending && result?.checkout && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {result.checkout.payment_url && <a className="secondary-button" href={result.checkout.payment_url} target="_blank" rel="noreferrer">Ouvrir la page de paiement</a>}
