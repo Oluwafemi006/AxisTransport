@@ -89,6 +89,7 @@ class StaffSaleTests(APITestCase):
         self.assertEqual(self.sell(key="vente-0101", passengers=[{"seat": seat.pk}, {"seat": seat.pk}]).status_code, 400)
         self.assertEqual(self.sell(key="vente-0102", passengers=[{"seat": seat.pk}] * 9).status_code, 400)
         self.assertEqual(self.sell(key="vente-0103", passengers=[{"seat": "x"}]).status_code, 400)
+        self.assertEqual(self.sell(key="vente-0104", passengers=["x"]).status_code, 400)
         self.assertFalse(Booking.objects.exists())
 
     def test_several_tickets_by_mobile_money_ask_for_the_total(self):
@@ -97,6 +98,26 @@ class StaffSaleTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         booking = Booking.objects.get()
         self.assertEqual((booking.status, booking.amount, booking.tickets.count()), (Booking.Status.HELD, Decimal("2000.00"), 2))
+
+    # ── Siège facultatif : attribué par le serveur (décision d'Eddy, 03/12/2026)
+    def test_seat_is_optional_and_assigned_automatically(self):
+        response = self.client.post(f"{SALES}sell/", {
+            "idempotency_key": "vente-0401", "trip": self.trip.pk, "passenger_name": "Awa Test",
+            "passenger_phone": "90000000", "payment_method": self.cash.pk,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        ticket = Ticket.objects.get()
+        self.assertIsNotNone(ticket.seat_id)
+        self.assertEqual(ticket.seat.status, Seat.Status.PAID)
+
+    def test_several_tickets_without_seats_get_different_free_seats(self):
+        chosen = self.trip.seats.order_by("number")[2]
+        response = self.sell(key="vente-0402", passengers=[{}, {"full_name": "Kofi TEST"}, {"seat": chosen.pk}])
+        self.assertEqual(response.status_code, 201, response.data)
+        seats = list(Ticket.objects.values_list("seat_id", flat=True))
+        self.assertEqual(len(seats), 3)
+        self.assertEqual(len(set(seats)), 3)
+        self.assertIn(chosen.pk, seats)
 
     # ── Lieu d'embarquement tapé par l'agent
     def test_typed_boarding_place_is_added_once_and_reused(self):
