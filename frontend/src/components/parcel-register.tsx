@@ -33,7 +33,7 @@ function isOnlineMethod(method: PaymentMethod) {
   return method.online === true || ["FEDAPAY", "KKIAPAY"].includes(method.code.toUpperCase());
 }
 
-const emptyDraft: ParcelDraft = { sender_name: "", sender_phone: "", recipient_name: "", recipient_phone: "", origin: "", destination: "", description: "" };
+const emptyDraft: ParcelDraft = { sender_name: "", sender_phone: "", recipient_name: "", recipient_phone: "", origin: "", destination: "", description: "", amount: "" };
 
 // Enregistrement d'un colis au guichet (et dans l'admin) : même route et mêmes règles que l'application
 // (POST /staff/sales/parcel/ avec 1 à 3 photos, puis encaissement /parcels/<id>/pay/). Le prix vient du serveur.
@@ -42,6 +42,8 @@ export function ParcelRegister() {
   const [places, setPlaces] = useState<Location[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [draft, setDraft] = useState<ParcelDraft>(emptyDraft);
+  // Prix de base de l'agence (/admin), proposé dans le champ prix ; l'agent le change si besoin.
+  const [basePrice, setBasePrice] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
@@ -51,6 +53,11 @@ export function ParcelRegister() {
   useEffect(() => {
     apiList<Location>("/client/locations/", false).then((rows) => setPlaces(rows.filter((row) => row.active))).catch(() => undefined);
     apiList<PaymentMethod>("/payment-methods/").then((rows) => setMethods(rows.filter((row) => row.active))).catch(() => undefined);
+    apiFetch<{ parcel_base_fcfa: number | string | null }>("/staff/sales/options/").then((options) => {
+      const base = options.parcel_base_fcfa === null || options.parcel_base_fcfa === undefined ? "" : String(Math.round(Number(options.parcel_base_fcfa)));
+      setBasePrice(base);
+      setDraft((current) => (current.amount ? current : { ...current, amount: base }));
+    }).catch(() => undefined);
   }, []);
 
   // Aperçus des photos choisies (libérés quand la liste change).
@@ -111,7 +118,7 @@ export function ParcelRegister() {
     finally { setBusy(false); }
   }
 
-  function restart() { setDraft(emptyDraft); setPhotos([]); setCreated(null); setReceipt(null); setPaymentUrl(null); }
+  function restart() { setDraft({ ...emptyDraft, amount: basePrice }); setPhotos([]); setCreated(null); setReceipt(null); setPaymentUrl(null); }
 
   const field = (key: keyof ParcelDraft, label: string, type = "text") => (
     <label className="block"><span className="field-label">{label}</span>
@@ -138,7 +145,10 @@ export function ParcelRegister() {
           {field("recipient_phone", "Téléphone du destinataire", "tel")}
           {city("origin", "Ville de départ", draft.destination)}
           {city("destination", "Ville d’arrivée", draft.origin)}
-          <label className="block sm:col-span-2"><span className="field-label">Description du colis</span>
+          <label className="block"><span className="field-label">Prix du colis (FCFA)</span>
+            <input className="field" inputMode="numeric" value={draft.amount} onChange={(e) => set("amount")(e.target.value)} placeholder="Ex. 1500" />
+          </label>
+          <label className="block"><span className="field-label">Description du colis</span>
             <input className="field" value={draft.description} onChange={(e) => set("description")(e.target.value)} placeholder="Ex. : carton, sac, contenu" />
           </label>
           {/* Deux boutons : la caméra du téléphone, ou une image déjà prise (ordinateur, galerie). Les photos s'ajoutent (3 au plus). */}

@@ -394,8 +394,11 @@ test("WhatsApp : numéro du serveur d'abord, repli sur le choix du contact", asy
 
 test("colis au guichet : champs, villes distinctes, 1 à 3 photos", async () => {
   const rules = await import(pathToFileURL(compiled).href);
-  const ok = { sender_name: "Expéditeur TEST", sender_phone: "0100000009", recipient_name: "Destinataire TEST", recipient_phone: "0100000008", origin: "1", destination: "2", description: "" };
+  const ok = { sender_name: "Expéditeur TEST", sender_phone: "0100000009", recipient_name: "Destinataire TEST", recipient_phone: "0100000008", origin: "1", destination: "2", description: "Carton TEST", amount: "1500" };
+  assert.equal(rules.parcelFormError({ ...ok, description: " " }, 1), "Décrivez le colis (contenu, poids estimé).");
   assert.equal(rules.parcelFormError(ok, 1), null);
+  assert.equal(rules.parcelFormError({ ...ok, amount: "1 500" }, 1), null);
+  for (const amount of ["", "0", "-5", "abc", "1,5"]) assert.match(rules.parcelFormError({ ...ok, amount }, 1), /prix du colis/, amount);
   assert.equal(rules.parcelFormError({ ...ok, sender_phone: "" }, 1), "Indiquez le nom et le téléphone de l’expéditeur.");
   assert.equal(rules.parcelFormError({ ...ok, destination: "1" }, 1), "Le départ et la destination du colis doivent être différents.");
   assert.equal(rules.parcelFormError(ok, 0), "Ajoutez 1 à 3 photos du colis.");

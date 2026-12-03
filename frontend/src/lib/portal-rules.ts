@@ -512,13 +512,18 @@ export const SALES_TERMS_VERSION = "2026-11-29-2";
 export const CONTACT_AGENCY_MESSAGE = "Contactez l’agence.";
 
 // Colis enregistré au guichet : mêmes exigences que le serveur (/staff/sales/parcel/) et l'application.
-export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string };
+// `amount` : prix fixé par la personne qui enregistre (prérempli avec le prix de base de /admin).
+export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string; amount: string };
 
 export function parcelFormError(draft: ParcelDraft, photoCount: number): string | null {
   if (!draft.sender_name.trim() || !draft.sender_phone.trim()) return "Indiquez le nom et le téléphone de l’expéditeur.";
   if (!draft.recipient_name.trim() || !draft.recipient_phone.trim()) return "Indiquez le nom et le téléphone du destinataire.";
   if (!draft.origin || !draft.destination) return "Choisissez la ville de départ et la ville d’arrivée.";
   if (draft.origin === draft.destination) return "Le départ et la destination du colis doivent être différents.";
+  // Exigée par le serveur : sans elle, l'enregistrement était refusé après l'envoi des photos.
+  if (!draft.description.trim()) return "Décrivez le colis (contenu, poids estimé).";
+  const amount = draft.amount.replace(/[\s\u202f\u00a0]/g, "");
+  if (!/^\d+$/.test(amount) || Number(amount) <= 0) return "Indiquez le prix du colis : un nombre entier de francs CFA, supérieur à zéro.";
   if (photoCount < 1 || photoCount > 3) return "Ajoutez 1 à 3 photos du colis.";
   return null;
 }
