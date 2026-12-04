@@ -1186,7 +1186,8 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
                 {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
               </SelectField>
             </label>
-            {selectedTrip?.departed && <p className="notice notice-error mt-2" role="alert">Ce départ est déjà parti. Vérifiez que le passager monte à un arrêt que le bus n’a pas encore passé.</p>}
+            {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}
+            {selectedTrip?.departed && <p className="notice notice-info mt-2" role="status">Départ du jour déjà parti : la vente reste possible. Continuez ci-dessous (passager, puis moyen de paiement) pour un passager qui monte à un arrêt que le bus n’a pas encore passé.</p>}
             {selectedTrip && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block min-w-0"><span className="field-label">Lieu d’embarquement ({pair.origin})</span>
