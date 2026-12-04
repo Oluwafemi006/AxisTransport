@@ -548,4 +548,6 @@ export interface SoldTicket {
   sold_at: string;
   sold_by_name: string;
   public_url: string;
+  // Annulation d'une vente faite par erreur proposée (le serveur redécide).
+  can_void?: boolean;
 }
