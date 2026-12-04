@@ -383,7 +383,11 @@ class SalesRulesTests(APITestCase):
         with self.at(local(10, 8)):
             rows = self.client.get("/api/v1/staff/boardings/trip/", {"trip": self.out.pk}).json()["seats"]
             self.assertEqual([(r["city"], r["phone"]) for r in rows], [("Savè", "90000099")])
-            self.assertEqual(self.client.get("/api/v1/staff/boardings/trip/", {"trip": self.back.pk}).status_code, 400)
+            # Autre jour : aucune donnée, mais pas d'erreur (l'écran « Montées à confirmer » de l'application
+            # interroge tous les départs en vente et échouait en entier sur le premier départ d'un autre jour).
+            other_day = self.client.get("/api/v1/staff/boardings/trip/", {"trip": self.back.pk})
+            self.assertEqual((other_day.status_code, other_day.json()), (200, {"seats": []}))
+            self.assertEqual(self.client.get("/api/v1/staff/boardings/trip/", {"trip": 999999}).status_code, 400)
 
     def test_staff_edit_the_emergency_contact_and_it_is_logged(self):
         with self.at(local(9, 12)):

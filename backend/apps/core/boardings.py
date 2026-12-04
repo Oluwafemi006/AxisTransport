@@ -58,12 +58,13 @@ class StaffBoardingViewSet(viewsets.GenericViewSet):
     def trip(self, request):
         """Places réservées d'un départ ; le contrôleur ne voit que les départs du jour."""
         pk = str(request.query_params.get("trip") or "")
-        trips = Trip.objects.select_related("route")
-        if request.user.role == User.Role.CONTROLLER:
-            trips = trips.filter(departure_at__date=timezone.localdate())
-        trip = trips.filter(pk=pk).first() if pk.isdigit() else None
+        trip = Trip.objects.select_related("route").filter(pk=pk).first() if pk.isdigit() else None
         if trip is None:
             raise ValidationError({"trip": "Ce départ n'est pas disponible pour cet agent."})
+        if request.user.role == User.Role.CONTROLLER and timezone.localdate(trip.departure_at) != timezone.localdate():
+            # L'application interroge chaque départ en vente (tous les départs à venir depuis le 03/12/2026) :
+            # un départ d'un autre jour rend une liste vide, et non une erreur qui bloquait tout l'écran.
+            return Response({"seats": []})
         tickets = trip.tickets.filter(status__in=LIVE).select_related("seat", "origin", "destination", "booking")
         rows = []
         for ticket in tickets:
