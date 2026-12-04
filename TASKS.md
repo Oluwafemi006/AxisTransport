@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Manifeste au format papier de l'agence : n° = ordre de réservation, siège à côté, feuille A4 paysage (compagnie, trajet, date, immatriculation, lignes vides jusqu'à la capacité, total, signature, observations) | `cc/manifeste-papier` | Claude Code | à valider par Eddy |
 | /admin sans alerte « trajets sans prix » (tableau de bord et « Tarifs par tronçon »), quatre tarifs décidés notés | `cc/tarifs-sans-alerte` | Claude Code | à valider par Eddy |
 | Guichet : rechercher un colis (code, téléphone, nom), noter chargé, arrivé, remis | `cc/recherche-colis` | Claude Code | à valider par Eddy |
 | Trajets vendus en agence : prix du tronçon partout (site, application, guichet), plus le prix du trajet complet | `cc/prix-agence` | Claude Code | à valider par Eddy |

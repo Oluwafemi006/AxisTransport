@@ -1170,3 +1170,33 @@ footer {
   .booking-step { font-size: 14px; }
   .booking-step-now { display: block; }
 }
+
+/* Manifeste d'un départ (personnel). */
+.manifest-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.manifest-stats p { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.manifest-stats b { font-size: 26px; line-height: 1; color: var(--navy); }
+.manifest-stats span { font-size: 12px; color: var(--mute); }
+.manifest-bar { height: 8px; margin-top: 4px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.manifest-bar i { display: block; height: 100%; background: var(--blue); }
+.manifest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.manifest-seat { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; background: var(--tint); font-weight: 800; color: var(--navy); }
+@media (max-width: 420px) { .manifest-row { grid-template-columns: auto minmax(0, 1fr); } .manifest-row > :last-child { grid-column: 2; justify-self: start; } }
+@media print { .staff header, .staff-back, .print\:hidden { display: none !important; } .manifest .card { break-inside: avoid; } }
+/* Manifeste imprimé : seule la feuille au format papier part à l'imprimante, en A4 paysage. */
+.manifest-sheet { display: none; }
+@page manifest { size: A4 landscape; margin: 10mm; }
+@media print {
+  body:has(> .manifest-sheet) > :not(.manifest-sheet) { display: none !important; }
+  body:has(> .manifest-sheet) { background: #fff !important; }
+  .manifest-sheet { display: block; page: manifest; color: #000; font: 11px/1.3 Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .manifest-sheet h1 { margin: 0 0 8px; text-align: center; text-transform: uppercase; font-size: 18px; font-weight: 800; color: var(--navy); }
+  .manifest-sheet-head, .manifest-sheet-foot { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0 0 6px; }
+  .manifest-sheet-foot { margin: 8px 0 0; }
+  .manifest-sheet table { width: 100%; border-collapse: collapse; }
+  .manifest-sheet thead { display: table-header-group; }
+  .manifest-sheet th { padding: 6px 4px; border: 1px solid #555; background: var(--navy); color: #fff; font-size: 10px; }
+  .manifest-sheet td { height: 18px; padding: 2px 5px; border: 1px solid #888; word-break: break-word; }
+  .manifest-sheet td:nth-child(-n + 2) { width: 42px; text-align: center; }
+  .manifest-sheet tbody tr:nth-child(even) td { background: #f3f4f4; }
+  .manifest-sheet tr { break-inside: avoid; }
+}
