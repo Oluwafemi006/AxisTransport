@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Sièges en trop sur les départs à venir (car passé de 45 à 43 places) : commande `remove_extra_seats` (liste, puis `--apply`) | `cc/sieges-en-trop` | Claude Code | à valider par Eddy |
 | Manifeste au format papier de l'agence : n° = ordre de réservation, siège à côté, feuille A4 paysage (compagnie, trajet, date, immatriculation, lignes vides jusqu'à la capacité, total, signature, observations) | `cc/manifeste-papier` | Claude Code | à valider par Eddy |
 | Vente faite par erreur : annulation par le vendeur (espèces, 15 min, motif) depuis « Ma journée », et par l'admin sans délai (« Vente par erreur ») ; montant retiré des espèces | `cc/annulation-vente` | Claude Code | à valider par Eddy |
 | /admin sans alerte « trajets sans prix » (tableau de bord et « Tarifs par tronçon »), quatre tarifs décidés notés | `cc/tarifs-sans-alerte` | Claude Code | à valider par Eddy |
