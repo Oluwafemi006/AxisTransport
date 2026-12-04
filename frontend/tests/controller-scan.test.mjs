@@ -45,3 +45,11 @@ test("tarifs : un seul bouton Enregistrer par tronçon, qui envoie le prix et le
   assert.equal((row.match(/>\{busy === fare\.id \? "Enregistrement…" : "Enregistrer"\}</g) ?? []).length, 1);
   assert.equal((row.match(/>Enregistrer</g) ?? []).length, 0);
 });
+
+test("vente sur un départ déjà parti : information bleue « la vente reste possible », jamais un message d'erreur", () => {
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  const line = admin.slice(admin.indexOf("{selectedTrip?.departed &&"), admin.indexOf("</p>}", admin.indexOf("{selectedTrip?.departed &&")));
+  assert.match(line, /notice-info/);
+  assert.doesNotMatch(line, /notice-error|role="alert"/);
+  assert.match(line, /la vente reste possible/);
+});
