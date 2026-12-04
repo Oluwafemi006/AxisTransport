@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { apiFetch, formatDate } from "@/lib/api";
-import { actionErrorText, beninDateKey } from "@/lib/portal-rules";
+import { actionErrorText, beninDateKey, formatBeninDateTime } from "@/lib/portal-rules";
 import { SelectField } from "./select-field";
 import { EmptyState, Loading, Notice, type NoticeState, SectionHeading, StatusBadge } from "./ui";
 
 type ManifestTrip = { id: number; label: string; departure_at: string; status_display: string };
-type Passenger = { seat: string; controller_seat: boolean; name: string; phone: string; reference: string; from: string; to: string; boarding: string; alighting: string; status: string; status_display: string; paid: boolean; channel: string; sold_by: string };
+type Passenger = { order: number; seat: string; controller_seat: boolean; name: string; phone: string; reference: string; from: string; to: string; boarding: string; alighting: string; status: string; status_display: string; paid: boolean; channel: string; sold_by: string };
 type Place = { city: string; point: string; count: number };
 type Manifest = {
-  trip: ManifestTrip & { bus: string; status: string };
+  trip: ManifestTrip & { bus: string; status: string; registration: string; company: string };
   seats: { capacity: number; controller: number; sellable: number; occupied: number; paid: number; held: number; checked: number; free_sellable: number; free_controller: number };
   legs: Array<{ from: string; to: string; on_board: number; free: number }>;
   boarding: Place[];
@@ -50,10 +51,11 @@ export function ManifestPanel() {
   if (trips === null) return <Loading />;
   if (trips.length === 0) return <EmptyState title="Aucun départ" text="Aucun départ aujourd’hui ni dans les 14 prochains jours." />;
   const term = query.trim().toLowerCase();
-  const shown = (data?.passengers ?? []).filter((row) => !term || [row.name, row.phone, row.seat, row.reference, row.boarding, row.from, row.to].some((value) => value.toLowerCase().includes(term)));
+  const shown = (data?.passengers ?? []).filter((row) => !term || [String(row.order), row.name, row.phone, row.seat, row.reference, row.boarding, row.from, row.to].some((value) => value.toLowerCase().includes(term)));
 
   return (
     <div className="grid min-w-0 gap-4 manifest">
+      {data && <ManifestSheet data={data} />}
       <section className="card min-w-0 print:hidden">
         <label className="block min-w-0"><span className="field-label">Départ</span>
           <SelectField className="field" value={tripId} onChange={(e) => setTripId(e.target.value)}>
@@ -98,15 +100,15 @@ export function ManifestPanel() {
           </div>
 
           <section className="card min-w-0">
-            <SectionHeading eyebrow={`${data.passengers.length} passager(s)`} title="Liste des passagers" />
+            <SectionHeading eyebrow={`${data.passengers.length} passager(s) · n° = ordre de réservation`} title="Liste des passagers" />
             <input className="field mb-3 print:hidden" type="search" placeholder="Rechercher : nom, téléphone, siège, lieu" value={query} onChange={(e) => setQuery(e.target.value)} />
             {shown.length === 0 ? <p className="text-sm text-slate-500">Aucun passager{term ? " pour cette recherche" : ""}.</p> : (
               <ul className="grid gap-2">
                 {shown.map((row) => (
                   <li key={row.reference} className="manifest-row">
-                    <span className="manifest-seat">{row.seat || "—"}</span>
+                    <span className="manifest-seat" aria-label={`Passager n° ${row.order}`}>{row.order}</span>
                     <span className="min-w-0">
-                      <span className="block break-words font-bold">{row.name}</span>
+                      <span className="block break-words font-bold">{row.name} <span className="font-semibold text-slate-500">· Siège {row.seat || "—"}</span></span>
                       <span className="block text-sm">{row.from}{row.boarding ? ` (${row.boarding})` : ""} → {row.to}{row.alighting ? ` (${row.alighting})` : ""}</span>
                       <span className="block text-xs text-slate-500">{row.phone ? <a className="underline" href={`tel:${row.phone}`}>{row.phone}</a> : "Sans téléphone"} · {row.channel}{row.sold_by ? ` · ${row.sold_by}` : ""}</span>
                     </span>
@@ -136,5 +138,50 @@ function PlaceList({ title, eyebrow, rows }: { title: string; eyebrow: string; r
         </ul>
       )}
     </section>
+  );
+}
+
+// Feuille imprimée au format du manifeste papier de l'agence (paysage A4) : n° d'ordre de réservation, siège,
+// passager, téléphone, embarquement, destination, puis lignes vides jusqu'à la capacité du car, à remplir à la main.
+// Rendue sous <body> pour que l'impression n'emporte qu'elle (voir globals.css).
+function ManifestSheet({ data }: { data: Manifest }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  const blanks = Math.max(0, data.seats.capacity - data.passengers.length);
+  const dots = "………………………………………";
+  const place = (city: string, point: string) => (point ? `${city} · ${point}` : city);
+  return createPortal(
+    <section className="manifest-sheet" aria-hidden="true">
+      <h1>Manifeste des passagers</h1>
+      <p className="manifest-sheet-head">
+        <span><b>Compagnie :</b> {data.trip.company || dots}</span>
+        <span><b>Trajet :</b> {data.trip.label}</span>
+        <span><b>Date du voyage :</b> {formatBeninDateTime(data.trip.departure_at, { dateStyle: "short" })} · départ {formatBeninDateTime(data.trip.departure_at, { timeStyle: "short" })}</span>
+        <span><b>Immatriculation du bus :</b> {data.trip.registration || dots}</span>
+      </p>
+      <table>
+        <thead>
+          <tr><th>N°</th><th>Siège</th><th>Nom et prénoms du passager</th><th>Téléphone</th><th>Embarquement</th><th>Destination</th></tr>
+        </thead>
+        <tbody>
+          {data.passengers.map((row) => (
+            <tr key={row.reference}>
+              <td>{row.order}</td><td>{row.seat}</td><td>{row.name}{row.paid ? "" : " (non payé)"}</td><td>{row.phone}</td>
+              <td>{place(row.from, row.boarding)}</td><td>{place(row.to, row.alighting)}</td>
+            </tr>
+          ))}
+          {Array.from({ length: blanks }, (_, index) => (
+            <tr key={`vide-${index}`}><td>{data.passengers.length + index + 1}</td><td /><td /><td /><td /><td /></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="manifest-sheet-foot">
+        <span><b>Nombre total de passagers :</b> {data.passengers.length}</span>
+        <span><b>Nom et signature du responsable :</b> {dots}</span>
+      </p>
+      <p className="manifest-sheet-foot"><span><b>Observations :</b> {dots}{dots}{dots}</span></p>
+    </section>,
+    document.body,
   );
 }

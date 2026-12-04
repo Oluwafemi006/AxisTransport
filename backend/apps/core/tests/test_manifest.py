@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from apps.core.models import PaymentMethod, Ticket, User
+from apps.core.models import AgencyProfile, PaymentMethod, Ticket, User
 
 from .factories import build_operational_context
 
@@ -56,3 +56,27 @@ class ManifestTests(APITestCase):
         self.assertIn(self.trip.pk, [row["id"] for row in rows])
         self.assertEqual(self.client.get(MANIFEST, {"trip": "abc"}).status_code, 400)
         self.assertEqual(self.client.get(MANIFEST, {"trip": 999999}).status_code, 400)
+
+    def test_manifest_number_follows_booking_order_not_seat(self):
+        """N° 1 = premier client qui a réservé, quel que soit son siège ; le siège suit (modèle papier d'Eddy, 04/12/2026)."""
+        seats = list(self.trip.seats.order_by("number"))
+        for key, seat, name in (("vente-manifeste-2", seats[-1], "Bio TEST"), ("vente-manifeste-3", seats[2], "Cica TEST")):
+            response = self.client.post("/api/v1/staff/sales/sell/", {
+                "idempotency_key": key, "trip": self.trip.pk, "passenger_name": name, "passenger_phone": "0100000002",
+                "payment_method": self.cash.pk, "passengers": [{"seat": seat.pk}],
+            }, format="json")
+            self.assertEqual(response.status_code, 201, response.data)
+        rows = self.client.get(MANIFEST, {"trip": self.trip.pk}).json()["passengers"]
+        self.assertEqual([(row["order"], row["name"], row["seat"]) for row in rows], [
+            (1, "Awa TEST", seats[0].number), (2, "Kofi TEST", seats[1].number),
+            (3, "Bio TEST", seats[-1].number), (4, "Cica TEST", seats[2].number),
+        ])
+
+    def test_sheet_header_uses_admin_entries_and_stays_blank_otherwise(self):
+        trip = self.client.get(MANIFEST, {"trip": self.trip.pk}).json()["trip"]
+        self.assertEqual((trip["registration"], trip["company"]), ("", ""))
+        self.trip.vehicle.registration_number = "TEST-0001"
+        self.trip.vehicle.save(update_fields=["registration_number"])
+        AgencyProfile.objects.update_or_create(pk=1, defaults={"legal_name": "AGENCE TEST"})
+        trip = self.client.get(MANIFEST, {"trip": self.trip.pk}).json()["trip"]
+        self.assertEqual((trip["registration"], trip["company"]), ("TEST-0001", "AGENCE TEST"))
