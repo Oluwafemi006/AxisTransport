@@ -6,6 +6,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
 | Application, contrôleur : « Montées à confirmer » ne bloque plus (départ d'un autre jour = liste vide au lieu d'une erreur) | `cc/montees-controleur` | Claude Code | à valider par Eddy |
+| Site, contrôleur : le verdict du contrôle (valide, refusé, report possible) s'affiche sous l'image de la caméra, sans défiler | `cc/controle-verdict-visible` | Claude Code | à valider par Eddy |
 | /admin « Billets » : « Retirer l’encaissement » d'un billet déjà annulé (vente par erreur, espèces) | `cc/encaissement-billet-annule` | Claude Code | à valider par Eddy |
 | Pages publiques : durée de conservation « aucune fixée pour l'instant » à la place de « À CONFIRMER » | `cc/conservation-sans-duree` | Claude Code | à valider par Eddy |
 | Suppression de compte sans l'application : bouton « Supprimer mon compte maintenant » sur /suppression-compte, formulaire /supprimer-mon-compte (téléphone + mot de passe) | `cc/suppression-compte-formulaire` | Claude Code | à valider par Eddy |

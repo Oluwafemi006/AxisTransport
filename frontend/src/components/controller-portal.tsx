@@ -3,7 +3,7 @@
 import { SelectField } from "./select-field";
 import { MissedTicket } from "./ticket-report";
 import type { ReportState } from "@/lib/types";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DaySummaryCard, SoldToday } from "./sold-today";
 import { BoardingsToConfirm } from "./boardings";
 import { ControllerTrip } from "./controller-trip";
@@ -132,13 +132,42 @@ export function ControllerPortal() {
     try {
       const isReference = value.toUpperCase().startsWith("AX-");
       const response = await apiFetch<ScanResult>("/tickets/validate-qr/", { method: "POST", body: JSON.stringify({ [isReference ? "reference" : "qr_token"]: value.trim(), trip: tripId ? Number(tripId) : null, method }) });
-      setResult(response); setMessage("Ticket valide. Contrôle enregistré."); await loadTrip(tripId);
+      setResult(response); setMessage("Contrôle enregistré."); await loadTrip(tripId);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Ticket refusé.");
       const payload = (reason as { details?: { report?: ReportState } }).details;
       if (payload?.report?.can_report) setMissed({ ticket: value.trim(), state: payload.report });
     }
   }
+
+  // Verdict du contrôle juste sous l'image de la caméra (et ramené à l'écran) : sur un téléphone, le contrôleur
+  // voit tout de suite si le billet est valide ou refusé, sans faire défiler la page (demande d'Eddy, 04/12/2026).
+  const verdictRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message) verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [message, result, missed]);
+  const verdict = message ? (
+    <div ref={verdictRef} className="mt-4 grid gap-3" aria-live="polite">
+      <Notice notice={{ text: `${result ? "✓ Billet valide" : "✕ Billet refusé"} — ${message}`, tone: result ? "ok" : "error" }} className="mt-0 text-base font-bold" />
+      {missed && <MissedTicket ticket={missed.ticket} state={missed.state} staff space="controleur" />}
+      {result && (
+        <article className="rounded-xl border border-green-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">{result.ticket.reference}</p>
+              <h2 className="mt-1">{result.ticket.passenger_name}</h2>
+              <p className="text-sm text-slate-500">Siège {result.ticket.seat_detail.number} · {result.ticket.segment_label || result.ticket.trip_detail.route_detail.label}</p>
+              <p className="text-sm text-slate-500">
+                {result.ticket.trip_detail.boarding_at && <>Embarquement : {formatDate(result.ticket.trip_detail.boarding_at)} · </>}
+                {result.ticket.departure_label || "Départ"} : {formatDate(result.ticket.effective_departure_at || result.ticket.trip_detail.departure_at)}
+              </p>
+            </div>
+            <StatusBadge tone="green">Contrôlé</StatusBadge>
+          </div>
+        </article>
+      )}
+    </div>
+  ) : null;
 
   if (accessDenied) return <AccessDenied area="l’équipe de contrôle" />;
   // Aucun compte chargé : page de connexion. Un compte déjà chargé dont la session expire garde l'écran (boîte ci-dessous).
@@ -174,27 +203,9 @@ export function ControllerPortal() {
             )}
           </section>
           <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <Scanner disabled={!tripId} onValue={(value) => void validate(extractToken(value), "QR")} />
+            <Scanner disabled={!tripId} onValue={(value) => void validate(extractToken(value), "QR")}>{verdict}</Scanner>
             <ManualValidation disabled={!tripId} onSubmit={(value) => void validate(value, "MANUAL")} />
-            {missed && <MissedTicket ticket={missed.ticket} state={missed.state} staff space="controleur" />}
           </div>
-          {message && <Notice notice={{ text: message, tone: result ? "ok" : "error" }} className="mt-5" />}
-          {result && (
-            <article className="card mt-5">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="eyebrow">{result.ticket.reference}</p>
-                  <h2 className="mt-1">{result.ticket.passenger_name}</h2>
-                  <p className="text-sm text-slate-500">Siège {result.ticket.seat_detail.number} · {result.ticket.segment_label || result.ticket.trip_detail.route_detail.label}</p>
-                  <p className="text-sm text-slate-500">
-                    {result.ticket.trip_detail.boarding_at && <>Embarquement : {formatDate(result.ticket.trip_detail.boarding_at)} · </>}
-                    {result.ticket.departure_label || "Départ"} : {formatDate(result.ticket.effective_departure_at || result.ticket.trip_detail.departure_at)}
-                  </p>
-                </div>
-                <StatusBadge tone="green">Contrôlé</StatusBadge>
-              </div>
-            </article>
-          )}
           <SeatOverview seats={seats} tickets={tickets} enabled={Boolean(tripId)} />
         </>
       )}
@@ -203,7 +214,7 @@ export function ControllerPortal() {
   );
 }
 
-function Scanner({ disabled, onValue }: { disabled: boolean; onValue: (value: string) => void }) {
+function Scanner({ disabled, onValue, children }: { disabled: boolean; onValue: (value: string) => void; children?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null); const stream = useRef<MediaStream | null>(null); const frame = useRef<number | null>(null); const [active, setActive] = useState(false); const [error, setError] = useState("");
   async function start() {
     setError("");
@@ -227,6 +238,7 @@ function Scanner({ disabled, onValue }: { disabled: boolean; onValue: (value: st
         <video ref={video} className="h-full w-full object-cover" muted playsInline />
         {!active && <div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-axis-200">Cadrez le QR code du ticket dans la caméra.</div>}
       </div>
+      {children}
       <button disabled={disabled} onClick={active ? stop : () => void start()} className="primary-button mt-4 w-full">{active ? "Arrêter la caméra" : "Démarrer le scan"}</button>
       {error && <Notice notice={{ text: error, tone: "error" }} className="mt-3" />}
     </section>
