@@ -41,8 +41,15 @@ test("sans coordonnées : « À renseigner », jamais de valeur inventée", () =
 
 test("les points ouverts sont marqués « À valider »", () => {
   const privacy = privacyPage(contact);
-  for (const point of ["personne responsable", "nom du service", "hébergeur", "durée de conservation"]) assert.match(privacy, new RegExp(`À valider : [^<]*${point}`));
-  assert.match(accountDeletionPage(contact), /<span class="c">À CONFIRMER<\/span>/);
+  for (const point of ["personne responsable", "nom du service", "hébergeur"]) assert.match(privacy, new RegExp(`À valider : [^<]*${point}`));
+});
+
+test("durée de conservation : aucune fixée pour l'instant (Eddy, 04/12/2026), dit tel quel, sans « À CONFIRMER »", () => {
+  const deletion = accountDeletionPage(contact);
+  assert.doesNotMatch(deletion, /À CONFIRMER/);
+  assert.match(deletion, /aucune durée de conservation n’est fixée pour l’instant/);
+  assert.match(privacyPage(contact), /Aucune durée de conservation n’est fixée pour l’instant/);
+  assert.doesNotMatch(privacyPage(contact), /À valider : durée de conservation/);
 });
 
 test("ni FedaPay au client autrement que comme prestataire, ni numéro d'enregistrement, ni facture", () => {
@@ -79,7 +86,7 @@ test("suppression : procédure par l'application ou par e-mail, données supprim
   assert.match(html, /par e-mail à <strong>contact\.test@exemple\.test<\/strong>/);
   assert.match(html, /<h2>Données supprimées<\/h2>/);
   assert.match(html, /<h2>Données conservées sous forme anonymisée<\/h2>/);
-  assert.match(html, /Données anonymisées \(billets, paiements, colis, locations\) : <span class="c">À CONFIRMER<\/span>/);
+  assert.match(html, /Données anonymisées \(billets, paiements, colis, locations\) : aucune durée de conservation n’est fixée pour l’instant\./);
 });
 
 test("suppression : sans e-mail saisi, aucune adresse inventée", () => {

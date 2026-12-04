@@ -130,7 +130,7 @@ ${contactBlock(contact)}
 <ul>
 <li>Sauvegardes de la base de données : 14 jours.</li>
 <li>Compte : tant que vous ne le supprimez pas.</li>
-<li>Billets, colis, locations et paiements : gardés pour la comptabilité, sans nom ni coordonnées après la suppression du compte.${toValidate("durée de conservation comptable")}</li>
+<li>Billets, colis, locations et paiements : gardés pour la comptabilité, sans nom ni coordonnées après la suppression du compte. Aucune durée de conservation n’est fixée pour l’instant ; cette page sera mise à jour si une durée est fixée.</li>
 </ul>
 
 <h2>9. Vos droits</h2>
@@ -145,7 +145,7 @@ ${contactBlock(contact)}
 <p>Nous mettons cette page à jour quand le service change ; la date en haut de page indique la dernière version.</p>`);
 }
 
-// Emplacement laissé vide tant que la compagnie n'a pas fixé la durée : aucune durée n'est inventée.
+// Emplacement de l'e-mail de l'agence tant qu'il n'est pas saisi dans /admin : aucune adresse n'est inventée.
 const TO_CONFIRM = `<span class="c">À CONFIRMER</span>`;
 
 export function accountDeletionPage(contact: PrivacyContact): string {
@@ -186,7 +186,7 @@ export function accountDeletionPage(contact: PrivacyContact): string {
 <p>Limite : les photos du CIP ou du permis éventuellement enregistrées par l’agence pour une location ne sont pas encore effacées automatiquement.${toValidate("effacement de ces photos")}</p>
 <p>Limite : les notes libres écrites par le personnel dans l’historique d’un billet ou d’un colis ne sont pas modifiées.</p>
 <h2>Durée de conservation</h2>
-<p>Données anonymisées (billets, paiements, colis, locations) : ${TO_CONFIRM}.</p>
+<p>Données anonymisées (billets, paiements, colis, locations) : aucune durée de conservation n’est fixée pour l’instant. Elles ne permettent plus de vous identifier et sont gardées pour la comptabilité de l’agence. Cette page sera mise à jour si une durée est fixée.</p>
 <p>Sauvegardes de la base de données : 14 jours. Les données d’un compte supprimé peuvent y rester jusqu’à cette échéance.</p>
 <p>Plus de détails : <a href="/privacy">Politique de confidentialité</a>.</p>`);
 }

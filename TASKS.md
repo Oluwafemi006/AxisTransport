@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Pages publiques : durée de conservation « aucune fixée pour l'instant » à la place de « À CONFIRMER » | `cc/conservation-sans-duree` | Claude Code | à valider par Eddy |
 | Suppression de compte sans l'application : bouton « Supprimer mon compte maintenant » sur /suppression-compte, formulaire /supprimer-mon-compte (téléphone + mot de passe) | `cc/suppression-compte-formulaire` | Claude Code | à valider par Eddy |
 | Sièges en trop sur les départs à venir (car passé de 45 à 43 places) : commande `remove_extra_seats` (liste, puis `--apply`) | `cc/sieges-en-trop` | Claude Code | à valider par Eddy |
 | Manifeste au format papier de l'agence : n° = ordre de réservation, siège à côté, feuille A4 paysage (compagnie, trajet, date, immatriculation, lignes vides jusqu'à la capacité, total, signature, observations) | `cc/manifeste-papier` | Claude Code | à valider par Eddy |
