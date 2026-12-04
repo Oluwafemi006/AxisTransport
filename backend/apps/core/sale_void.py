@@ -6,6 +6,8 @@ après la vente. Administrateur : tout billet payé en espèces, sans délai.
 Le billet est annulé (place libérée) et l'encaissement sort des espèces à remettre. Motif obligatoire, journalisé
 dans l'historique du billet. Refusé si la caisse a déjà été clôturée après la vente : la clôture ne change jamais.
 Un billet payé en Mobile Money ne s'annule pas ici : l'argent est chez le prestataire (« Annuler » de /admin).
+Billet déjà annulé avec « Annuler » (place libérée, espèces encore comptées) : l'administrateur peut encore en
+retirer l'encaissement ; l'historique du billet le note.
 """
 from datetime import timedelta
 
@@ -15,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .cash_lock import lock_for_closing
-from .models import Booking, CashHandover, Ticket, Transaction, User
+from .models import Booking, CashHandover, Ticket, TicketStatusHistory, Transaction, User
 from .services import is_cash, transition_ticket
 
 VOIDABLE = (Ticket.Status.PAID, Ticket.Status.ISSUED)
@@ -51,7 +53,8 @@ def void_sale_ticket(ticket_id, *, actor, note):
     admin = actor.role == User.Role.ADMIN
     if not admin and ticket.booking.sold_by_id != actor.pk:
         raise PermissionDenied("Ce billet a été vendu par un autre agent : demandez à l'administrateur.")
-    if ticket.status not in VOIDABLE:
+    already_cancelled = admin and ticket.status == Ticket.Status.CANCELLED
+    if ticket.status not in VOIDABLE and not already_cancelled:
         raise ValidationError(f"Ce billet ne peut plus être annulé (statut : {ticket.get_status_display().lower()}).")
     minutes = void_window_minutes()
     if not admin and timezone.now() - ticket.booking.created_at > timedelta(minutes=minutes):
@@ -63,6 +66,8 @@ def void_sale_ticket(ticket_id, *, actor, note):
         .select_related("payment_method")
         .filter(ticket=ticket, status=Transaction.Status.SUCCEEDED)
     )
+    if already_cancelled and not payments:
+        raise ValidationError("Ce billet est déjà annulé et aucun encaissement n'est plus compté pour lui.")
     if any(not is_cash(payment.payment_method) for payment in payments):
         raise ValidationError(
             "Billet payé en Mobile Money : il ne s'annule pas ici. L'administrateur l'annule depuis /admin « Billets »."
@@ -77,7 +82,13 @@ def void_sale_ticket(ticket_id, *, actor, note):
             )
         payment.status = Transaction.Status.REFUNDED
         payment.save(update_fields=["status", "updated_at"])
-    ticket = transition_ticket(ticket, Ticket.Status.CANCELLED, actor=actor, note=f"Vente annulée par erreur : {note}", manual=True)
+    if already_cancelled:
+        TicketStatusHistory.objects.create(
+            ticket=ticket, from_status=ticket.status, to_status=ticket.status, changed_by=actor, manual=True,
+            note=f"Encaissement retiré, vente par erreur : {note}",
+        )
+    else:
+        ticket = transition_ticket(ticket, Ticket.Status.CANCELLED, actor=actor, note=f"Vente annulée par erreur : {note}", manual=True)
     booking = Booking.objects.select_for_update().get(pk=ticket.booking_id)
     still_active = booking.tickets.exclude(
         status__in=[Ticket.Status.CANCELLED, Ticket.Status.EXPIRED, Ticket.Status.REFUNDED]

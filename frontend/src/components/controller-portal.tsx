@@ -3,7 +3,7 @@
 import { SelectField } from "./select-field";
 import { MissedTicket } from "./ticket-report";
 import type { ReportState } from "@/lib/types";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DaySummaryCard, SoldToday } from "./sold-today";
 import { BoardingsToConfirm } from "./boardings";
 import { ControllerTrip } from "./controller-trip";
@@ -20,7 +20,7 @@ import { BusIcon, CheckCircleIcon, PackageIcon, TicketIcon } from "./icons";
 import { AccessDenied, EmptyState, Loading, Notice, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge } from "./ui";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken } from "@/lib/api";
 import { registerControllerServiceWorker } from "@/lib/pwa";
-import { actionErrorText, beninDateKey } from "@/lib/portal-rules";
+import { actionErrorText, beninDateKey, groupSeatsYutong } from "@/lib/portal-rules";
 import type { Seat, Ticket, Trip, User } from "@/lib/types";
 
 type ScanResult = { ticket: Ticket; control_id: number };
@@ -132,13 +132,42 @@ export function ControllerPortal() {
     try {
       const isReference = value.toUpperCase().startsWith("AX-");
       const response = await apiFetch<ScanResult>("/tickets/validate-qr/", { method: "POST", body: JSON.stringify({ [isReference ? "reference" : "qr_token"]: value.trim(), trip: tripId ? Number(tripId) : null, method }) });
-      setResult(response); setMessage("Ticket valide. Contrôle enregistré."); await loadTrip(tripId);
+      setResult(response); setMessage("Contrôle enregistré."); await loadTrip(tripId);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Ticket refusé.");
       const payload = (reason as { details?: { report?: ReportState } }).details;
       if (payload?.report?.can_report) setMissed({ ticket: value.trim(), state: payload.report });
     }
   }
+
+  // Verdict du contrôle juste sous l'image de la caméra (et ramené à l'écran) : sur un téléphone, le contrôleur
+  // voit tout de suite si le billet est valide ou refusé, sans faire défiler la page (demande d'Eddy, 04/12/2026).
+  const verdictRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message) verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [message, result, missed]);
+  const verdict = message ? (
+    <div ref={verdictRef} className="mt-4 grid gap-3" aria-live="polite">
+      <Notice notice={{ text: `${result ? "✓ Billet valide" : "✕ Billet refusé"} — ${message}`, tone: result ? "ok" : "error" }} className="mt-0 text-base font-bold" />
+      {missed && <MissedTicket ticket={missed.ticket} state={missed.state} staff space="controleur" />}
+      {result && (
+        <article className="rounded-xl border border-green-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">{result.ticket.reference}</p>
+              <h2 className="mt-1">{result.ticket.passenger_name}</h2>
+              <p className="text-sm text-slate-500">Siège {result.ticket.seat_detail.number} · {result.ticket.segment_label || result.ticket.trip_detail.route_detail.label}</p>
+              <p className="text-sm text-slate-500">
+                {result.ticket.trip_detail.boarding_at && <>Embarquement : {formatDate(result.ticket.trip_detail.boarding_at)} · </>}
+                {result.ticket.departure_label || "Départ"} : {formatDate(result.ticket.effective_departure_at || result.ticket.trip_detail.departure_at)}
+              </p>
+            </div>
+            <StatusBadge tone="green">Contrôlé</StatusBadge>
+          </div>
+        </article>
+      )}
+    </div>
+  ) : null;
 
   if (accessDenied) return <AccessDenied area="l’équipe de contrôle" />;
   // Aucun compte chargé : page de connexion. Un compte déjà chargé dont la session expire garde l'écran (boîte ci-dessous).
@@ -174,27 +203,9 @@ export function ControllerPortal() {
             )}
           </section>
           <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <Scanner disabled={!tripId} onValue={(value) => void validate(extractToken(value), "QR")} />
+            <Scanner disabled={!tripId} onValue={(value) => void validate(extractToken(value), "QR")}>{verdict}</Scanner>
             <ManualValidation disabled={!tripId} onSubmit={(value) => void validate(value, "MANUAL")} />
-            {missed && <MissedTicket ticket={missed.ticket} state={missed.state} staff space="controleur" />}
           </div>
-          {message && <Notice notice={{ text: message, tone: result ? "ok" : "error" }} className="mt-5" />}
-          {result && (
-            <article className="card mt-5">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="eyebrow">{result.ticket.reference}</p>
-                  <h2 className="mt-1">{result.ticket.passenger_name}</h2>
-                  <p className="text-sm text-slate-500">Siège {result.ticket.seat_detail.number} · {result.ticket.segment_label || result.ticket.trip_detail.route_detail.label}</p>
-                  <p className="text-sm text-slate-500">
-                    {result.ticket.trip_detail.boarding_at && <>Embarquement : {formatDate(result.ticket.trip_detail.boarding_at)} · </>}
-                    {result.ticket.departure_label || "Départ"} : {formatDate(result.ticket.effective_departure_at || result.ticket.trip_detail.departure_at)}
-                  </p>
-                </div>
-                <StatusBadge tone="green">Contrôlé</StatusBadge>
-              </div>
-            </article>
-          )}
           <SeatOverview seats={seats} tickets={tickets} enabled={Boolean(tripId)} />
         </>
       )}
@@ -203,7 +214,7 @@ export function ControllerPortal() {
   );
 }
 
-function Scanner({ disabled, onValue }: { disabled: boolean; onValue: (value: string) => void }) {
+function Scanner({ disabled, onValue, children }: { disabled: boolean; onValue: (value: string) => void; children?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null); const stream = useRef<MediaStream | null>(null); const frame = useRef<number | null>(null); const [active, setActive] = useState(false); const [error, setError] = useState("");
   async function start() {
     setError("");
@@ -227,6 +238,7 @@ function Scanner({ disabled, onValue }: { disabled: boolean; onValue: (value: st
         <video ref={video} className="h-full w-full object-cover" muted playsInline />
         {!active && <div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-axis-200">Cadrez le QR code du ticket dans la caméra.</div>}
       </div>
+      {children}
       <button disabled={disabled} onClick={active ? stop : () => void start()} className="primary-button mt-4 w-full">{active ? "Arrêter la caméra" : "Démarrer le scan"}</button>
       {error && <Notice notice={{ text: error, tone: "error" }} className="mt-3" />}
     </section>
@@ -250,6 +262,15 @@ function ManualValidation({ disabled, onSubmit }: { disabled: boolean; onSubmit:
 function SeatOverview({ seats, tickets, enabled }: { seats: Seat[]; tickets: Ticket[]; enabled: boolean }) {
   if (!enabled) return null;
   const ticketBySeat = new Map(tickets.map((ticket) => [ticket.seat, ticket]));
+  const cell = (seat: Seat) => {
+    const ticket = ticketBySeat.get(seat.id);
+    const checked = ticket && ["CHECKED", "COMPLETED"].includes(ticket.status);
+    return (
+      <div key={seat.id} className={`grid aspect-square place-items-center rounded-[10px] text-sm font-bold ${checked ? "bg-[var(--ok)] text-white" : seat.status === "PAID" ? "bg-[var(--navy)] text-white" : seat.status === "HELD" ? "bg-[var(--warnbg)] text-[var(--warn)]" : "border border-[var(--line)] bg-[var(--bg)] text-slate-400"}`} title={ticket?.passenger_name}>
+        {seat.number}
+      </div>
+    );
+  };
   return (
     <section className="card mt-5">
       <SectionHeading
@@ -260,16 +281,19 @@ function SeatOverview({ seats, tickets, enabled }: { seats: Seat[]; tickets: Tic
       {seats.length === 0 ? (
         <EmptyState title="Plan non configuré" text="La capacité et la disposition doivent être renseignées par l’administrateur." />
       ) : (
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12">
-          {seats.map((seat) => {
-            const ticket = ticketBySeat.get(seat.id);
-            const checked = ticket && ["CHECKED", "COMPLETED"].includes(ticket.status);
-            return (
-              <div key={seat.id} className={`grid aspect-square place-items-center rounded-[10px] text-sm font-bold ${checked ? "bg-[var(--ok)] text-white" : seat.status === "PAID" ? "bg-[var(--navy)] text-white" : seat.status === "HELD" ? "bg-[var(--warnbg)] text-[var(--warn)]" : "border border-[var(--line)] bg-[var(--bg)] text-slate-400"}`} title={ticket?.passenger_name}>
-                {seat.number}
-              </div>
-            );
-          })}
+        // Même plan que l'écran de vente : rangées de 2 sièges, allée, 2 sièges, en ordre numérique depuis l'avant
+        // (avant : tri en texte 1, 10, 11… 2, signalé par Eddy le 04/12/2026).
+        <div className="mx-auto grid max-w-[460px] gap-2">
+          <div className="rounded-[10px] bg-[var(--tint)] px-3 py-2 text-xs font-bold tracking-wide text-[var(--navy)]">AVANT DU CAR · CHAUFFEUR</div>
+          {groupSeatsYutong(seats).map((row) => (
+            <div key={row.rowNumber} className="grid grid-cols-[1fr_1fr_24px_1fr_1fr] gap-2">
+              {row.left.map(cell)}
+              {Array.from({ length: 2 - row.left.length }).map((_, i) => <div key={`g${i}`} />)}
+              {row.aisleExtra ? cell(row.aisleExtra) : <div aria-hidden="true" />}
+              {row.right.map(cell)}
+              {Array.from({ length: 2 - row.right.length }).map((_, i) => <div key={`d${i}`} />)}
+            </div>
+          ))}
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">

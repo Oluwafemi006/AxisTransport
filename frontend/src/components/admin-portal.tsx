@@ -1397,12 +1397,15 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
 
   // Vente faite par erreur, payée en espèces : billet annulé et montant retiré des espèces de l'agent (sale_void.py).
   async function voidSale(ticket: Ticket) {
-    const note = window.prompt(`Vente par erreur : annuler le billet ${ticket.reference} (${ticket.passenger_name}) ? La place sera libérée et le montant retiré des espèces de l’agent qui l’a vendu. Indiquez le motif :`)?.trim();
+    const question = ticket.status === "CANCELLED"
+      ? `Billet ${ticket.reference} (${ticket.passenger_name}) déjà annulé : retirer son montant des espèces de l’agent qui l’a vendu (vente par erreur, aucun argent gardé) ? Indiquez le motif :`
+      : `Vente par erreur : annuler le billet ${ticket.reference} (${ticket.passenger_name}) ? La place sera libérée et le montant retiré des espèces de l’agent qui l’a vendu. Indiquez le motif :`;
+    const note = window.prompt(question)?.trim();
     if (!note) return;
     setBusy(true);
     try {
       await apiFetch("/staff/sales/void/", { method: "POST", body: JSON.stringify({ ticket: ticket.id, note }) });
-      feedback.success(`Billet ${ticket.reference} annulé, montant retiré des espèces de l’agent.`);
+      feedback.success(ticket.status === "CANCELLED" ? `Montant du billet ${ticket.reference} retiré des espèces de l’agent.` : `Billet ${ticket.reference} annulé, montant retiré des espèces de l’agent.`);
       await load();
     } catch (reason) { feedback.failure(reason, "Le billet n’a pas été annulé."); }
     finally { setBusy(false); }
@@ -1470,6 +1473,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 <a className="secondary-button" href={`/t/${encodeURIComponent(ticket.reference)}`} target="_blank" rel="noreferrer">Voir</a>
                 {["HELD", "PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void cancel(ticket)}>Annuler</button>}
                 {["PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Vente par erreur</button>}
+                {ticket.status === "CANCELLED" && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Retirer l’encaissement</button>}
                 <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
               </li>
             ))}
@@ -2698,22 +2702,40 @@ function SegmentFarePanel() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Un seul bouton par tronçon : prix de réservation et prix du jour du voyage, en un envoi (un deuxième bouton
+  // « Enregistrer » à côté du jour J faisait croire le nouveau prix enregistré alors qu'il ne l'était pas, 04/12/2026).
   async function save(fare: SegmentFare) {
     const typed = (drafts[fare.id] ?? "").replace(/[\s\u202f\u00a0]/g, "");
     if (!/^\d+$/.test(typed) || Number(typed) <= 0) {
       feedback.failure(null, `Prix de ${fare.label} : non enregistré. Saisissez un nombre entier de francs CFA, supérieur à zéro.`);
       return;
     }
+    const day = (dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")).replace(/[\s\u202f\u00a0]/g, "");
+    if (day && (!/^\d+$/.test(day) || Number(day) <= 0)) {
+      feedback.failure(null, `Prix du jour du voyage de ${fare.label} : non enregistré. Laissez vide ou saisissez un nombre entier de francs CFA.`);
+      return;
+    }
     const amount = Number(typed);
-    if (amount === fare.amount) { feedback.info(`Le prix de ${fare.label} est déjà de ${money(amount, fare.currency)} : rien à enregistrer.`); return; }
-    if (!window.confirm(`Changer le prix de ${fare.label} : ${money(fare.amount, fare.currency)} → ${money(amount, fare.currency)} ?`)) return;
+    const changes: string[] = [];
+    const patch: Record<string, unknown> = {};
+    if (amount !== Number(fare.amount)) { patch.amount = amount; changes.push(`prix : ${money(fare.amount, fare.currency)} → ${money(amount, fare.currency)}`); }
+    if (day !== String(fare.same_day_amount ?? "")) {
+      patch.same_day_amount = day;
+      changes.push(`jour du voyage : ${fare.same_day_amount ? money(fare.same_day_amount, fare.currency) : "prix de base"} → ${day ? money(Number(day), fare.currency) : "prix de base"}`);
+    }
+    if (changes.length === 0) {
+      feedback.info(`${fare.label} : rien n’a changé. Saisissez le nouveau prix dans « Nouveau prix », puis « Enregistrer ».`);
+      return;
+    }
+    if (!window.confirm(`${fare.label} — ${changes.join(" ; ")} ?`)) return;
     setBusy(fare.id);
     try {
-      await apiFetch(`/segment-fares/${fare.id}/`, { method: "PATCH", body: JSON.stringify({ amount }) });
-      feedback.success(`Prix enregistré : ${fare.label} à ${money(amount, fare.currency)}.`);
+      await apiFetch(`/segment-fares/${fare.id}/`, { method: "PATCH", body: JSON.stringify(patch) });
+      feedback.success(`${fare.label} enregistré : ${changes.join(" ; ")}.`);
+      setDayDrafts(({ [fare.id]: _saved, ...rest }) => rest);
       await load();
     } catch (reason) {
-      feedback.failure(reason, `Le prix de ${fare.label} n’a pas été enregistré.`);
+      feedback.failure(reason, `${fare.label} : non enregistré.`);
     } finally { setBusy(null); }
   }
 
@@ -2793,7 +2815,7 @@ function SegmentFarePanel() {
         {fares === null ? <Loading /> : fares.length === 0 ? <EmptyState title="Aucun tronçon" text="La grille des prix n’est pas encore chargée." /> : (
           <div className="table-scroll">
             <table className="staff-table min-w-[620px]">
-              <thead><tr><th>Tronçon</th><th>Prix réservation</th><th>Nouveau prix</th><th>Jour du voyage</th><th>Réservable en ligne</th><th /></tr></thead>
+              <thead><tr><th>Tronçon</th><th>Prix réservation</th><th>Nouveau prix</th><th>Jour du voyage (vide = prix de base)</th><th>Réservable en ligne</th><th /></tr></thead>
               <tbody>
                 {fares.filter((fare) => showRetired || (fare.active && fare.start_position <= 100 && fare.end_position <= 100)).map((fare) => (
                   <tr key={fare.id} className={!fare.active || fare.start_position > 100 || fare.end_position > 100 ? "opacity-60" : undefined}>
@@ -2804,10 +2826,10 @@ function SegmentFarePanel() {
                     <td className="whitespace-nowrap">{money(fare.amount, fare.currency)}</td>
                     <td>
                       <input className="field max-w-40" inputMode="numeric" aria-label={`Nouveau prix ${fare.label}`} value={drafts[fare.id] ?? ""} onChange={(e) => setDrafts({ ...drafts, [fare.id]: e.target.value })} />
+                      {fare.active && <button className="secondary-button mt-2" disabled={busy !== null} onClick={() => void save(fare)}>{busy === fare.id ? "Enregistrement…" : "Enregistrer"}</button>}
                     </td>
                     <td>
                       <input className="field max-w-32" inputMode="numeric" placeholder="Prix de base" aria-label={`Prix le jour du voyage ${fare.label}`} value={dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")} onChange={(e) => setDayDrafts({ ...dayDrafts, [fare.id]: e.target.value })} />
-                      <button className="text-button" disabled={busy !== null || !fare.active} onClick={() => void saveRules(fare, { same_day_amount: (dayDrafts[fare.id] ?? String(fare.same_day_amount ?? "")).trim() })}>Enregistrer</button>
                     </td>
                     <td className="text-sm">
                       <label className="flex items-center gap-2"><input type="checkbox" checked={fare.online_forward} disabled={busy !== null} onChange={(e) => void saveRules(fare, { online_forward: e.target.checked })} />{fare.start_name} → {fare.end_name}</label>
@@ -2815,7 +2837,6 @@ function SegmentFarePanel() {
                     </td>
                     <td className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">
-                        {fare.active && <button className="secondary-button" disabled={busy !== null} onClick={() => void save(fare)}>{busy === fare.id ? "Enregistrement…" : "Enregistrer"}</button>}
                         {(fare.active || (fare.start_position <= 100 && fare.end_position <= 100)) && (
                           <button className="secondary-button" disabled={busy !== null} onClick={() => void toggle(fare)}>{fare.active ? "Retirer" : "Rétablir"}</button>
                         )}
