@@ -49,6 +49,7 @@ ul{padding-left:20px}li{margin:4px 0}
 a{color:#0b3c74}
 .v{display:inline-block;padding:0 6px;border-radius:4px;background:#fef3c7;color:#92400e;font-weight:600;font-size:.9em}
 .links{margin-top:32px;font-size:.9rem}
+.btn{display:inline-block;margin:8px 0 4px;padding:12px 18px;border-radius:10px;background:#b91c1c;color:#fff;font-weight:700;text-decoration:none}
 .c{display:inline-block;padding:2px 8px;border:2px solid #b91c1c;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:800}
 </style>
 </head>
@@ -153,8 +154,10 @@ export function accountDeletionPage(contact: PrivacyContact): string {
     : `par e-mail à l’adresse de contact de l’agence (${TO_CONFIRM} : adresse non encore saisie)`;
   return page("Suppression de compte", `
 <p><strong>Axis Transport</strong> : suppression d’un compte client créé dans l’application ou sur le site.</p>
+<p><a class="btn" href="/supprimer-mon-compte">Supprimer mon compte maintenant</a></p>
 <h2>Comment supprimer votre compte</h2>
 <ul>
+<li><strong>Sur cette page, sans l’application</strong> : « Supprimer mon compte maintenant », saisissez votre téléphone (ou identifiant) et votre mot de passe, puis confirmez.</li>
 <li><strong>Dans l’application ou sur le site</strong> : ouvrez « Profil », puis « Supprimer mon compte », lisez ce qui est supprimé et conservé, saisissez votre mot de passe et confirmez.</li>
 <li><strong>Si vous ne pouvez plus vous connecter</strong> : écrivez ${email}, depuis l’adresse ou avec le numéro de téléphone de votre compte, en indiquant votre identifiant.</li>
 </ul>

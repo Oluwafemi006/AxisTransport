@@ -94,3 +94,11 @@ test("suppression : cas de refus et limite des notes d'historique annoncés", ()
     assert.ok(html.includes(words), words);
   }
 });
+
+test("suppression : un bouton mène au formulaire qui supprime le compte sans l'application", () => {
+  for (const value of [contact, EMPTY_CONTACT]) {
+    const html = accountDeletionPage(value);
+    assert.match(html, /<a class="btn" href="\/supprimer-mon-compte">Supprimer mon compte maintenant<\/a>/);
+    assert.match(html, /Sur cette page, sans l’application/);
+  }
+});
