@@ -20,7 +20,7 @@ import { BusIcon, CheckCircleIcon, PackageIcon, TicketIcon } from "./icons";
 import { AccessDenied, EmptyState, Loading, Notice, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge } from "./ui";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken } from "@/lib/api";
 import { registerControllerServiceWorker } from "@/lib/pwa";
-import { actionErrorText, beninDateKey } from "@/lib/portal-rules";
+import { actionErrorText, beninDateKey, groupSeatsYutong } from "@/lib/portal-rules";
 import type { Seat, Ticket, Trip, User } from "@/lib/types";
 
 type ScanResult = { ticket: Ticket; control_id: number };
@@ -262,6 +262,15 @@ function ManualValidation({ disabled, onSubmit }: { disabled: boolean; onSubmit:
 function SeatOverview({ seats, tickets, enabled }: { seats: Seat[]; tickets: Ticket[]; enabled: boolean }) {
   if (!enabled) return null;
   const ticketBySeat = new Map(tickets.map((ticket) => [ticket.seat, ticket]));
+  const cell = (seat: Seat) => {
+    const ticket = ticketBySeat.get(seat.id);
+    const checked = ticket && ["CHECKED", "COMPLETED"].includes(ticket.status);
+    return (
+      <div key={seat.id} className={`grid aspect-square place-items-center rounded-[10px] text-sm font-bold ${checked ? "bg-[var(--ok)] text-white" : seat.status === "PAID" ? "bg-[var(--navy)] text-white" : seat.status === "HELD" ? "bg-[var(--warnbg)] text-[var(--warn)]" : "border border-[var(--line)] bg-[var(--bg)] text-slate-400"}`} title={ticket?.passenger_name}>
+        {seat.number}
+      </div>
+    );
+  };
   return (
     <section className="card mt-5">
       <SectionHeading
@@ -272,16 +281,19 @@ function SeatOverview({ seats, tickets, enabled }: { seats: Seat[]; tickets: Tic
       {seats.length === 0 ? (
         <EmptyState title="Plan non configuré" text="La capacité et la disposition doivent être renseignées par l’administrateur." />
       ) : (
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12">
-          {seats.map((seat) => {
-            const ticket = ticketBySeat.get(seat.id);
-            const checked = ticket && ["CHECKED", "COMPLETED"].includes(ticket.status);
-            return (
-              <div key={seat.id} className={`grid aspect-square place-items-center rounded-[10px] text-sm font-bold ${checked ? "bg-[var(--ok)] text-white" : seat.status === "PAID" ? "bg-[var(--navy)] text-white" : seat.status === "HELD" ? "bg-[var(--warnbg)] text-[var(--warn)]" : "border border-[var(--line)] bg-[var(--bg)] text-slate-400"}`} title={ticket?.passenger_name}>
-                {seat.number}
-              </div>
-            );
-          })}
+        // Même plan que l'écran de vente : rangées de 2 sièges, allée, 2 sièges, en ordre numérique depuis l'avant
+        // (avant : tri en texte 1, 10, 11… 2, signalé par Eddy le 04/12/2026).
+        <div className="mx-auto grid max-w-[460px] gap-2">
+          <div className="rounded-[10px] bg-[var(--tint)] px-3 py-2 text-xs font-bold tracking-wide text-[var(--navy)]">AVANT DU CAR · CHAUFFEUR</div>
+          {groupSeatsYutong(seats).map((row) => (
+            <div key={row.rowNumber} className="grid grid-cols-[1fr_1fr_24px_1fr_1fr] gap-2">
+              {row.left.map(cell)}
+              {Array.from({ length: 2 - row.left.length }).map((_, i) => <div key={`g${i}`} />)}
+              {row.aisleExtra ? cell(row.aisleExtra) : <div aria-hidden="true" />}
+              {row.right.map(cell)}
+              {Array.from({ length: 2 - row.right.length }).map((_, i) => <div key={`d${i}`} />)}
+            </div>
+          ))}
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
