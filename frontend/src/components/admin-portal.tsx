@@ -1397,12 +1397,15 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
 
   // Vente faite par erreur, payée en espèces : billet annulé et montant retiré des espèces de l'agent (sale_void.py).
   async function voidSale(ticket: Ticket) {
-    const note = window.prompt(`Vente par erreur : annuler le billet ${ticket.reference} (${ticket.passenger_name}) ? La place sera libérée et le montant retiré des espèces de l’agent qui l’a vendu. Indiquez le motif :`)?.trim();
+    const question = ticket.status === "CANCELLED"
+      ? `Billet ${ticket.reference} (${ticket.passenger_name}) déjà annulé : retirer son montant des espèces de l’agent qui l’a vendu (vente par erreur, aucun argent gardé) ? Indiquez le motif :`
+      : `Vente par erreur : annuler le billet ${ticket.reference} (${ticket.passenger_name}) ? La place sera libérée et le montant retiré des espèces de l’agent qui l’a vendu. Indiquez le motif :`;
+    const note = window.prompt(question)?.trim();
     if (!note) return;
     setBusy(true);
     try {
       await apiFetch("/staff/sales/void/", { method: "POST", body: JSON.stringify({ ticket: ticket.id, note }) });
-      feedback.success(`Billet ${ticket.reference} annulé, montant retiré des espèces de l’agent.`);
+      feedback.success(ticket.status === "CANCELLED" ? `Montant du billet ${ticket.reference} retiré des espèces de l’agent.` : `Billet ${ticket.reference} annulé, montant retiré des espèces de l’agent.`);
       await load();
     } catch (reason) { feedback.failure(reason, "Le billet n’a pas été annulé."); }
     finally { setBusy(false); }
@@ -1470,6 +1473,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 <a className="secondary-button" href={`/t/${encodeURIComponent(ticket.reference)}`} target="_blank" rel="noreferrer">Voir</a>
                 {["HELD", "PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void cancel(ticket)}>Annuler</button>}
                 {["PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Vente par erreur</button>}
+                {ticket.status === "CANCELLED" && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Retirer l’encaissement</button>}
                 <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
               </li>
             ))}

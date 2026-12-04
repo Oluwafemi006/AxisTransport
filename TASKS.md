@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| /admin « Billets » : « Retirer l’encaissement » d'un billet déjà annulé (vente par erreur, espèces) | `cc/encaissement-billet-annule` | Claude Code | à valider par Eddy |
 | Pages publiques : durée de conservation « aucune fixée pour l'instant » à la place de « À CONFIRMER » | `cc/conservation-sans-duree` | Claude Code | à valider par Eddy |
 | Suppression de compte sans l'application : bouton « Supprimer mon compte maintenant » sur /suppression-compte, formulaire /supprimer-mon-compte (téléphone + mot de passe) | `cc/suppression-compte-formulaire` | Claude Code | à valider par Eddy |
 | Sièges en trop sur les départs à venir (car passé de 45 à 43 places) : commande `remove_extra_seats` (liste, puis `--apply`) | `cc/sieges-en-trop` | Claude Code | à valider par Eddy |
