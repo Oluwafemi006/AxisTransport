@@ -30,6 +30,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
 from . import cash_closing, email_verification, password_reset, reporting
+from .sale_void import can_void, void_sale_ticket
 from .phone import normalize_benin_phone
 from .models import (
     RentalChange,
@@ -3057,8 +3058,22 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                 "sold_at": ticket.booking.created_at,
                 "sold_by_name": (seller.get_full_name() or seller.username) if seller else "",
                 "public_url": public_ticket_url(ticket),
+                # Bouton « Annuler (erreur) » : indication seulement, le serveur redécide à l'annulation.
+                "can_void": can_void(ticket, request.user),
             })
         return Response(rows)
+
+    @action(detail=False, methods=["post"], url_path="void")
+    def void(self, request):
+        """Vente faite par erreur, payée en espèces : billet annulé, place libérée, espèces retirées (sale_void.py)."""
+        ticket_id = str(request.data.get("ticket", "")).strip()
+        if not ticket_id.isdigit():
+            raise ValidationError({"ticket": "Billet introuvable."})
+        try:
+            ticket = void_sale_ticket(int(ticket_id), actor=request.user, note=request.data.get("note", ""))
+        except DjangoValidationError as exc:
+            raise service_validation_error(exc)
+        return Response({"id": ticket.pk, "reference": ticket.reference, "status": ticket.status, "status_display": ticket.get_status_display()})
 
     @action(detail=False, methods=["get"])
     def summary(self, request):

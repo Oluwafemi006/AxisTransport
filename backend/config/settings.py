@@ -235,6 +235,9 @@ AXIS_PASSWORD_LINK_HOURS = int(os.environ.get("AXIS_PASSWORD_LINK_HOURS", "24"))
 AXIS_BOOKING_MAX_HELD = int(os.environ.get("AXIS_BOOKING_MAX_HELD", "2"))
 AXIS_BOOKING_MAX_HELD_SEATS = int(os.environ.get("AXIS_BOOKING_MAX_HELD_SEATS", "8"))
 
+# Vente faite par erreur : le vendeur peut l'annuler pendant ce nombre de minutes (espèces seulement).
+AXIS_SALE_VOID_MINUTES = int(os.environ.get("AXIS_SALE_VOID_MINUTES", "15"))
+
 # ─── Durcissement ────────────────────────────────────────────────────────────
 # Taille d'une requête hors fichiers (formulaires, JSON) ; les fichiers sont aussi bornés par Caddy (request_body).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440  # 2,5 Mo (valeur Django par défaut, écrite pour être visible)

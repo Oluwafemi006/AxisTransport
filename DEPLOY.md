@@ -66,6 +66,7 @@ Points d'attention :
 | `AXIS_EMAIL_CODE_RATE` | Codes de vérification de l'e-mail envoyés par compte. | `5/hour` (proposition) |
 | `AXIS_COUNTER_TICKET_SEARCH_RATE` | Recherches de billet par agent du guichet. | `60/hour` (proposition) |
 | `AXIS_PARCEL_SEARCH_RATE` | Recherches de colis par agent du guichet. | `120/hour` (proposition) |
+| `AXIS_SALE_VOID_MINUTES` | Minutes pendant lesquelles un agent peut annuler sa propre vente faite par erreur (espèces seulement ; l'administrateur, sans délai). | `15` (proposé à Eddy le 04/12/2026) |
 | `AXIS_PASSWORD_RESET_CONFIRM_RATE` | Mot de passe oublié : saisies du code par adresse IP. | `30/hour` (proposition) |
 
 **Limite de connexion : fonctionnement et seuils proposés** (propositions techniques, pas des règles de la direction ; modifiables par les variables ci-dessus) :

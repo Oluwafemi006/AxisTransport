@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, type NoticeState, SectionHeading, StatusBadge, ticketTone } from "./ui";
 import { apiFetch, money } from "@/lib/api";
+import { actionErrorText } from "@/lib/portal-rules";
 import { soldTicketWhatsappHref } from "@/lib/portal-rules";
 import type { SoldTicket } from "@/lib/types";
+
+// Prévient « Ma journée » qu'une vente a changé (annulation), pour recalculer les espèces à remettre.
+const SALES_CHANGED = "axis-sales-changed";
 
 type DaySummary = { ticket_cash_fcfa: number; report_cash_fcfa: number; parcel_cash_fcfa: number; sold_tickets: number; parcels: number; cash_fcfa: number; mobile_money_fcfa: number; scanned_tickets: number };
 
@@ -17,6 +21,11 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
     catch { setFailed(true); }
   }, []);
   useEffect(() => { void load(); }, [load, refreshKey]);
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(SALES_CHANGED, reload);
+    return () => window.removeEventListener(SALES_CHANGED, reload);
+  }, [load]);
 
   const tiles: [string, string][] = data ? [
     ["Billets vendus", String(data.sold_tickets)],
@@ -52,6 +61,7 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
 export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
   const [rows, setRows] = useState<SoldTicket[] | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
+  const [voiding, setVoiding] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -65,10 +75,26 @@ export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
 
   useEffect(() => { void load(); }, [load, refreshKey]);
 
+  // Vente faite par erreur (espèces) : billet annulé, place libérée, montant retiré des espèces à remettre.
+  async function voidSale(row: SoldTicket) {
+    const note = window.prompt(`Annuler le billet ${row.reference} (${row.passenger_name}) vendu par erreur ? La place sera libérée et le montant retiré de vos espèces. Indiquez le motif :`)?.trim();
+    if (!note) return;
+    setVoiding(row.id);
+    try {
+      await apiFetch("/staff/sales/void/", { method: "POST", body: JSON.stringify({ ticket: row.id, note }) });
+      setNotice({ text: `Billet ${row.reference} annulé. La place est de nouveau en vente.`, tone: "ok" });
+      window.dispatchEvent(new Event(SALES_CHANGED));
+      await load();
+    } catch (reason) {
+      setNotice({ text: actionErrorText(reason, "Le billet n’a pas été annulé."), tone: "error" });
+    } finally { setVoiding(null); }
+  }
+
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
     <section className="card mt-5">
-      <SectionHeading eyebrow="Lecture seule" title="Billets vendus aujourd’hui" />
+      <SectionHeading eyebrow="Mes ventes" title="Billets vendus aujourd’hui" />
+      <p className="mb-3 text-sm text-slate-600">Vente faite par erreur, payée en espèces : « Annuler (erreur) » reste possible quelques minutes après la vente. Ensuite, seul l’administrateur peut l’annuler.</p>
       <button className="secondary-button mb-3" onClick={() => void load()}>Actualiser</button>
       {rows === null ? <Loading /> : rows.length === 0 ? <EmptyState title="Aucun billet vendu" text="Les billets vendus aujourd’hui apparaîtront ici." /> : (
         <ul className="space-y-2">
@@ -88,6 +114,7 @@ export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a className="secondary-button" href={link} target="_blank" rel="noreferrer">Ouvrir le billet</a>
                   <a className="primary-button" href={soldTicketWhatsappHref(row, link)} target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp</a>
+                  {row.can_void && <button type="button" className="secondary-button text-red-700" disabled={voiding !== null} onClick={() => void voidSale(row)}>{voiding === row.id ? "Annulation…" : "Annuler (erreur)"}</button>}
                 </div>
               </li>
             );
