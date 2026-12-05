@@ -81,3 +81,10 @@ test("page de retour rechargée : le dernier résultat final récent est réaffi
   assert.equal(sale.recentFinalResult(null, now), null);
   assert.deepEqual(sale.parseSaleResult(JSON.stringify(paid)), paid);
 });
+
+test("message après vente : toutes les références quand il y a plusieurs billets", () => {
+  assert.equal(sale.issuedTicketsText([{ reference: "AX-TEST-1" }]), "Billet AX-TEST-1 émis.");
+  assert.equal(sale.issuedTicketsText([{ reference: "AX-TEST-1" }, { reference: "AX-TEST-2" }]), "2 billets émis : AX-TEST-1, AX-TEST-2.");
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  assert.doesNotMatch(admin, /tickets\[0\]\?\.reference \?\? ""\} émis/);
+});

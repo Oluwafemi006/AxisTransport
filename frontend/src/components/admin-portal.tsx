@@ -25,7 +25,7 @@ const emptyHeadline: Headline = { tickets_sold: 0, tickets_scanned: 0, tickets_r
 import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
-import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
+import { SALE_RESULT_KEY, clearPendingSale, issuedTicketsText, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
 import { PHONE_COUNTRY_CODES, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
@@ -1012,7 +1012,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       const opened = payload.booking.status === "HELD" && sendPaymentTab(tab, payload.checkout?.payment_url);
       if (!opened) sendPaymentTab(tab, null);
       if (payload.payment_error) feedback.failure(null, `Le paiement n’a pas pu démarrer : ${payload.payment_error}`);
-      else if (payload.booking.status === "CONFIRMED") { feedback.success(`Billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`); setWhatsapp(phone.trim()); clearForm(); }
+      else if (payload.booking.status === "CONFIRMED") { feedback.success(issuedTicketsText(payload.booking.tickets)); setWhatsapp(phone.trim()); clearForm(); }
       else if (opened) feedback.info("Page de paiement ouverte. Le paiement est vérifié quand vous revenez sur cette fenêtre.");
       // Onglet bloqué par le navigateur : le bouton « Ouvrir la page de paiement » de la vente en cours reste là.
       else if (payload.checkout?.payment_url) feedback.info("Paiement demandé : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
@@ -1039,7 +1039,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       setResult({ ...payload, checkout: payload.booking.status === "CONFIRMED" ? null : result.checkout });
       if (payload.booking.status === "CONFIRMED") {
         clearPendingSale(payload.booking.id);
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         setWhatsapp(phone.trim()); clearForm(); await Promise.all([refreshAfterSale(), loadPendingSales()]);
       }
     } catch (reason) {
@@ -1093,7 +1093,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
         clearPendingSale(payload.booking.id);
         setResult({ ...payload, checkout: null });
         setWhatsapp(payload.booking.tickets[0]?.passenger_phone ?? "");
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         await Promise.all([refreshAfterSale(), loadPendingSales()]);
       } else {
         const local = loadPendingSale();
