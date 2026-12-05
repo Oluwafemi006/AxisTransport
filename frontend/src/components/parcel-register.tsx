@@ -68,8 +68,11 @@ export function ParcelRegister() {
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [photos]);
   function addPhotos(files: FileList | null) {
-    if (!files?.length) return;
-    setPhotos((current) => [...current, ...Array.from(files)].slice(0, 3));
+    // Copie immédiate : le champ est vidé juste après (pour reprendre la même photo), ce qui vide aussi cette
+    // liste ; lue plus tard par setPhotos, elle était vide et la photo disparaissait (constaté le 05/12/2026).
+    const picked = Array.from(files ?? []);
+    if (!picked.length) return;
+    setPhotos((current) => [...current, ...picked].slice(0, 3));
   }
 
   // Un bouton par mode : le premier moyen en ligne actif, et le premier moyen hors ligne (espèces).
