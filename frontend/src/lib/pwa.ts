@@ -1,4 +1,5 @@
 // PWA par espace et paiement Mobile Money embarqué (FedaPay Checkout.js).
+import { staffPrefixOf } from "./staff-path";
 // Les règles pures (sans navigateur) sont testées par tests/pwa.test.mjs ; le reste touche au DOM.
 
 // Clé publique FedaPay, lue à la compilation du site (NEXT_PUBLIC_*). Vide = paiement par redirection.
@@ -12,9 +13,10 @@ export const PAYMENT_EMBEDDED_UNAVAILABLE_MESSAGE = "Redirection vers la page de
 // Espaces installables séparément : chaque portail déclare son manifeste et sa portée.
 export const SPACES = {
   client: { scope: "/", manifest: "/manifest.webmanifest" },
-  admin: { scope: "/admin", manifest: "/manifest-admin.webmanifest" },
-  guichet: { scope: "/guichet", manifest: "/manifest-guichet.webmanifest" },
-  controleur: { scope: "/controleur", manifest: "/manifest-controleur.webmanifest" },
+  // Espaces du personnel : sous leur adresse, précédée du code secret quand les adresses sont masquées.
+  admin: { scope: "/admin", manifest: "/admin/manifest.webmanifest" },
+  guichet: { scope: "/guichet", manifest: "/guichet/manifest.webmanifest" },
+  controleur: { scope: "/controleur", manifest: "/controleur/manifest.webmanifest" },
 } as const;
 
 type CheckoutLike = { transaction_id: string; payment_url: string | null; simulated: boolean };
@@ -119,7 +121,14 @@ export async function registerControllerServiceWorker(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   await unregisterLegacyServiceWorkers();
   try {
-    await navigator.serviceWorker.register("/sw.js", { scope: SPACES.controleur.scope });
+    const scope = `${staffPrefixOf(window.location.pathname)}${SPACES.controleur.scope}`;
+    // Adresse masquée : l'ancien service worker de « /controleur » (adresse simple) est retiré.
+    if (scope !== SPACES.controleur.scope) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      const plain = `${window.location.origin}${SPACES.controleur.scope}`;
+      await Promise.all(registrations.filter((item) => item.scope === plain).map((item) => item.unregister()));
+    }
+    await navigator.serviceWorker.register("/sw.js", { scope });
   } catch {
     // Hors ligne indisponible : le contrôle reste possible en ligne.
   }

@@ -3,6 +3,7 @@
 import { ForcedPasswordChange } from "./forced-password-change";
 import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { Brand } from "./brand";
 import { actionErrorText, staffSpaceHome } from "@/lib/portal-rules";
 import type { User } from "@/lib/types";
@@ -224,5 +225,9 @@ export function AccessDenied({ area }: { area: string }) {
 // Logo des portails du personnel : ramène à l'accueil de l'espace en cours, pas au site client
 // (depuis une application installée, « / » sortirait de l'espace).
 function StaffBrand() {
-  return <Brand href={staffSpaceHome(usePathname() ?? "/")} />;
+  const prefix = useStaffPrefix();
+  const pathname = usePathname() ?? "/";
+  const plain = prefix && pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
+  const home = staffSpaceHome(plain);
+  return <Brand href={home === "/" ? "/" : `${prefix}${home}`} />;
 }

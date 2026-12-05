@@ -1,5 +1,6 @@
 "use client";
 
+import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Brand } from "@/components/brand";
@@ -8,6 +9,7 @@ import type { ParcelReceipt } from "@/lib/types";
 
 // Ticket colis remis à l'expéditeur : imprimé à l'agence, ou enregistré en PDF depuis la fenêtre d'impression.
 export function ParcelTicket({ id }: { id: string }) {
+  const prefix = useStaffPrefix();
   const [receipt, setReceipt] = useState<ParcelReceipt | null>(null);
   const [error, setError] = useState("");
 
@@ -36,7 +38,7 @@ export function ParcelTicket({ id }: { id: string }) {
     <main className="mx-auto w-full max-w-md px-4 py-6 print:p-0">
       <div className="mb-4 flex gap-2 print:hidden">
         <button type="button" className="primary-button flex-1" onClick={() => window.print()}>Imprimer ou enregistrer en PDF</button>
-        <a className="secondary-button" href="/guichet">Retour</a>
+        <a className="secondary-button" href={`${prefix}/guichet`}>Retour</a>
       </div>
       <article className="rounded-[14px] border border-[var(--line)] bg-white p-5">
         <div className="mb-3 flex items-center justify-between gap-3"><Brand /><span className={receipt.paid ? "badge badge-green" : "badge badge-amber"}>{receipt.paid ? "Payé" : "Non payé"}</span></div>

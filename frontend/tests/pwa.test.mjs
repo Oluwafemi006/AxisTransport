@@ -8,10 +8,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(path.join(here, "../src/lib/pwa.ts"), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } });
-const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-pwa-")), "pwa.mjs");
-writeFileSync(compiled, outputText);
+// pwa.ts importe staff-path.ts (préfixe des adresses masquées) : les deux sont compilés côte à côte.
+const dir = mkdtempSync(path.join(tmpdir(), "axis-pwa-"));
+const compile = (name) => ts.transpileModule(readFileSync(path.join(here, `../src/lib/${name}.ts`), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText;
+writeFileSync(path.join(dir, "staff-path.mjs"), compile("staff-path"));
+const compiled = path.join(dir, "pwa.mjs");
+writeFileSync(compiled, compile("pwa").replace('from "./staff-path"', 'from "./staff-path.mjs"'));
 const { SPACES, embeddedPaymentAvailable, paymentDialogOutcome, legacyServiceWorkerScopes, shouldAutoVerify } = await import(pathToFileURL(compiled).href);
 
 const fedapay = { transaction_id: "123456", payment_url: "https://exemple.test/paiement/TEST", simulated: false };
@@ -47,15 +49,18 @@ test("vérification automatique : la première fois, puis au plus toutes les 5 s
   assert.equal(shouldAutoVerify(1000, 6000), true);
 });
 
-test("manifestes : un par espace, portée = démarrage = identifiant, mêmes icônes", () => {
-  const expected = { client: "/", admin: "/admin", guichet: "/guichet", controleur: "/controleur" };
-  for (const [space, scope] of Object.entries(expected)) {
+// Modifié le 05/12/2026 (adresses du personnel masquées) : les manifestes du personnel sont sous l'adresse de leur
+// espace, avec une portée relative (« ../guichet ») valable avec ou sans code secret ; le client ne change pas.
+test("manifestes : un par espace, portée = démarrage, mêmes icônes", () => {
+  const expected = { client: ["/", "/"], admin: ["/admin", "../admin"], guichet: ["/guichet", "../guichet"], controleur: ["/controleur", "../controleur"] };
+  for (const [space, [scope, relative]] of Object.entries(expected)) {
     assert.equal(SPACES[space].scope, scope);
+    if (space !== "client") assert.equal(SPACES[space].manifest, `${scope}/manifest.webmanifest`, space);
     const file = path.join(here, "../public", SPACES[space].manifest.replace(/^\//, ""));
     const manifest = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(manifest.scope, scope, space);
-    assert.equal(manifest.start_url, scope, space);
-    assert.equal(manifest.id, scope, space);
+    assert.equal(manifest.scope, relative, space);
+    assert.equal(manifest.start_url, relative, space);
+    if (space === "client") assert.equal(manifest.id, scope, space);
     assert.equal(manifest.display, "standalone", space);
     assert.equal(manifest.lang, "fr", space);
     assert.deepEqual(manifest.icons.map((icon) => icon.src), ["/icon-192.png", "/icon-512.png"], space);
@@ -64,7 +69,8 @@ test("manifestes : un par espace, portée = démarrage = identifiant, mêmes ic�
 
 test("service worker : portée contrôleur, aucun repli vers « / » ni vers une autre page", () => {
   const sw = readFileSync(path.join(here, "../public/sw.js"), "utf8");
-  assert.match(sw, /SCOPE_PATH = "\/controleur"/);
+  // Portée lue à l'enregistrement (« /controleur » ou « /<code>/controleur ») : modifié le 05/12/2026.
+  assert.match(sw, /SCOPE_PATH = new URL\(self\.registration\.scope\)\.pathname/);
   assert.match(sw, /request\.mode === "navigate" && inControllerSpace/);
   assert.doesNotMatch(sw, /SHELL = \[[^\]]*"\/"[,\]]/, "la page d'accueil n'est plus mise en cache");
 });

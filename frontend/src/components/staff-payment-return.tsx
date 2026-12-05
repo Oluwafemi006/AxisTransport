@@ -7,6 +7,7 @@ import {
   loadPendingSale, parseSaleResult, recentFinalResult, staffReturnState, staffSpaceHomePath, type ReturnState, type StaffSpace,
 } from "@/lib/staff-sale";
 import type { Booking } from "@/lib/types";
+import { storedStaffPrefix } from "@/lib/staff-path";
 
 const SPACE_LABELS: Record<StaffSpace, string> = { guichet: "Guichet", controleur: "Contrôle", admin: "Administration" };
 
@@ -20,6 +21,9 @@ export function StaffPaymentReturn({ space }: { space: StaffSpace }) {
   const [reference, setReference] = useState<string | null>(null);
   const [exhausted, setExhausted] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Code secret de l'espace (adresses masquées), gardé par ce navigateur quand l'agent était dans son espace.
+  const [storedPrefix, setStoredPrefix] = useState("");
+  useEffect(() => setStoredPrefix(storedStaffPrefix()), []);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -68,7 +72,7 @@ export function StaffPaymentReturn({ space }: { space: StaffSpace }) {
     return () => { cancelled = true; if (timer.current) window.clearTimeout(timer.current); };
   }, [attempt]);
 
-  const home = staffSpaceHomePath(space);
+  const home = staffSpaceHomePath(space, storedPrefix);
   const label = SPACE_LABELS[space];
   const message = view === "verification"
     ? { title: "Vérification du paiement…", text: "Le serveur interroge le service Mobile Money." }

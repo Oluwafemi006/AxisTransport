@@ -67,6 +67,7 @@ Points d'attention :
 | `AXIS_COUNTER_TICKET_SEARCH_RATE` | Recherches de billet par agent du guichet. | `60/hour` (proposition) |
 | `AXIS_PARCEL_SEARCH_RATE` | Recherches de colis par agent du guichet. | `120/hour` (proposition) |
 | `AXIS_SALE_VOID_MINUTES` | Minutes pendant lesquelles un agent peut annuler sa propre vente faite par erreur (espèces seulement ; l'administrateur, sans délai). | `15` (proposé à Eddy le 04/12/2026) |
+| `AXIS_STAFF_PATH` | Code secret des adresses du personnel (service `frontend`, lu au démarrage) : `/<code>/admin`, `/<code>/guichet`, `/<code>/controleur` ; les adresses simples répondent « Page introuvable ». 16 à 64 lettres, chiffres, `-` ou `_` (sinon ignoré). Générer : `openssl rand -hex 16`. Le changer : modifier `.env.vps` puis `up -d frontend`. À saisir uniquement dans `.env.vps`, jamais dans le dépôt. Cache les adresses seulement : la sécurité reste le compte et le rôle vérifiés par le serveur. | vide (adresses simples) |
 | `AXIS_PASSWORD_RESET_CONFIRM_RATE` | Mot de passe oublié : saisies du code par adresse IP. | `30/hour` (proposition) |
 
 **Limite de connexion : fonctionnement et seuils proposés** (propositions techniques, pas des règles de la direction ; modifiables par les variables ci-dessus) :
