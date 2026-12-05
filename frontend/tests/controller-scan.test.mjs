@@ -53,3 +53,12 @@ test("vente sur un départ déjà parti : information bleue « la vente reste po
   assert.doesNotMatch(line, /notice-error|role="alert"/);
   assert.match(line, /la vente reste possible/);
 });
+
+test("colis : les photos choisies sont copiées avant que le champ soit vidé (sinon aucune photo n'est gardée)", () => {
+  const register = readFileSync(path.join(here, "../src/components/parcel-register.tsx"), "utf8");
+  const fn = register.slice(register.indexOf("function addPhotos("), register.indexOf("// Un bouton par mode"));
+  assert.match(fn, /const picked = Array\.from\(files \?\? \[\]\);/);
+  assert.match(fn, /setPhotos\(\(current\) => \[\.\.\.current, \.\.\.picked\]/);
+  assert.doesNotMatch(fn, /Array\.from\(files\)\]/);
+  assert.match(register, /addPhotos\(e\.target\.files\); e\.target\.value = "";/);
+});
