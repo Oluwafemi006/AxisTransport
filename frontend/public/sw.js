@@ -1,8 +1,8 @@
-// Service worker de l'espace contrôleur seulement (enregistré avec la portée « /controleur »).
+// Service worker de l'espace contrôleur seulement (portée « /controleur », ou « /<code>/controleur » si l'adresse est masquée).
 // Hors ligne, il ne renvoie la page du contrôleur qu'à une navigation de cet espace : jamais à un client ni à un administrateur.
-const CACHE = "axis-controleur-v2";
-const SCOPE_PATH = "/controleur";
-const SHELL = [SCOPE_PATH, "/manifest-controleur.webmanifest", "/icon-192.png", "/icon-512.png"];
+const CACHE = "axis-controleur-v3";
+const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, "");
+const SHELL = [SCOPE_PATH, `${SCOPE_PATH}/manifest.webmanifest`, "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => undefined));

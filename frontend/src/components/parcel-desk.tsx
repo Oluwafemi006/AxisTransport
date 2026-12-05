@@ -1,5 +1,6 @@
 "use client";
 
+import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { LoginCard } from "./login-card";
 import { SelectField } from "./select-field";
@@ -15,6 +16,7 @@ const tones = { waiting: "grey", loaded: "blue", road: "amber", arrived: "green"
 
 // Guichet : où en est un colis, et noter son chargement, son arrivée ou sa remise.
 export function ParcelDesk() {
+  const prefix = useStaffPrefix();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -41,7 +43,7 @@ export function ParcelDesk() {
     <>
       {expired && <SessionExpiredDialog title="Interface guichet" onSuccess={signedIn} />}
       <StaffShell user={user}>
-        <StaffTitle eyebrow="Guichet" title="Rechercher un colis" action={<a className="secondary-button" href="/guichet">Retour au guichet</a>} />
+        <StaffTitle eyebrow="Guichet" title="Rechercher un colis" action={<a className="secondary-button" href={`${prefix}/guichet`}>Retour au guichet</a>} />
         {user ? <ParcelSearch /> : <Loading />}
       </StaffShell>
     </>

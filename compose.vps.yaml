@@ -119,6 +119,10 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL doit être définie dans .env.vps}
         # Clé publique FedaPay (paiement dans la page, PWA). Vide : redirection vers la page FedaPay.
         NEXT_PUBLIC_FEDAPAY_PUBLIC_KEY: ${NEXT_PUBLIC_FEDAPAY_PUBLIC_KEY:-}
+    environment:
+      # Code secret des adresses du personnel (/<code>/admin, /<code>/guichet, /<code>/controleur), lu au démarrage :
+      # le changer demande seulement `up -d`, sans reconstruire. Vide : adresses simples, comme avant.
+      AXIS_STAFF_PATH: ${AXIS_STAFF_PATH:-}
     restart: unless-stopped
     depends_on:
       - backend

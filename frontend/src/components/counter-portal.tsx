@@ -1,5 +1,6 @@
 "use client";
 
+import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { useCallback, useEffect, useState } from "react";
 import { CounterPanel } from "./admin-portal";
 import { TicketFinder } from "./ticket-finder";
@@ -82,6 +83,7 @@ const COUNTER_TITLES: Record<(typeof COUNTER_PAGES)[number], string> = {
 // Accueil du guichet : vendre un billet ou enregistrer un colis ; le reste en actions secondaires.
 function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
   const [page, go] = useStaffPage(COUNTER_PAGES);
+  const prefix = useStaffPrefix();
   // Vente Mobile Money laissée en attente (retour de la page de paiement) : on la propose dès l'accueil.
   const [pendingSale, setPendingSale] = useState(false);
   useEffect(() => { setPendingSale(Boolean(loadPendingSale())); }, [page]);
@@ -99,7 +101,7 @@ function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
           { key: "vente", main: true, title: "Vendre un billet", text: "Trajet, départ, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
           { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
           { key: "manifeste", title: "Manifeste", text: "Passagers de chaque départ, montées, places libres.", icon: <BusIcon />, onOpen: () => go("manifeste") },
-          { key: "recherche", title: "Rechercher un colis", text: "Où en est un colis : arrivé, retiré…", icon: <PackageIcon />, onOpen: () => undefined, href: "/guichet/colis" },
+          { key: "recherche", title: "Rechercher un colis", text: "Où en est un colis : arrivé, retiré…", icon: <PackageIcon />, onOpen: () => undefined, href: `${prefix}/guichet/colis` },
           { key: "billet", title: "Retrouver un billet", text: "Par référence ou téléphone.", icon: <TicketIcon />, onOpen: () => go("billet") },
           { key: "colis-enregistres", title: "Colis enregistrés", text: "Prix, encaissement, ticket colis.", icon: <PackageIcon />, onOpen: () => go("colis-enregistres") },
           { key: "jour", title: "Ventes du jour", text: "Total encaissé, billets vendus, montées.", icon: <BusIcon />, onOpen: () => go("jour") },
@@ -125,6 +127,7 @@ function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
 
 // Colis enregistrés : le prix de base vient du serveur, l'agence le change pour un gros colis.
 function ParcelPrices() {
+  const prefix = useStaffPrefix();
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -209,7 +212,7 @@ function ParcelPrices() {
                 )) : <span className="text-sm text-slate-500">Fixez le prix avant d’encaisser.</span>}
                 {!parcel.paid && checkouts[parcel.id] && <a className="secondary-button" href={checkouts[parcel.id]} target="_blank" rel="noreferrer">Ouvrir la page de paiement</a>}
                 {!parcel.paid && checkouts[parcel.id] && <button type="button" className="primary-button" disabled={busyId === parcel.id} onClick={() => void verify(parcel)}>Vérifier le paiement</button>}
-                <a className="text-button" href={`/guichet/colis/${parcel.id}`} target="_blank" rel="noreferrer">Ticket colis</a>
+                <a className="text-button" href={`${prefix}/guichet/colis/${parcel.id}`} target="_blank" rel="noreferrer">Ticket colis</a>
               </div>
             </li>
           ))}

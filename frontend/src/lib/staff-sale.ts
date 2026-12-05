@@ -10,8 +10,9 @@ export function isStaffSpace(value: unknown): value is StaffSpace {
 }
 
 // Accueil de chaque espace : la page où l'agent revient après une vente.
-export function staffSpaceHomePath(space: StaffSpace): string {
-  return `/${space}`;
+// `prefix` : code secret des adresses masquées (« /<code> »), gardé par le navigateur de l'agent.
+export function staffSpaceHomePath(space: StaffSpace, prefix = ""): string {
+  return `${prefix}/${space}`;
 }
 
 export type ReturnState = "attente" | "paye" | "echoue" | "expire";
