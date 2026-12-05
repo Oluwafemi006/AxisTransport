@@ -108,6 +108,12 @@ def _fedapay_request(method, path, *, payload=None):
     if response.status_code == 429 or response.status_code >= 500:
         raise ProviderUnavailable("Le service Mobile Money est momentanément indisponible. Réessayez dans un instant.")
     if response.status_code != 200:
+        # Raison du refus gardée dans le journal du serveur (jamais montrée à l'utilisateur) :
+        # sans elle, impossible de savoir si c'est la clé, le compte ou une valeur envoyée.
+        logger.warning(
+            "Refus du service de paiement : %s %s -> HTTP %s : %s",
+            method, path.split("?")[0], response.status_code, (response.text or "")[:500],
+        )
         raise ValidationError("Le paiement Mobile Money a été refusé par le service de paiement.")
     try:
         data = response.json()
