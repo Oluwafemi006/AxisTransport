@@ -574,3 +574,9 @@ export function sendPaymentTab(tab: PaymentTab | null, url: string | null | unde
   tab.location.href = url;
   return true;
 }
+
+// Colis non payé : le serveur n'envoie pas son numéro de suivi. Libellé affiché à la place.
+export const UNPAID_PARCEL_LABEL = "Colis non payé (numéro après paiement)";
+export function parcelNumber(trackingNumber: string | null | undefined): string {
+  return trackingNumber || UNPAID_PARCEL_LABEL;
+}

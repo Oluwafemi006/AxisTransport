@@ -21,6 +21,8 @@ export function ParcelTicket({ id }: { id: string }) {
 
   if (error) return <main className="wrap py-10"><p className="notice notice-error">{error}</p></main>;
   if (!receipt) return <main className="wrap py-10"><p>Chargement du ticket…</p></main>;
+  // Pas de ticket imprimable avant paiement : le serveur n'envoie pas encore le numéro de suivi.
+  if (!receipt.paid || !receipt.tracking_number) return <main className="wrap py-10"><p className="notice notice-info" role="status">Colis non payé : le ticket et le numéro de suivi sont disponibles après le paiement.</p><a className="secondary-button mt-4 inline-block" href={`${prefix}/guichet`}>Retour</a></main>;
 
   const rows: Array<[string, string]> = [
     ["Numéro de suivi", receipt.tracking_number],

@@ -8,6 +8,7 @@ import uuid
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from . import payments
@@ -19,6 +20,30 @@ STAFF_ROLES = {User.Role.COUNTER, User.Role.CONTROLLER, User.Role.ADMIN}
 
 def is_paid(parcel):
     return parcel.transactions.filter(status=Transaction.Status.SUCCEEDED).exists()
+
+
+# Règle de l'agence : sans paiement confirmé, le colis n'a ni numéro, ni photo visibles, n'est pas compté
+# et n'avance pas. Le numéro existe en base (lien avec le paiement) mais n'est jamais envoyé avant.
+UNPAID_MESSAGE = "Colis non payé : encaissez-le d'abord. Son numéro de suivi apparaît après le paiement."
+
+
+def paid_condition(prefix=""):
+    """Condition « colis payé » pour un filtre (prefix : chemin vers le colis, ex. « parcel__ »)."""
+    return Exists(Transaction.objects.filter(parcel=OuterRef(f"{prefix}pk"), status=Transaction.Status.SUCCEEDED))
+
+
+def only_paid(queryset, prefix=""):
+    return queryset.filter(paid_condition(prefix))
+
+
+def require_paid(parcel):
+    if not is_paid(parcel):
+        raise ValidationError(UNPAID_MESSAGE)
+
+
+def visible_number(parcel, paid=None):
+    """Numéro de suivi montré : vide tant que le colis n'est pas payé."""
+    return parcel.tracking_number if (is_paid(parcel) if paid is None else paid) else ""
 
 
 def _check_payable(parcel):
@@ -60,10 +85,10 @@ def start_mobile_money(parcel, *, payment_method, actor):
     if not settings.FEDAPAY_SECRET_KEY:
         raise ValidationError("Le paiement Mobile Money n'est pas disponible pour le moment.")
     data = payments._fedapay_create_transaction({
-        "description": f"Colis Axis Transport {parcel.tracking_number}",
+        "description": f"Colis Axis Transport n° {parcel.pk}",
         "amount": int(parcel.amount),
         "currency": {"iso": "XOF"},
-        "custom_metadata": {"parcel_id": parcel.pk, "parcel_reference": parcel.tracking_number},
+        "custom_metadata": {"parcel_id": parcel.pk},
     })
     if not data.get("id") or not data.get("payment_url"):
         raise ValidationError("Le service Mobile Money n'a pas ouvert de page de paiement. Réessayez.")
@@ -101,7 +126,7 @@ def receipt(parcel):
     paid = parcel.transactions.filter(status=Transaction.Status.SUCCEEDED).select_related("payment_method").first()
     return {
         "title": "Ticket colis",
-        "tracking_number": parcel.tracking_number,
+        "tracking_number": parcel.tracking_number if paid is not None else "",
         "origin": parcel.origin.name,
         "destination": parcel.destination.name,
         "sender_name": parcel.sender_name,

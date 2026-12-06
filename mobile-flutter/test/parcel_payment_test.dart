@@ -60,6 +60,11 @@ class _PayApi extends ApiClient {
     paid.add([parcelId, paymentMethodId]);
     return {
       'checkout': checkoutUrl == null ? null : {'payment_url': checkoutUrl},
+      // Reçu du serveur : le numéro de suivi n'y figure qu'une fois le colis payé.
+      'receipt': {
+        'paid': checkoutUrl == null,
+        'tracking_number': checkoutUrl == null ? 'TEST-COLIS-2' : '',
+      },
     };
   }
 
@@ -143,15 +148,18 @@ Future<void> _registerParcel(
 void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
 
-  testWidgets('Espèces : le récapitulatif vaut attestation, le colis est encaissé sans second clic', (tester) async {
-    final api = _PayApi(methods: const [_cash, _momo]);
-    await _registerParcel(tester, api);
-    expect(find.text('Oui, reçues'), findsNothing);
-    expect(api.paid, [
-      [77, 1],
-    ]);
-    expect(find.byKey(const Key('parcel-paid')), findsOneWidget);
-  });
+  testWidgets(
+    'Espèces : le récapitulatif vaut attestation, le colis est encaissé sans second clic',
+    (tester) async {
+      final api = _PayApi(methods: const [_cash, _momo]);
+      await _registerParcel(tester, api);
+      expect(find.text('Oui, reçues'), findsNothing);
+      expect(api.paid, [
+        [77, 1],
+      ]);
+      expect(find.byKey(const Key('parcel-paid')), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'Mobile Money : la demande part, puis « Vérifier le paiement » confirme',
@@ -203,4 +211,28 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Paiement échoué : ni numéro de suivi ni partage, même si un ancien serveur l’envoie',
+    (tester) async {
+      final api = _PayApi(
+        methods: const [_cash, _momo],
+        payError: 'TEST paiement refusé.',
+      );
+      await _registerParcel(tester, api, mobileMoney: true);
+      expect(find.text('TEST-COLIS-2'), findsNothing);
+      expect(find.byKey(const Key('parcel-share')), findsNothing);
+      expect(find.byKey(const Key('parcel-code-pending')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Espèces encaissées : le numéro du reçu s’affiche et se partage',
+    (tester) async {
+      final api = _PayApi(methods: const [_cash, _momo]);
+      await _registerParcel(tester, api);
+      expect(find.text('TEST-COLIS-2'), findsOneWidget);
+      expect(find.byKey(const Key('parcel-share')), findsOneWidget);
+    },
+  );
 }

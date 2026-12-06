@@ -29,7 +29,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
-from . import cash_closing, email_verification, password_reset, reporting
+from . import cash_closing, email_verification, parcel_payments, password_reset, reporting
+from django.http import Http404
 from .sale_void import can_void, void_sale_ticket
 from .phone import normalize_benin_phone
 from .models import (
@@ -100,6 +101,7 @@ from .serializers import (
     PublicFeatureFlagSerializer,
     PublicPaymentMethodSerializer,
     PublicTicketDetailSerializer,
+    ticket_is_unpaid,
     PublicVehicleSerializer,
     RentalBookingSerializer,
     RentalZoneSerializer,
@@ -281,7 +283,8 @@ class ParcelTrackingView(APIView):
             .filter(tracking_number__iexact=code)
             .first()
         )
-        if not parcel:
+        # Colis non payé : même réponse qu'un code inconnu.
+        if not parcel or not parcel_payments.is_paid(parcel):
             return Response({"detail": "Aucun colis ne correspond à ce code."}, status=status.HTTP_404_NOT_FOUND)
         # Colis annulé : aucune étape n'est en cours (il n'appartient à aucune étape du suivi).
         current = next(
@@ -2280,6 +2283,8 @@ class ParcelViewSet(viewsets.ModelViewSet):
                 raise PermissionDenied("Seul un administrateur peut annuler un colis.")
             if not str(request.data.get("note", "")).strip():
                 raise ValidationError({"note": "Indiquez le motif de l'annulation."})
+        elif not parcel_payments.is_paid(parcel):
+            raise ValidationError({"detail": parcel_payments.UNPAID_MESSAGE})
         if "trip" in request.data:
             parcel.trip_id = request.data.get("trip")
             parcel.save(update_fields=["trip", "updated_at"])
@@ -2503,7 +2508,7 @@ class DashboardView(APIView):
                     "cancelled_or_refunded": reporting.cancelled_or_refunded_tickets_count(start, end),
                 },
                 "parcels": list(
-                    Parcel.objects.filter(created_at__date__range=(start, end))
+                    parcel_payments.only_paid(Parcel.objects.filter(created_at__date__range=(start, end)))
                     .values("status")
                     .annotate(count=Count("id"))
                     .order_by("status")
@@ -2511,14 +2516,14 @@ class DashboardView(APIView):
                 "parcels_summary": headline["parcels"],
                 # Colis du jour : départ du bus dans la période ; compteur à part pour ceux enregistrés.
                 "parcels_day": {
-                    "departing": Parcel.objects.filter(trip__departure_at__gte=first, trip__departure_at__lt=after)
+                    "departing": parcel_payments.only_paid(Parcel.objects.filter(trip__departure_at__gte=first, trip__departure_at__lt=after))
                     .exclude(status=Parcel.Status.CANCELLED).count(),
-                    "registered": Parcel.objects.filter(created_at__gte=first, created_at__lt=after).count(),
+                    "registered": parcel_payments.only_paid(Parcel.objects.filter(created_at__gte=first, created_at__lt=after)).count(),
                 },
                 # À traiter, quel que soit le jour : jamais masqué par le filtre de date.
                 "to_handle": {
                     "parcels_awaiting_pickup": [
-                        {"id": p.id, "tracking_number": p.tracking_number, "destination": p.destination.name, "status_display": p.get_status_display()}
+                        {"id": p.id, "tracking_number": parcel_payments.visible_number(p), "destination": p.destination.name, "status_display": p.get_status_display()}
                         for p in Parcel.objects.filter(status__in=[Parcel.Status.ARRIVED, Parcel.Status.READY_FOR_PICKUP])
                         .select_related("destination").order_by("updated_at")[:20]
                     ],
@@ -2920,7 +2925,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         ids = ParcelStatusHistory.objects.filter(
             changed_by=request.user, to_status=Parcel.Status.REGISTERED
         ).values("parcel_id")
-        rows = Parcel.objects.filter(pk__in=ids).select_related("origin", "destination").prefetch_related("photos")[:50]
+        rows = parcel_payments.only_paid(Parcel.objects.filter(pk__in=ids)).select_related("origin", "destination").prefetch_related("photos")[:50]
         return Response(
             [
                 {
@@ -2997,7 +3002,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             )
         return Response(
             # « id » : l'application en a besoin pour encaisser le colis (/parcels/<id>/pay/).
-            {"id": parcel.pk, "tracking_number": parcel.tracking_number, "amount": parcel.amount, "photos": [url for url, _ in stored]},
+            # Numéro et photos : envoyés seulement après paiement (reçu de /pay/ ou /verify/).
+            {"id": parcel.pk, "tracking_number": "", "amount": parcel.amount, "photos": [], "paid": False},
             status=status.HTTP_201_CREATED,
         )
 
@@ -3093,9 +3099,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                     controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
                 ).count(),
                 "sold_tickets": sold.values("ticket").distinct().count(),
-                "parcels": ParcelStatusHistory.objects.filter(
+                "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
                     changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
-                ).count(),
+                ), prefix="parcel__").count(),
                 "cash_fcfa": cash["total_fcfa"],
                 "ticket_cash_fcfa": cash["tickets_fcfa"],
                 "report_cash_fcfa": cash["reports_fcfa"],
@@ -3281,6 +3287,9 @@ class PublicTicketDetailView(APIView):
             ),
             reference__iexact=reference.strip()
         )
+        # Billet jamais payé : même réponse qu'une référence inconnue.
+        if ticket_is_unpaid(ticket):
+            raise Http404
         serializer = PublicTicketDetailSerializer(ticket, context={"request": request})
         return Response(serializer.data)
 

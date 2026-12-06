@@ -14,7 +14,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
 const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
-  segmentPriceLines, tomorrowAlert,
+  segmentPriceLines, tomorrowAlert, parcelNumber,
 } = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
@@ -481,4 +481,14 @@ test("paiement Mobile Money : onglet ouvert au clic, envoyé vers la page, ferm�
   // Onglet bloqué par le navigateur : rien n'est ouvert, le bouton de secours reste.
   assert.equal(reservePaymentTab(() => null), null);
   assert.equal(sendPaymentTab(null, "https://paiement.test/TEST"), false);
+});
+
+test("colis non payé : aucun numéro affiché, ni à l'écran ni sur le ticket imprimable", () => {
+  assert.equal(parcelNumber("AX-COL-TEST1"), "AX-COL-TEST1");
+  assert.equal(parcelNumber(""), "Colis non payé (numéro après paiement)");
+  const register = readFileSync(path.join(here, "../src/components/parcel-register.tsx"), "utf8");
+  assert.doesNotMatch(register, /\{created\.tracking_number\}/);
+  assert.match(register, /receipt\?\.paid && receipt\.tracking_number/);
+  const ticket = readFileSync(path.join(here, "../src/app/guichet/colis/[id]/parcel-ticket.tsx"), "utf8");
+  assert.match(ticket, /if \(!receipt\.paid \|\| !receipt\.tracking_number\) return/);
 });
