@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "apps.core",
+    "apps.invoicing",
 ]
 
 MIDDLEWARE = [
@@ -190,6 +191,23 @@ FEDAPAY_CALLBACK_URL = os.environ.get(
 ).strip()
 # Écart maximal accepté entre l'horodatage signé du webhook et l'heure du serveur (0 = pas de contrôle).
 FEDAPAY_WEBHOOK_TOLERANCE_SECONDS = int(os.environ.get("FEDAPAY_WEBHOOK_TOLERANCE_SECONDS", "300"))
+
+# --- Facturation normalisée e-MECeF (DGI Bénin) ---
+# Désactivée par défaut. Serveur de TEST de la DGI par défaut (spécification API v1.0).
+# Le jeton et l'IFU se renseignent uniquement dans l'environnement (.env en local, .env.vps sur le serveur).
+EMECEF_TEST_BASE_URL = "https://developper.impots.bj/sygmef-emcf/api"
+EMECEF_PRODUCTION_BASE_URL = "https://sygmef.impots.bj/emcf/api"
+EMECEF_ENABLED = os.environ.get("EMECEF_ENABLED", "false").lower() == "true"
+EMECEF_BASE_URL = os.environ.get("EMECEF_BASE_URL", EMECEF_TEST_BASE_URL).strip().rstrip("/")
+EMECEF_TOKEN = os.environ.get("EMECEF_TOKEN", "").strip()
+EMECEF_IFU = os.environ.get("EMECEF_IFU", "").strip()
+# Groupe de taxation des billets (A à F), fourni par le comptable : aucune valeur par défaut.
+EMECEF_TAX_GROUP = os.environ.get("EMECEF_TAX_GROUP", "").strip().upper()
+# Garde-fou : le serveur de production n'est accepté que sur décision explicite (après approbation DGI).
+EMECEF_ALLOW_PRODUCTION = os.environ.get("EMECEF_ALLOW_PRODUCTION", "false").lower() == "true"
+# Délais réseau (secondes) : connexion, puis réponse.
+EMECEF_CONNECT_TIMEOUT = float(os.environ.get("EMECEF_CONNECT_TIMEOUT", "5"))
+EMECEF_READ_TIMEOUT = float(os.environ.get("EMECEF_READ_TIMEOUT", "20"))
 
 # Rattrapage des paiements non confirmés (commande « reconcile_payments », à planifier).
 AXIS_PAYMENT_RECONCILE_ENABLED = os.environ.get("AXIS_PAYMENT_RECONCILE_ENABLED", "true").lower() == "true"
