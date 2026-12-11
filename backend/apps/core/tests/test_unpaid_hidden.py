@@ -33,6 +33,7 @@ class UnpaidParcelHiddenTests(APITestCase):
         self.assertEqual((detail["tracking_number"], detail["photo_urls"], detail["paid"]), ("", [], False))
         receipt = self.client.get(f"/api/v1/parcels/{self.parcel.pk}/receipt/").json()
         self.assertEqual(receipt["tracking_number"], "")
+        self.assertEqual(receipt["photos"], [])
         self.assertNotIn(number, self.client.get("/api/v1/parcels/").content.decode())
         # Suivi public : même réponse qu'un code inconnu.
         self.assertEqual(self.client.get("/api/v1/client/parcels/track/", {"code": number}).status_code, 404)
@@ -40,6 +41,7 @@ class UnpaidParcelHiddenTests(APITestCase):
     def test_number_and_photo_appear_once_paid(self):
         receipt = self.pay_cash().json()["receipt"]
         self.assertEqual(receipt["tracking_number"], self.parcel.tracking_number)
+        self.assertEqual(receipt["photos"], ["https://photos.test.invalid/1.jpg"])  # photo sur le ticket colis
         detail = self.client.get(f"/api/v1/parcels/{self.parcel.pk}/").json()
         self.assertEqual(detail["tracking_number"], self.parcel.tracking_number)
         self.assertEqual(detail["photo_urls"], ["https://photos.test.invalid/1.jpg"])

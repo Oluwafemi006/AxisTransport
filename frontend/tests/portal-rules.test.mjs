@@ -491,4 +491,5 @@ test("colis non payé : aucun numéro affiché, ni à l'écran ni sur le ticket 
   assert.match(register, /receipt\?\.paid && receipt\.tracking_number/);
   const ticket = readFileSync(path.join(here, "../src/app/guichet/colis/[id]/parcel-ticket.tsx"), "utf8");
   assert.match(ticket, /if \(!receipt\.paid \|\| !receipt\.tracking_number\) return/);
+  assert.match(ticket, /receipt\.photos/);
 });

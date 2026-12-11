@@ -2929,16 +2929,24 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         ids = ParcelStatusHistory.objects.filter(
             changed_by=request.user, to_status=Parcel.Status.REGISTERED
         ).values("parcel_id")
-        rows = parcel_payments.only_paid(Parcel.objects.filter(pk__in=ids)).select_related("origin", "destination").prefetch_related("photos")[:50]
+        # Colis non payé : listé pour reprendre l'encaissement, mais sans numéro ni photo (règle de l'agence).
+        rows = (
+            Parcel.objects.filter(pk__in=ids)
+            .exclude(~Q(parcel_payments.paid_condition()) & Q(status=Parcel.Status.CANCELLED))
+            .annotate(is_paid=parcel_payments.paid_condition())
+            .select_related("origin", "destination").prefetch_related("photos")[:50]
+        )
         return Response(
             [
                 {
-                    "tracking_number": parcel.tracking_number,
+                    "id": parcel.pk,
+                    "paid": parcel.is_paid,
+                    "tracking_number": parcel.tracking_number if parcel.is_paid else "",
                     "route": f"{parcel.origin.name} → {parcel.destination.name}",
                     "description": parcel.description,
-                    "status": parcel.get_status_display(),
+                    "status": parcel.get_status_display() if parcel.is_paid else "Paiement en attente",
                     "amount": parcel.amount,
-                    "photos": [photo.url for photo in parcel.photos.all()],
+                    "photos": [photo.url for photo in parcel.photos.all()] if parcel.is_paid else [],
                 }
                 for parcel in rows
             ]

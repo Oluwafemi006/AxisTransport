@@ -235,4 +235,30 @@ void main() {
       expect(find.byKey(const Key('parcel-share')), findsOneWidget);
     },
   );
+
+  testWidgets('Reprise d’un colis non payé : l’écran s’ouvre sur l’encaissement, sans numéro', (
+    tester,
+  ) async {
+    final api = _PayApi(methods: const [_cash, _momo]);
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: AxisTheme.light(),
+          home: ControllerParcelScreen(
+            resumeParcelId: 77,
+            resumeAmount: 2000,
+            openPayment: (_) async => false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('parcel-code-pending')), findsOneWidget);
+    expect(find.byKey(const Key('parcel-share')), findsNothing);
+    expect(find.byKey(const Key('parcel-pay')), findsOneWidget);
+  });
 }

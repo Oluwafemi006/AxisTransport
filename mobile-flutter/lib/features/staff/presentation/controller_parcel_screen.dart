@@ -71,7 +71,13 @@ class ControllerParcelScreen extends ConsumerStatefulWidget {
     this.onCapturePhoto,
     this.onSubmit,
     this.openPayment,
+    this.resumeParcelId,
+    this.resumeAmount,
   });
+
+  /// Colis déjà enregistré mais pas encore payé (« Mes colis ») : l'écran s'ouvre sur l'encaissement.
+  final int? resumeParcelId;
+  final num? resumeAmount;
 
   final String? tripSubtitle;
 
@@ -127,6 +133,13 @@ class _ControllerParcelScreenState
   @override
   void initState() {
     super.initState();
+    if (widget.resumeParcelId != null) {
+      // Reprise : pas de numéro tant que le colis n'est pas payé (le serveur ne l'envoie pas).
+      _savedTrackingNumber = '';
+      _savedParcelId = widget.resumeParcelId;
+      _savedAmount = widget.resumeAmount;
+      _parcelPaid = false;
+    }
     if (widget.destinations != null) {
       _locations = widget.destinations!;
       if (_locations.isNotEmpty) {

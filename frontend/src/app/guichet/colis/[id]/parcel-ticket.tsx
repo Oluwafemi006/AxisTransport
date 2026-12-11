@@ -46,6 +46,11 @@ export function ParcelTicket({ id }: { id: string }) {
         <div className="mb-3 flex items-center justify-between gap-3"><Brand /><span className={receipt.paid ? "badge badge-green" : "badge badge-amber"}>{receipt.paid ? "Payé" : "Non payé"}</span></div>
         <h1 className="text-xl font-extrabold text-axis-900">{receipt.title}</h1>
         <div className="my-4 flex justify-center"><QRCodeSVG value={receipt.tracking_number} size={140} level="M" includeMargin /></div>
+        {(receipt.photos ?? []).length > 0 && (
+          <div className="mb-4 flex justify-center gap-2">
+            {(receipt.photos ?? []).slice(0, 3).map((url) => <img key={url} src={url} alt="Photo du colis" className="h-28 w-28 rounded-[10px] border border-[var(--line)] object-cover" />)}
+          </div>
+        )}
         <dl className="space-y-2 text-sm">
           {rows.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3 border-b border-[var(--line)] pb-1">

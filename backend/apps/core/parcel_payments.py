@@ -142,4 +142,6 @@ def receipt(parcel):
         "departure_at": timezone.localtime(parcel.trip.departure_at).isoformat() if parcel.trip_id else None,
         "created_at": timezone.localtime(parcel.created_at).isoformat(),
         "status_display": parcel.get_status_display(),
+        # Photos du colis sur le ticket : seulement une fois payé (règle de l'agence).
+        "photos": [photo.url for photo in parcel.photos.all()] if paid is not None else [],
     }

@@ -592,8 +592,11 @@ class TicketPrintInfo {
     this.taxLines = const [],
     this.agency = const AgencyInfo(),
     this.conditions = '',
+    this.phoneDisplay = '',
   });
 
+  /// Téléphone du client, masqué au milieu par le serveur ; vide si absent.
+  final String phoneDisplay;
   final bool paid;
   final String sale;
   final String paymentMode;
@@ -646,6 +649,7 @@ class TicketPrintInfo {
             ? AgencyInfo.fromJson(json['agency'] as Map<String, dynamic>)
             : const AgencyInfo(),
         conditions: json['conditions'] as String? ?? '',
+        phoneDisplay: json['phone_display'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -668,6 +672,7 @@ class TicketPrintInfo {
     'tax_lines': [for (final line in taxLines) line.toJson()],
     'agency': agency.toJson(),
     'conditions': conditions,
+    'phone_display': phoneDisplay,
   };
 }
 

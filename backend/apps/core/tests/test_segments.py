@@ -446,10 +446,14 @@ class StaffSaleSegmentTests(SegmentsTestCase):
             created = self.post_parcel().data
         # Avant paiement : ni numéro dans la réponse, ni colis dans la liste de l'agent.
         self.assertEqual(created["tracking_number"], "")
-        self.assertEqual(self.client.get("/api/v1/staff/sales/parcels/").json(), [])
+        pending = self.client.get("/api/v1/staff/sales/parcels/").json()
+        self.assertEqual(
+            [(row["id"], row["paid"], row["tracking_number"], row["photos"], row["status"]) for row in pending],
+            [(created["id"], False, "", [], "Paiement en attente")],
+        )
         code = pay_parcel_for_test(Parcel.objects.get(pk=created["id"])).tracking_number
         rows = self.client.get("/api/v1/staff/sales/parcels/").json()
-        self.assertEqual([row["tracking_number"] for row in rows], [code])
+        self.assertEqual([(row["tracking_number"], row["paid"]) for row in rows], [(code, True)])
         self.client.force_authenticate(None)
         body = self.client.get("/api/v1/client/parcels/track/", {"code": code}).json()
         self.assertEqual(body["photos"], ["https://test.invalid/a.jpg"])
