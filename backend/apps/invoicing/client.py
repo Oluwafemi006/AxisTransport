@@ -48,3 +48,20 @@ def invoice_status():
 def info_status():
     """GET {API}/info/status : liste des e-MCF du contribuable (spécification 2.1)."""
     return _request("GET", "info/status")
+
+
+def create_invoice(payload):
+    """POST {API}/invoice/ : données de la facture ; renvoie uid et totaux (spécification 1.2)."""
+    return _request("POST", "invoice/", payload=payload)
+
+
+def invoice_details(uid):
+    """GET {API}/invoice/{uid} : facture encore en attente (spécification 1.4)."""
+    return _request("GET", f"invoice/{uid}")
+
+
+def finalize(uid, action):
+    """PUT {API}/invoice/{uid}/{confirm|cancel} : éléments de sécurité (spécification 1.3, exemple en PUT)."""
+    if action not in {"confirm", "cancel"}:
+        raise ValueError("Action de finalisation inconnue.")
+    return _request("PUT", f"invoice/{uid}/{action}")

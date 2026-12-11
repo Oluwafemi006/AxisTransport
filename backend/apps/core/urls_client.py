@@ -519,6 +519,10 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
             if a_point is None:
                 a_point = data.get("alighting_point")
             terms = check_terms(request, data)
+            # Facture normalisée : IFU facultatif, vérifié avant de tenir les places.
+            from apps.invoicing import services as invoicing
+
+            invoicing.clean_ifu(request.data.get("invoice_ifu"))
             booking, guest_token = reserve_booking(
                 trip=data["trip"],
                 passengers=data["passengers"],
@@ -533,6 +537,7 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
                 emergency_contact=check_emergency_contact(data.get("emergency_contact"), request),
                 expected_amount=data.get("expected_amount"),
             )
+            invoicing.record_request(booking, request.data)
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc)
         record_terms(request, terms, booking=booking)

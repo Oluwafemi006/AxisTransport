@@ -568,6 +568,12 @@ def online_payment_label(mode):
     return FEDAPAY_MODE_LABELS.get((mode or "").strip().lower(), "Paiement en ligne")
 
 
+def _normalized_invoice_block(ticket):
+    from apps.invoicing import services as invoicing
+
+    return invoicing.print_block(ticket) if ticket.pk else None
+
+
 def ticket_print_info(ticket):
     """
     Données imprimées sur le billet, toutes lues sur le serveur ; les apps et le site ne calculent rien.
@@ -622,6 +628,8 @@ def ticket_print_info(ticket):
         "price_excl_tax": int(ticket.price_excl_tax) if show_taxes else None,
         "tax_lines": ticket.tax_lines if show_taxes else [],
         "agency": agency,
+        # Facture normalisée DGI : seulement si elle est confirmée ; sinon rien (jamais de faux code).
+        "normalized_invoice": _normalized_invoice_block(ticket),
         "conditions": "",
     }
 

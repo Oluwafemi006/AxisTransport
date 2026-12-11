@@ -3171,6 +3171,10 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         boarding_point=boarding_point,
                         alighting_point=alighting_point,
                     )
+                    # Facture normalisée : seulement si le client a donné son IFU (facultatif).
+                    from apps.invoicing import services as invoicing
+
+                    invoicing.record_request(booking, request.data)
                 # Espèces : réservation et émission dans la même transaction, donc jamais de billet à moitié créé.
                 if not online and booking.status == Booking.Status.HELD:
                     settle_booking_payment(booking, payment_method=payment_method, actor=request.user)
