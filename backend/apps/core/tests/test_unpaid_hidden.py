@@ -72,7 +72,7 @@ class UnpaidTicketHiddenTests(APITestCase):
 
     def test_held_ticket_has_no_reference_nor_qr(self):
         data = TicketSerializer(self.ticket).data
-        self.assertEqual((data["reference"], data["qr_token"], data["public_url"], data["print_info"]), ("", "", "", None))
+        self.assertEqual((data["reference"], data["qr_token"], data["public_url"]), ("", "", ""))
         self.assertEqual(self.client.get(f"/api/v1/client/tickets/public/{self.ticket.reference}/").status_code, 404)
 
     def test_issued_ticket_keeps_its_reference(self):

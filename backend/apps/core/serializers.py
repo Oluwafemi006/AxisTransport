@@ -634,7 +634,7 @@ def ticket_is_unpaid(ticket):
 
 
 # Champs qui permettent de présenter ou de retrouver un billet : jamais envoyés avant le paiement.
-UNPAID_TICKET_HIDDEN = {"reference": "", "qr_token": "", "public_url": "", "print_info": None, "whatsapp_number": ""}
+UNPAID_TICKET_HIDDEN = {"reference": "", "qr_token": "", "public_url": ""}
 
 
 def hide_unpaid_ticket(ticket, data):

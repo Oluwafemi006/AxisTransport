@@ -1723,17 +1723,21 @@ def counter_ticket_matches(query, limit=20):
     if not query:
         return None
     if re.fullmatch(r"(?i)AX-[A-Z0-9-]+", query):
-        return list(Ticket.objects.filter(reference__iexact=query).select_related("trip", "seat", "booking")[:1])
+        rows = Ticket.objects.filter(reference__iexact=query).select_related("trip", "seat", "booking")[:1]
+        # Billet non payé : le guichet ne le retrouve pas (rien à envoyer ni à imprimer).
+        return [ticket for ticket in rows if not ticket_is_unpaid(ticket)]
     phone = normalize_benin_phone(query)
     digits = phone[4:] if phone else re.sub(r"[\s.()-]", "", query)
     if not re.fullmatch(r"\d{6,}", digits):
         return None
-    return list(
+    rows = (
         Ticket.objects.annotate(phone_digits=Func(F("passenger_phone"), Value(r"\D"), Value(""), Value("g"), function="regexp_replace"))
         .filter(phone_digits__endswith=digits)
+        .exclude(status__in=[Ticket.Status.HELD, Ticket.Status.EXPIRED])
         .select_related("trip", "seat", "booking")
         .order_by("-created_at")[:limit]
     )
+    return [ticket for ticket in rows if not ticket_is_unpaid(ticket)]
 
 
 def mask_query(query):
@@ -3099,9 +3103,10 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                     controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
                 ).count(),
                 "sold_tickets": sold.values("ticket").distinct().count(),
+                # Colis distincts : la ligne « Payé » de l'historique ne compte pas une seconde fois.
                 "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
                     changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
-                ), prefix="parcel__").count(),
+                ), prefix="parcel__").values("parcel").distinct().count(),
                 "cash_fcfa": cash["total_fcfa"],
                 "ticket_cash_fcfa": cash["tickets_fcfa"],
                 "report_cash_fcfa": cash["reports_fcfa"],

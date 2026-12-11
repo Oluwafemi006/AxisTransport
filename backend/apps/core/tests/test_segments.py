@@ -26,6 +26,7 @@ from apps.core.models import (
     Vehicle,
 )
 from apps.core.services import generate_trip_seats
+from .factories import pay_parcel_for_test
 
 SEGMENTS = "/api/v1/client/segments/"
 TRIPS = "/api/v1/client/trips/"
@@ -417,6 +418,9 @@ class StaffSaleSegmentTests(SegmentsTestCase):
             response = self.post_parcel(photos=2)
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(ParcelPhoto.objects.count(), 2)
+        # Compté seulement une fois payé (règle de l'agence).
+        self.assertEqual(self.client.get("/api/v1/staff/sales/summary/").json()["parcels"], 0)
+        pay_parcel_for_test(Parcel.objects.get())
         self.assertEqual(self.client.get("/api/v1/staff/sales/summary/").json()["parcels"], 1)
 
     def test_failed_upload_saves_nothing(self):
@@ -439,7 +443,11 @@ class StaffSaleSegmentTests(SegmentsTestCase):
 
     def test_controller_lists_his_parcels_and_client_sees_the_photo(self):
         with mock.patch("apps.core.views.upload_parcel_photo", return_value=("https://test.invalid/a.jpg", "TEST")):
-            code = self.post_parcel().data["tracking_number"]
+            created = self.post_parcel().data
+        # Avant paiement : ni numéro dans la réponse, ni colis dans la liste de l'agent.
+        self.assertEqual(created["tracking_number"], "")
+        self.assertEqual(self.client.get("/api/v1/staff/sales/parcels/").json(), [])
+        code = pay_parcel_for_test(Parcel.objects.get(pk=created["id"])).tracking_number
         rows = self.client.get("/api/v1/staff/sales/parcels/").json()
         self.assertEqual([row["tracking_number"] for row in rows], [code])
         self.client.force_authenticate(None)
@@ -535,6 +543,7 @@ class ParcelOriginDestinationTests(StaffSaleSegmentTests):
         self.assertEqual(response.status_code, 201, response.data)
         parcel = Parcel.objects.get()
         self.assertEqual((parcel.origin.name, parcel.destination.name, parcel.trip_id), ("Savè", "Cotonou", self.trip.pk))
+        pay_parcel_for_test(parcel)  # « Mes colis » : colis payés seulement
         rows = self.client.get("/api/v1/staff/sales/parcels/").json()
         self.assertEqual(rows[0]["route"], "Savè → Cotonou")
 
