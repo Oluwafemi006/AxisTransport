@@ -14,6 +14,8 @@ export interface User {
   must_change_password?: boolean;
   // E-mail confirmé par un code : seule condition pour « mot de passe oublié ».
   email_verified?: boolean;
+  // Droits réglés par l'admin (agents seulement) : onglets de /admin ouverts, actions retirées.
+  grants?: { tabs: string[]; actions_off: string[] };
 }
 
 export interface BoardingPoint {

@@ -68,6 +68,14 @@ function failure(reason: unknown, fallback: string): NoticeState {
   return { text: actionErrorText(reason, fallback), tone: "error" };
 }
 
+// Onglets visibles : tout pour l'admin ; pour un agent, ceux ouverts par l'admin, plus la vente et le manifeste.
+// « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
+function visibleTabs(user: User | null): Array<[AdminTab, string]> {
+  if (!user || user.role === "ADMIN") return tabs;
+  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "manifeste"]);
+  return tabs.filter(([key]) => key !== "equipe" && open.has(key));
+}
+
 export function AdminPortal() {
   const [me, setMe] = useState<User | null>(null);
   const [tab, setTab] = useState<AdminTab>("dashboard");
@@ -96,7 +104,10 @@ export function AdminPortal() {
     setLoading(true); setError(""); setAccessDenied(false);
     try {
       const currentUser = await apiFetch<User>("/auth/me/");
-      if (currentUser.role !== "ADMIN") { setMe(currentUser); setAccessDenied(true); return; }
+      // Agent : entre seulement si l'admin lui a ouvert au moins un onglet.
+      const isAdmin = currentUser.role === "ADMIN";
+      if (!isAdmin && !(currentUser.grants?.tabs.length)) { setMe(currentUser); setAccessDenied(true); return; }
+      if (!isAdmin) setTab((current) => visibleTabs(currentUser).some(([key]) => key === current) ? current : visibleTabs(currentUser)[0][0]);
       // Chaque liste est chargée à part : une erreur sur l'une n'empêche pas d'ouvrir les autres onglets.
       const failed: string[] = [];
       const safe = <T,>(label: string, fallback: T, request: Promise<T>) => request.catch(() => { failed.push(label); return fallback; });
@@ -108,7 +119,8 @@ export function AdminPortal() {
         safe<PaymentMethod[]>("moyens de paiement", [], apiList<PaymentMethod>("/payment-methods/?all=true")), safe<SystemSetting[]>("réglages", [], apiList<SystemSetting>("/settings/")),
         safe<PaymentIncident[]>("incidents", [], apiList<PaymentIncident>("/payment-incidents/")), safe<WeeklySchedule[]>("planning", [], apiList<WeeklySchedule>("/weekly-schedules/")),
       ]);
-      if (failed.length) setError(`Chargement incomplet : ${failed.join(", ")}. Cliquez sur « Actualiser » pour réessayer.`);
+      // Agent : les listes des onglets fermés sont refusées par le serveur, sans que ce soit une erreur.
+      if (failed.length && isAdmin) setError(`Chargement incomplet : ${failed.join(", ")}. Cliquez sur « Actualiser » pour réessayer.`);
       setMe(currentUser); setDashboard(dash); setLocations(allLocations); setRoutes(allRoutes); setTrips(allTrips); setVehicles(allVehicles);
       setFares(allFares); setFlags(allFlags); setUsers(team); setParcels(allParcels); setPayments(methods); setSettings(allSettings); setIncidents(allIncidents);
       setWeeklySchedules(allWeekly);
@@ -132,10 +144,10 @@ export function AdminPortal() {
   return (
     <>
     {expired && <SessionExpiredDialog title="Administration Axis" onSuccess={() => { setExpired(false); void load(); }} />}
-    <StaffShell user={me} tabs={tabs} current={tab} onTab={setTab}>
+    <StaffShell user={me} tabs={visibleTabs(me)} current={tab} onTab={setTab}>
       <StaffTitle
         eyebrow="Back-office"
-        title={tabs.find(([key]) => key === tab)?.[1] ?? ""}
+        title={visibleTabs(me).find(([key]) => key === tab)?.[1] ?? ""}
         action={<button onClick={() => void load()} className="secondary-button" disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>}
       />
       {error && <Notice notice={{ text: error, tone: "error" }} className="mb-5" />}
@@ -160,7 +172,7 @@ export function AdminPortal() {
           {tab === "troncons" && <SegmentFarePanel />}
           {tab === "agence" && <AgencyPanel />}
           {tab === "paiements" && <div className="space-y-5"><RefundDueBookingsPanel /><IncidentPanel incidents={incidents} onChanged={load} /><ManualTicketChangeLog /></div>}
-          {tab === "equipe" && <TeamPanel users={users} onChanged={load} />}
+          {tab === "equipe" && me?.role === "ADMIN" && <TeamPanel users={users} onChanged={load} />}
         </>
       )}
     </StaffShell>
@@ -3045,6 +3057,8 @@ const emptyMember = { username: "", password: "", first_name: "", last_name: "",
 const emptyInvite = { first_name: "", last_name: "", email: "", role: "COUNTER" };
 
 function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChanged: () => Promise<void> }) {
+  // Droits d'un agent (onglets ouverts, actions retirées) : réglés ici seulement, par l'admin.
+  const [grantsFor, setGrantsFor] = useState<User | null>(null);
   const feedback = useActionFeedback();
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [search, setSearch] = useState("");
@@ -3198,6 +3212,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
                       {user.role === "CLIENT"
                         ? <button type="button" className="text-button mr-2" onClick={() => void sendResetLink(user)}>Lien de réinitialisation</button>
                         : <button type="button" className="text-button mr-2" onClick={() => { setResetTarget(user); setResetPassword(""); }}>Mot de passe provisoire</button>}
+                      {(user.role === "COUNTER" || user.role === "CONTROLLER") && <button type="button" className="text-button mr-2" onClick={() => setGrantsFor(user)}>Droits</button>}
                       <button type="button" className="text-button danger" onClick={() => void toggleActive(user)}>{user.is_active === false ? "Réactiver" : "Désactiver"}</button>
                     </td>
                   </tr>
@@ -3206,6 +3221,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
             </table>
           </div>
           {users.length === 0 && <EmptyState title="Aucun compte" text="Aucun compte ne correspond à la recherche." />}
+          {grantsFor && <GrantsEditor key={grantsFor.id} user={grantsFor} onClose={() => setGrantsFor(null)} />}
         </section>
         <section className="card min-w-0">
           <SectionHeading eyebrow="Envoyées par e-mail, valables 48 h" title="Invitations" />
@@ -3297,6 +3313,78 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
           <button className="primary-button w-full" disabled={busy}>{busy ? "Création…" : "Créer le compte"}</button>
         </form>
       </div>
+    </div>
+  );
+}
+
+type GrantsPayload = {
+  tabs: string[];
+  actions_off: string[];
+  all_tabs: Array<{ key: string; label: string }>;
+  all_actions: Array<{ key: string; label: string }>;
+  history: Array<{ key: string; allowed: boolean; at: string; by: string }>;
+};
+
+// Droits d'un agent : onglets de /admin ouverts (fermés par défaut) et actions du quotidien (ouvertes par défaut).
+// Sans changement, l'agent garde ce que son rôle permet. Chaque changement est journalisé par le serveur.
+function GrantsEditor({ user, onClose }: { user: User; onClose: () => void }) {
+  const [data, setData] = useState<GrantsPayload | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [busy, setBusy] = useState(false);
+  const apply = useCallback((payload: GrantsPayload) => {
+    setData(payload);
+    const next: Record<string, boolean> = {};
+    payload.all_tabs.forEach((item) => { next[`tab:${item.key}`] = payload.tabs.includes(item.key); });
+    payload.all_actions.forEach((item) => { next[`action:${item.key}`] = !payload.actions_off.includes(item.key); });
+    setChecked(next);
+  }, []);
+  useEffect(() => {
+    apiFetch<GrantsPayload>(`/users/${user.id}/grants/`).then(apply).catch((reason) => setNotice(failure(reason, "Les droits n’ont pas pu être chargés.")));
+  }, [user.id, apply]);
+  async function save() {
+    setBusy(true);
+    try {
+      apply(await apiFetch<GrantsPayload>(`/users/${user.id}/grants/`, { method: "POST", body: JSON.stringify({ changes: checked }) }));
+      setNotice({ text: "Droits enregistrés. L’agent les a dès son prochain chargement de page.", tone: "ok" });
+    } catch (reason) { setNotice(failure(reason, "Les droits n’ont pas été enregistrés.")); }
+    finally { setBusy(false); }
+  }
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
+  const box = (key: string, label: string) => (
+    <label key={key} className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={Boolean(checked[key])} onChange={(e) => setChecked({ ...checked, [key]: e.target.checked })} />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="mt-4 rounded-lg border border-slate-200 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-bold">Droits de {name}</p>
+        <button type="button" className="text-button" onClick={onClose}>Fermer</button>
+      </div>
+      <Notice notice={notice} className="mt-2" />
+      {!data ? <Loading /> : (
+        <>
+          <p className="mt-3 text-sm font-semibold">Onglets de l’administration ouverts à cet agent</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.all_tabs.map((item) => box(`tab:${item.key}`, item.label))}</div>
+          <p className="mt-2 text-xs text-slate-500">« Équipe & rôles » reste réservé à l’administrateur.</p>
+          <p className="mt-4 text-sm font-semibold">Actions du quotidien (décocher pour retirer)</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.all_actions.map((item) => box(`action:${item.key}`, item.label))}</div>
+          <button type="button" className="primary-button mt-4" disabled={busy} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer les droits"}</button>
+          {data.history.length > 0 && (
+            <div className="mt-4 text-xs text-slate-600">
+              <p className="font-semibold">Derniers changements</p>
+              <ul className="mt-1 space-y-1">
+                {data.history.map((row) => {
+                  const label = [...data.all_tabs, ...data.all_actions].find((item) => row.key.endsWith(`:${item.key}`))?.label ?? row.key;
+                  return <li key={`${row.key}-${row.at}`}>{new Date(row.at).toLocaleString("fr-FR", { timeZone: "Africa/Porto-Novo" })} · {label} : {row.allowed ? "accordé" : "retiré"}{row.by ? ` · par ${row.by}` : ""}</li>;
+                })}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

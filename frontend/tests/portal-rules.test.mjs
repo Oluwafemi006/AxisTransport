@@ -500,3 +500,10 @@ test("faire le point sur un jour passé : Ma journée et Billets vendus envoient
   assert.match(sold, /\/staff\/sales\/today\/\$\{dayQuery\(day\)\}/);
   assert.match(sold, /<DateField id=\{id\} label="Jour" value=\{day\} max=\{today\}/); // calendrier du site, jamais un jour futur
 });
+
+test("droits par agent : Équipe & rôles réservé à l'admin, onglets filtrés, bouton Droits", () => {
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  assert.match(admin, /tab === "equipe" && me\?\.role === "ADMIN"/);
+  assert.match(admin, /key !== "equipe" && open\.has\(key\)/);
+  assert.match(admin, /\/users\/\$\{user\.id\}\/grants\//);
+});

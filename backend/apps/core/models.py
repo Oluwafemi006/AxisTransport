@@ -1678,3 +1678,35 @@ class CashHandover(models.Model):
 
     def __str__(self):
         return f"Clôture {self.agent_id} {self.period_end:%Y-%m-%d %H:%M}"
+
+
+class StaffGrant(models.Model):
+    """
+    Droit d'un agent réglé par l'admin (« Équipe & rôles »). Absent = comportement du rôle (rien ne change).
+    Onglets de /admin : fermés par défaut ; actions du quotidien : ouvertes par défaut.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="grants")
+    key = models.CharField(max_length=40)
+    allowed = models.BooleanField()
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="staff_grant_unique_user_key")]
+
+    def __str__(self):
+        return f"{self.user_id} · {self.key} · {'oui' if self.allowed else 'non'}"
+
+
+class StaffGrantChange(models.Model):
+    """Journal des droits donnés ou retirés : qui, à qui, quoi, quand."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="grant_changes")
+    key = models.CharField(max_length=40)
+    allowed = models.BooleanField()
+    changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
