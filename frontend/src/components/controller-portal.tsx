@@ -16,6 +16,7 @@ import { CounterPanel } from "./admin-portal";
 import { ParcelRegister } from "./parcel-register";
 import { StaffActions, StaffBack, useStaffPage } from "./staff-home";
 import { loadPendingSale } from "@/lib/staff-sale";
+import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { BusIcon, CheckCircleIcon, PackageIcon, TicketIcon } from "./icons";
 import { AccessDenied, EmptyState, Loading, Notice, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge } from "./ui";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken } from "@/lib/api";
@@ -29,7 +30,8 @@ const CONTROLLER_PAGES = ["vente", "colis", "manifeste", "controle", "trajet", "
 type ControllerPage = (typeof CONTROLLER_PAGES)[number];
 
 // Accueil du contrôleur : vendre un billet ou enregistrer un colis ; contrôler un billet en troisième.
-function ControllerPages({ page, go }: { page: ControllerPage | ""; go: (next: ControllerPage | "") => void }) {
+function ControllerPages({ page, go, canAdmin = false }: { page: ControllerPage | ""; go: (next: ControllerPage | "") => void; canAdmin?: boolean }) {
+  const prefix = useStaffPrefix();
   // Vente Mobile Money laissée en attente (retour de la page de paiement) : on la propose dès l'accueil.
   const [pendingSale, setPendingSale] = useState(false);
   useEffect(() => { setPendingSale(Boolean(loadPendingSale())); }, [page]);
@@ -51,6 +53,8 @@ function ControllerPages({ page, go }: { page: ControllerPage | ""; go: (next: C
           { key: "trajet", title: "Trajet en cours", text: "Arrêts du bus, confirmer une arrivée.", icon: <BusIcon />, onOpen: () => go("trajet") },
           { key: "montees", title: "Montées à confirmer", text: "Places réservées en cours de ligne.", icon: <TicketIcon />, onOpen: () => go("montees") },
           { key: "jour", title: "Ma journée", text: "Billets scannés et vendus, colis, espèces.", icon: <BusIcon />, onOpen: () => go("jour") },
+          // Onglets d'administration ouverts à cet agent par l'admin (le serveur revérifie chaque droit).
+          ...(canAdmin ? [{ key: "administration", title: "Administration", text: "Les onglets que l’administrateur vous a ouverts.", icon: <BusIcon />, onOpen: () => undefined, href: `${prefix}/admin` }] : []),
         ]} />
       </>
     );
@@ -184,7 +188,7 @@ export function ControllerPortal() {
     {expired && <SessionExpiredDialog title="Interface contrôleur" onSuccess={() => { setExpired(false); void load(); }} />}
     <StaffShell user={user}>
       {!user ? <Loading /> : page !== "controle" ? (
-        <ControllerPages page={page} go={go} />
+        <ControllerPages page={page} go={go} canAdmin={Boolean(user.grants?.tabs.length)} />
       ) : (
         <>
           <StaffBack onBack={() => go("")} />

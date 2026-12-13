@@ -15,7 +15,7 @@ import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
 import { CashClosing } from "./cash-closing";
-import { MissedTicket } from "./ticket-report";
+import { DateChange, MissedTicket } from "./ticket-report";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
@@ -25,8 +25,8 @@ const emptyHeadline: Headline = { tickets_sold: 0, tickets_scanned: 0, tickets_r
 import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
-import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
+import { SALE_RESULT_KEY, clearPendingSale, issuedTicketsText, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
+import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -68,6 +68,14 @@ function failure(reason: unknown, fallback: string): NoticeState {
   return { text: actionErrorText(reason, fallback), tone: "error" };
 }
 
+// Onglets visibles : tout pour l'admin ; pour un agent, ceux ouverts par l'admin, plus la vente et le manifeste.
+// « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
+function visibleTabs(user: User | null): Array<[AdminTab, string]> {
+  if (!user || user.role === "ADMIN") return tabs;
+  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "manifeste"]);
+  return tabs.filter(([key]) => key !== "equipe" && open.has(key));
+}
+
 export function AdminPortal() {
   const [me, setMe] = useState<User | null>(null);
   const [tab, setTab] = useState<AdminTab>("dashboard");
@@ -96,7 +104,10 @@ export function AdminPortal() {
     setLoading(true); setError(""); setAccessDenied(false);
     try {
       const currentUser = await apiFetch<User>("/auth/me/");
-      if (currentUser.role !== "ADMIN") { setMe(currentUser); setAccessDenied(true); return; }
+      // Agent : entre seulement si l'admin lui a ouvert au moins un onglet.
+      const isAdmin = currentUser.role === "ADMIN";
+      if (!isAdmin && !(currentUser.grants?.tabs.length)) { setMe(currentUser); setAccessDenied(true); return; }
+      if (!isAdmin) setTab((current) => visibleTabs(currentUser).some(([key]) => key === current) ? current : visibleTabs(currentUser)[0][0]);
       // Chaque liste est chargée à part : une erreur sur l'une n'empêche pas d'ouvrir les autres onglets.
       const failed: string[] = [];
       const safe = <T,>(label: string, fallback: T, request: Promise<T>) => request.catch(() => { failed.push(label); return fallback; });
@@ -108,7 +119,8 @@ export function AdminPortal() {
         safe<PaymentMethod[]>("moyens de paiement", [], apiList<PaymentMethod>("/payment-methods/?all=true")), safe<SystemSetting[]>("réglages", [], apiList<SystemSetting>("/settings/")),
         safe<PaymentIncident[]>("incidents", [], apiList<PaymentIncident>("/payment-incidents/")), safe<WeeklySchedule[]>("planning", [], apiList<WeeklySchedule>("/weekly-schedules/")),
       ]);
-      if (failed.length) setError(`Chargement incomplet : ${failed.join(", ")}. Cliquez sur « Actualiser » pour réessayer.`);
+      // Agent : les listes des onglets fermés sont refusées par le serveur, sans que ce soit une erreur.
+      if (failed.length && isAdmin) setError(`Chargement incomplet : ${failed.join(", ")}. Cliquez sur « Actualiser » pour réessayer.`);
       setMe(currentUser); setDashboard(dash); setLocations(allLocations); setRoutes(allRoutes); setTrips(allTrips); setVehicles(allVehicles);
       setFares(allFares); setFlags(allFlags); setUsers(team); setParcels(allParcels); setPayments(methods); setSettings(allSettings); setIncidents(allIncidents);
       setWeeklySchedules(allWeekly);
@@ -132,10 +144,10 @@ export function AdminPortal() {
   return (
     <>
     {expired && <SessionExpiredDialog title="Administration Axis" onSuccess={() => { setExpired(false); void load(); }} />}
-    <StaffShell user={me} tabs={tabs} current={tab} onTab={setTab}>
+    <StaffShell user={me} tabs={visibleTabs(me)} current={tab} onTab={setTab}>
       <StaffTitle
         eyebrow="Back-office"
-        title={tabs.find(([key]) => key === tab)?.[1] ?? ""}
+        title={visibleTabs(me).find(([key]) => key === tab)?.[1] ?? ""}
         action={<button onClick={() => void load()} className="secondary-button" disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>}
       />
       {error && <Notice notice={{ text: error, tone: "error" }} className="mb-5" />}
@@ -160,7 +172,7 @@ export function AdminPortal() {
           {tab === "troncons" && <SegmentFarePanel />}
           {tab === "agence" && <AgencyPanel />}
           {tab === "paiements" && <div className="space-y-5"><RefundDueBookingsPanel /><IncidentPanel incidents={incidents} onChanged={load} /><ManualTicketChangeLog /></div>}
-          {tab === "equipe" && <TeamPanel users={users} onChanged={load} />}
+          {tab === "equipe" && me?.role === "ADMIN" && <TeamPanel users={users} onChanged={load} />}
         </>
       )}
     </StaffShell>
@@ -869,6 +881,9 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [emergency, setEmergency] = useState("");
+  // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+  const [invoiceIfu, setInvoiceIfu] = useState("");
+  const [invoiceName, setInvoiceName] = useState("");
   const [methodId, setMethodId] = useState<number | null>(null);
   const [result, setResult] = useState<SaleResult | null>(null);
   // Numéro WhatsApp du client, facultatif : prérempli avec son téléphone, sert seulement à lui envoyer son billet.
@@ -955,7 +970,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setInvoiceIfu(""); setInvoiceName(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -993,6 +1008,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
           emergency_contact: emergency.trim(),
+          ...(invoiceIfu.trim() ? { invoice_ifu: invoiceIfu.trim(), invoice_name: invoiceName.trim() } : {}),
           payment_method: quote.payment_method,
           espace: space,
           origin: String(pair.origin_id),
@@ -1012,7 +1028,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       const opened = payload.booking.status === "HELD" && sendPaymentTab(tab, payload.checkout?.payment_url);
       if (!opened) sendPaymentTab(tab, null);
       if (payload.payment_error) feedback.failure(null, `Le paiement n’a pas pu démarrer : ${payload.payment_error}`);
-      else if (payload.booking.status === "CONFIRMED") { feedback.success(`Billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`); setWhatsapp(phone.trim()); clearForm(); }
+      else if (payload.booking.status === "CONFIRMED") { feedback.success(issuedTicketsText(payload.booking.tickets)); setWhatsapp(phone.trim()); clearForm(); }
       else if (opened) feedback.info("Page de paiement ouverte. Le paiement est vérifié quand vous revenez sur cette fenêtre.");
       // Onglet bloqué par le navigateur : le bouton « Ouvrir la page de paiement » de la vente en cours reste là.
       else if (payload.checkout?.payment_url) feedback.info("Paiement demandé : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
@@ -1039,7 +1055,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       setResult({ ...payload, checkout: payload.booking.status === "CONFIRMED" ? null : result.checkout });
       if (payload.booking.status === "CONFIRMED") {
         clearPendingSale(payload.booking.id);
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         setWhatsapp(phone.trim()); clearForm(); await Promise.all([refreshAfterSale(), loadPendingSales()]);
       }
     } catch (reason) {
@@ -1093,7 +1109,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
         clearPendingSale(payload.booking.id);
         setResult({ ...payload, checkout: null });
         setWhatsapp(payload.booking.tickets[0]?.passenger_phone ?? "");
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         await Promise.all([refreshAfterSale(), loadPendingSales()]);
       } else {
         const local = loadPendingSale();
@@ -1183,7 +1199,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir la date</option>
-                {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
+                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places libérées en route seulement"}</option>)}
               </SelectField>
             </label>
             {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}
@@ -1204,6 +1220,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             <Input label="Nom du passager" value={name} onChange={setName} />
             <Input label="Téléphone du passager" type="tel" value={phone} onChange={setPhone} />
             <Input label="Contact d’urgence (téléphone d’un proche)" type="tel" value={emergency} onChange={setEmergency} />
+            <label className="block">
+              <span className="field-label">IFU du client (facultatif, pour une facture normalisée)</span>
+              <input className="field" inputMode="numeric" autoComplete="off" maxLength={13} placeholder="13 chiffres" value={invoiceIfu} onChange={(e) => setInvoiceIfu(e.target.value.replace(/\D/g, "").slice(0, 13))} />
+            </label>
+            {invoiceIfu.trim() && <Input label="Nom ou raison sociale du client (facultatif)" value={invoiceName} onChange={setInvoiceName} required={false} />}
             {quotes.length > 0 && (
               <div>
                 <span className="field-label">Paiement</span>
@@ -1262,7 +1283,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           </>
         ) : (
           <div>
-            <p className="text-lg font-extrabold text-axis-900">{ticket?.reference ?? booking.reference}</p>
+            <p className="text-lg font-extrabold text-axis-900">{ticket?.reference || booking.reference}</p>
             <p className="text-sm font-semibold text-slate-700">{booking.segment_label}</p>
             <p className="field-label mt-4">{(booking.tickets?.length ?? 0) > 1 ? `Montant (${booking.tickets.length} billets)` : "Prix du billet"}</p>
             <p className="price">{money(booking.amount, booking.currency)}</p>
@@ -1476,6 +1497,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 {["PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Vente par erreur</button>}
                 {ticket.status === "CANCELLED" && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Retirer l’encaissement</button>}
                 <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
+                <DateChange ticket={ticket.reference} state={ticket.date_change} staff />
               </li>
             ))}
           </ul>
@@ -1527,11 +1549,11 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
   );
 
   async function cancel(parcel: Parcel) {
-    const note = window.prompt(`Annuler le colis ${parcel.tracking_number} ? Indiquez le motif :`)?.trim();
+    const note = window.prompt(`Annuler le colis ${parcelNumber(parcel.tracking_number)} ? Indiquez le motif :`)?.trim();
     if (!note) return;
     try {
       await apiFetch(`/parcels/${parcel.id}/transition/`, { method: "POST", body: JSON.stringify({ status: "CANCELLED", note }) });
-      feedback.success(`Colis ${parcel.tracking_number} annulé.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} annulé.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le colis n’a pas été annulé."); }
   }
@@ -1545,7 +1567,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
     if (description === undefined) return;
     try {
       await apiFetch(`/parcels/${parcel.id}/`, { method: "PATCH", body: JSON.stringify({ recipient_name, recipient_phone, description }) });
-      feedback.success(`Colis ${parcel.tracking_number} modifié.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} modifié.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le colis n’a pas été modifié."); }
   }
@@ -1558,7 +1580,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
     if (next === "PICKED_UP") body.pickup_recipient_identity = proofs[parcel.id];
     try {
       await apiFetch(`/parcels/${parcel.id}/transition/`, { method: "POST", body: JSON.stringify(body) });
-      feedback.success(`Colis ${parcel.tracking_number} : statut mis à jour.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} : statut mis à jour.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le statut du colis n’a pas été changé."); }
   }
@@ -1575,10 +1597,10 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
             <tbody>
               {shown.map((parcel) => (
                 <tr key={parcel.id}>
-                  <td className="strong">{parcel.tracking_number}</td>
+                  <td className="strong">{parcelNumber(parcel.tracking_number)}</td>
                   <td>
                     <span className="flex gap-1">
-                      {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcel.tracking_number}`} className="h-10 w-10 rounded object-cover" /></a>)}
+                      {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-10 w-10 rounded object-cover" /></a>)}
                       {(parcel.photo_urls || []).length === 0 && "—"}
                     </span>
                   </td>
@@ -3045,6 +3067,8 @@ const emptyMember = { username: "", password: "", first_name: "", last_name: "",
 const emptyInvite = { first_name: "", last_name: "", email: "", role: "COUNTER" };
 
 function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChanged: () => Promise<void> }) {
+  // Droits d'un agent (onglets ouverts, actions retirées) : réglés ici seulement, par l'admin.
+  const [grantsFor, setGrantsFor] = useState<User | null>(null);
   const feedback = useActionFeedback();
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [search, setSearch] = useState("");
@@ -3198,6 +3222,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
                       {user.role === "CLIENT"
                         ? <button type="button" className="text-button mr-2" onClick={() => void sendResetLink(user)}>Lien de réinitialisation</button>
                         : <button type="button" className="text-button mr-2" onClick={() => { setResetTarget(user); setResetPassword(""); }}>Mot de passe provisoire</button>}
+                      {(user.role === "COUNTER" || user.role === "CONTROLLER") && <button type="button" className="text-button mr-2" onClick={() => setGrantsFor(user)}>Droits</button>}
                       <button type="button" className="text-button danger" onClick={() => void toggleActive(user)}>{user.is_active === false ? "Réactiver" : "Désactiver"}</button>
                     </td>
                   </tr>
@@ -3206,6 +3231,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
             </table>
           </div>
           {users.length === 0 && <EmptyState title="Aucun compte" text="Aucun compte ne correspond à la recherche." />}
+          {grantsFor && <GrantsEditor key={grantsFor.id} user={grantsFor} onClose={() => setGrantsFor(null)} />}
         </section>
         <section className="card min-w-0">
           <SectionHeading eyebrow="Envoyées par e-mail, valables 48 h" title="Invitations" />
@@ -3297,6 +3323,78 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
           <button className="primary-button w-full" disabled={busy}>{busy ? "Création…" : "Créer le compte"}</button>
         </form>
       </div>
+    </div>
+  );
+}
+
+type GrantsPayload = {
+  tabs: string[];
+  actions_off: string[];
+  all_tabs: Array<{ key: string; label: string }>;
+  all_actions: Array<{ key: string; label: string }>;
+  history: Array<{ key: string; allowed: boolean; at: string; by: string }>;
+};
+
+// Droits d'un agent : onglets de /admin ouverts (fermés par défaut) et actions du quotidien (ouvertes par défaut).
+// Sans changement, l'agent garde ce que son rôle permet. Chaque changement est journalisé par le serveur.
+function GrantsEditor({ user, onClose }: { user: User; onClose: () => void }) {
+  const [data, setData] = useState<GrantsPayload | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [busy, setBusy] = useState(false);
+  const apply = useCallback((payload: GrantsPayload) => {
+    setData(payload);
+    const next: Record<string, boolean> = {};
+    payload.all_tabs.forEach((item) => { next[`tab:${item.key}`] = payload.tabs.includes(item.key); });
+    payload.all_actions.forEach((item) => { next[`action:${item.key}`] = !payload.actions_off.includes(item.key); });
+    setChecked(next);
+  }, []);
+  useEffect(() => {
+    apiFetch<GrantsPayload>(`/users/${user.id}/grants/`).then(apply).catch((reason) => setNotice(failure(reason, "Les droits n’ont pas pu être chargés.")));
+  }, [user.id, apply]);
+  async function save() {
+    setBusy(true);
+    try {
+      apply(await apiFetch<GrantsPayload>(`/users/${user.id}/grants/`, { method: "POST", body: JSON.stringify({ changes: checked }) }));
+      setNotice({ text: "Droits enregistrés. L’agent les a dès son prochain chargement de page.", tone: "ok" });
+    } catch (reason) { setNotice(failure(reason, "Les droits n’ont pas été enregistrés.")); }
+    finally { setBusy(false); }
+  }
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
+  const box = (key: string, label: string) => (
+    <label key={key} className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={Boolean(checked[key])} onChange={(e) => setChecked({ ...checked, [key]: e.target.checked })} />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="mt-4 rounded-lg border border-slate-200 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-bold">Droits de {name}</p>
+        <button type="button" className="text-button" onClick={onClose}>Fermer</button>
+      </div>
+      <Notice notice={notice} className="mt-2" />
+      {!data ? <Loading /> : (
+        <>
+          <p className="mt-3 text-sm font-semibold">Onglets de l’administration ouverts à cet agent</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.all_tabs.map((item) => box(`tab:${item.key}`, item.label))}</div>
+          <p className="mt-2 text-xs text-slate-500">« Équipe & rôles » reste réservé à l’administrateur.</p>
+          <p className="mt-4 text-sm font-semibold">Actions du quotidien (décocher pour retirer)</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.all_actions.map((item) => box(`action:${item.key}`, item.label))}</div>
+          <button type="button" className="primary-button mt-4" disabled={busy} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer les droits"}</button>
+          {data.history.length > 0 && (
+            <div className="mt-4 text-xs text-slate-600">
+              <p className="font-semibold">Derniers changements</p>
+              <ul className="mt-1 space-y-1">
+                {data.history.map((row) => {
+                  const label = [...data.all_tabs, ...data.all_actions].find((item) => row.key.endsWith(`:${item.key}`))?.label ?? row.key;
+                  return <li key={`${row.key}-${row.at}`}>{new Date(row.at).toLocaleString("fr-FR", { timeZone: "Africa/Porto-Novo" })} · {label} : {row.allowed ? "accordé" : "retiré"}{row.by ? ` · par ${row.by}` : ""}</li>;
+                })}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

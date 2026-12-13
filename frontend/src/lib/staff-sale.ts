@@ -134,3 +134,10 @@ export function recentFinalResult(notice: SaleResultNotice | null, now: number):
   if (!notice || !isFinalState(notice.state)) return null;
   return now - notice.at <= RESULT_MEMORY_MS ? notice : null;
 }
+
+// Message après émission : toutes les références quand la vente contient plusieurs billets.
+export function issuedTicketsText(tickets: { reference?: string | null }[] | null | undefined): string {
+  const refs = (tickets ?? []).map((item) => item.reference ?? "").filter(Boolean);
+  if (refs.length > 1) return `${refs.length} billets émis : ${refs.join(", ")}.`;
+  return `Billet ${refs[0] ?? ""} émis.`;
+}

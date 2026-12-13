@@ -291,7 +291,9 @@ class Trip {
 
   factory Trip.fromJson(Map<String, dynamic> json) {
     final online = json['online_sale'];
-    final sale = online is Map<String, dynamic> ? online : const <String, dynamic>{};
+    final sale = online is Map<String, dynamic>
+        ? online
+        : const <String, dynamic>{};
     return Trip(
       onlineAllowed: sale['allowed'] as bool?,
       onlineMessage: sale['message'] as String? ?? '',
@@ -592,8 +594,11 @@ class TicketPrintInfo {
     this.taxLines = const [],
     this.agency = const AgencyInfo(),
     this.conditions = '',
+    this.phoneDisplay = '',
   });
 
+  /// Téléphone du client, masqué au milieu par le serveur ; vide si absent.
+  final String phoneDisplay;
   final bool paid;
   final String sale;
   final String paymentMode;
@@ -646,6 +651,7 @@ class TicketPrintInfo {
             ? AgencyInfo.fromJson(json['agency'] as Map<String, dynamic>)
             : const AgencyInfo(),
         conditions: json['conditions'] as String? ?? '',
+        phoneDisplay: json['phone_display'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -668,6 +674,7 @@ class TicketPrintInfo {
     'tax_lines': [for (final line in taxLines) line.toJson()],
     'agency': agency.toJson(),
     'conditions': conditions,
+    'phone_display': phoneDisplay,
   };
 }
 
@@ -744,10 +751,14 @@ class Ticket {
     this.seatPreference = true,
     this.seatSummaryLabel,
     this.reportState,
+    this.dateChangesLeft = 0,
   });
 
   /// Voyage raté : ce que le serveur permet. Jamais gardé hors ligne.
   final ReportState? reportState;
+
+  /// Changements de date gratuits encore possibles avant le départ (0 = aucun). Décidé par le serveur.
+  final int dateChangesLeft;
 
   final int id;
   final String reference;
@@ -827,6 +838,11 @@ class Ticket {
       seatPreference: json['seat_preference'] as bool? ?? true,
       seatSummaryLabel: json['seat_summary_label'] as String?,
       reportState: ReportState.fromJson(json['report_state']),
+      dateChangesLeft:
+          json['date_change'] is Map &&
+              (json['date_change'] as Map)['can_change'] == true
+          ? ((json['date_change'] as Map)['remaining'] as num? ?? 0).toInt()
+          : 0,
     );
   }
 

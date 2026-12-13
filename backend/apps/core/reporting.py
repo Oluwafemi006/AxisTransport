@@ -18,7 +18,7 @@ Définitions (décisions d'Eddy, novembre 2026) :
   pas un encaissement (aucune transaction de location n'est enregistrée par le code).
 """
 from datetime import date, datetime, time, timedelta
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -161,9 +161,14 @@ def revenue_breakdown(start: date, end: date) -> dict:
 
 # --- Colis et locations --------------------------------------------------
 
+def _PARCEL_PAID(prefix=""):  # noqa: N802
+    """Colis compté seulement s'il est payé (règle de l'agence)."""
+    return Exists(Transaction.objects.filter(parcel=OuterRef(f"{prefix}pk"), status=Transaction.Status.SUCCEEDED))
+
+
 def parcels_summary(start: date, end: date) -> dict:
     first, after = period_bounds(start, end)
-    rows = Parcel.objects.filter(created_at__gte=first, created_at__lt=after).aggregate(
+    rows = Parcel.objects.filter(created_at__gte=first, created_at__lt=after).filter(_PARCEL_PAID()).aggregate(
         total=Count("id"),
         cancelled=Count("id", filter=Q(status=Parcel.Status.CANCELLED)),
         picked_up=Count("id", filter=Q(status=Parcel.Status.PICKED_UP)),
@@ -230,7 +235,7 @@ def daily_rows(start: date, end: date) -> list:
     }
     parcels = {
         r["day"]: r["n"]
-        for r in Parcel.objects.filter(created_at__gte=first, created_at__lt=after)
+        for r in Parcel.objects.filter(created_at__gte=first, created_at__lt=after).filter(_PARCEL_PAID())
         .exclude(status=Parcel.Status.CANCELLED)
         .annotate(day=_local_date("created_at")).values("day").annotate(n=Count("id"))
     }
@@ -320,7 +325,7 @@ def agent_rows(start: date, end: date) -> list:
         r["changed_by"]: r["n"]
         for r in ParcelStatusHistory.objects.filter(
             to_status=Parcel.Status.REGISTERED, changed_at__gte=first, changed_at__lt=after, changed_by__isnull=False
-        ).values("changed_by").annotate(n=Count("parcel", distinct=True))
+        ).filter(_PARCEL_PAID("parcel__")).values("changed_by").annotate(n=Count("parcel", distinct=True))
     }
     rows = []
     for user in staff.order_by("username"):

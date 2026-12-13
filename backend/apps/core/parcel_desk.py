@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import F, Func, Q, Value
 from django.utils import timezone
 
+from . import parcel_payments
 from .models import Parcel, Trip
 from .phone import normalize_benin_phone
 from .services import transition_parcel
@@ -107,7 +108,7 @@ def describe(parcel):
     action = _action(parcel)
     return {
         "id": parcel.pk,
-        "tracking_number": parcel.tracking_number,
+        "tracking_number": parcel_payments.visible_number(parcel),
         "origin": parcel.origin.name,
         "destination": parcel.destination.name,
         "sender_name": parcel.sender_name,
@@ -140,6 +141,7 @@ def advance(parcel, goal, *, actor, trip_id=None, identity=""):
     if goal not in GOALS:
         raise ValidationError("Action inconnue.")
     locked = Parcel.objects.select_for_update(of=("self",)).get(pk=parcel.pk)
+    parcel_payments.require_paid(locked)
     sources, target = GOALS[goal]
     if locked.status not in sources:
         raise ValidationError(f"Ce colis est déjà à l'étape « {locked.get_status_display()} ». Relancez la recherche.")

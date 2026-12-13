@@ -136,3 +136,55 @@ export function MissedTicket({ ticket, state, staff, space, onDone }: { ticket: 
     </div>
   );
 }
+
+type ChangeOption = { trip: number; departure_at: string; available_seats: number };
+
+// Changement de date gratuit avant le départ (2 fois au plus, dans la validité du billet) : aucun paiement.
+// Départs, places et nombre restant viennent du serveur, qui revérifie tout.
+export function DateChange({ ticket, state, staff = false, onDone }: { ticket: string; state?: { can_change: boolean; remaining: number; valid_until: string } | null; staff?: boolean; onDone?: () => void }) {
+  const base = staff ? "/staff/reports/" : "/client/reports/";
+  const [open, setOpen] = useState(false);
+  const [trips, setTrips] = useState<ChangeOption[] | null>(null);
+  const [trip, setTrip] = useState("");
+  const [message, setMessage] = useState("");
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!state?.can_change) return null;
+  async function show() {
+    setOpen(true); setMessage("");
+    try { setTrips((await apiFetch<{ trips: ChangeOption[] }>(`${base}change-options/?ticket=${encodeURIComponent(ticket)}`)).trips); }
+    catch (reason) { setMessage(reason instanceof Error ? reason.message : "Changement indisponible."); }
+  }
+  async function change() {
+    if (!trip || busy) { setMessage("Choisissez le nouveau départ."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const result = await apiFetch<{ departure_at: string; seat: string }>(`${base}change/`, { method: "POST", body: JSON.stringify({ ticket, trip: Number(trip) }) });
+      setDone(`Date changée : départ ${formatDate(result.departure_at)}, siège ${result.seat}. Le billet reste le même.`);
+      onDone?.();
+    } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Le changement n’a pas abouti."); }
+    finally { setBusy(false); }
+  }
+  if (done) return <p className="notice mt-3" role="status">{done}</p>;
+  return (
+    <div className="mt-3">
+      {!open ? (
+        <button type="button" className="secondary-button" onClick={() => void show()}>Changer de date (gratuit, encore {state.remaining} fois)</button>
+      ) : (
+        <div className="rounded-lg border border-slate-200 p-3 text-sm">
+          <p className="font-semibold">Changer de date : gratuit jusqu’à l’heure du départ, au plus tard le {formatDate(`${state.valid_until}T12:00:00`).split(" à ")[0]}</p>
+          {trips === null ? <p className="mt-2">Chargement…</p> : trips.length === 0 ? <p className="mt-2">Aucun autre départ possible dans la validité du billet.</p> : (
+            <div className="mt-2">
+              <SelectField className="field" aria-label="Nouveau départ" value={trip} onChange={(e) => setTrip(e.target.value)}>
+                <option value="">Choisir le nouveau départ</option>
+                {trips.map((row) => <option key={row.trip} value={row.trip} disabled={row.available_seats <= 0}>{formatDate(row.departure_at)} · {row.available_seats > 0 ? `${row.available_seats} place(s) libre(s)` : FULL}</option>)}
+              </SelectField>
+              <button type="button" className="primary-button mt-2" disabled={busy} onClick={() => void change()}>{busy ? "Patientez…" : "Confirmer le changement"}</button>
+            </div>
+          )}
+          {message && <p className="notice notice-error mt-2">{message}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

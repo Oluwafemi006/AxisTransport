@@ -11,12 +11,19 @@ from rest_framework.response import Response
 
 from .models import ClientNotification, PaymentMethod, Ticket, TicketReport, User
 from .payments import STAFF_RETURN_SPACES
-from .permissions import IsClient, IsControllerOrAdmin
+from .permissions import IsClient, IsControllerOrAdmin, IsOperationsStaff
 from .sales_rules import sale_channel
 from .ticket_reports import (
-    STAFF_CHANNELS, report_options, report_payload, start_report, sync_missed_notifications, verify_report,
+    STAFF_CHANNELS, change_date, change_options, report_options, report_payload, start_report, sync_missed_notifications,
+    verify_report,
 )
 from .views import service_validation_error
+
+
+def change_options_left(ticket):
+    from .ticket_reports import free_changes_max
+
+    return free_changes_max() - ticket.date_changes.count()
 
 
 class _ReportViewSet(viewsets.GenericViewSet):
@@ -58,6 +65,27 @@ class _ReportViewSet(viewsets.GenericViewSet):
             raise service_validation_error(exc, staff=request.user.role in STAFF_CHANNELS)
         return Response(report_payload(report), status=201)
 
+    # Changement de date gratuit avant le départ (2 au plus) : départs possibles, puis changement.
+    @action(detail=False, methods=["get"], url_path="change-options")
+    def change_options(self, request):
+        try:
+            return Response(change_options(self._ticket(request.query_params.get("ticket")), request.user))
+        except (DjangoValidationError, ImproperlyConfigured) as exc:
+            raise service_validation_error(exc)
+
+    @action(detail=False, methods=["post"], url_path="change")
+    def change(self, request):
+        ticket = self._ticket(request.data.get("ticket"))
+        channel = STAFF_CHANNELS.get(request.user.role) or sale_channel(request)[0].upper()
+        try:
+            moved = change_date(ticket, user=request.user, trip_id=request.data.get("trip"), seat_id=request.data.get("seat"), channel=channel)
+        except (DjangoValidationError, ImproperlyConfigured) as exc:
+            raise service_validation_error(exc, staff=request.user.role in STAFF_CHANNELS)
+        return Response({
+            "reference": moved.reference, "departure_at": timezone.localtime(moved.trip.departure_at),
+            "seat": moved.seat.number, "remaining": max(0, (change_options_left(moved))),
+        })
+
     @action(detail=True, methods=["post"])
     def verify(self, request, pk=None):
         report = get_object_or_404(self.get_queryset(), pk=pk)
@@ -69,6 +97,12 @@ class _ReportViewSet(viewsets.GenericViewSet):
 
 class StaffReportViewSet(_ReportViewSet):
     permission_classes = [IsControllerOrAdmin]
+
+    def get_permissions(self):
+        # Changement de date gratuit : tout le personnel (guichet compris), le report payant reste comme avant.
+        if self.action in {"change_options", "change"}:
+            return [IsOperationsStaff()]
+        return super().get_permissions()
 
     def _tickets(self):
         return Ticket.objects.all()

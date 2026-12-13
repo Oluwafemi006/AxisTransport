@@ -1678,3 +1678,53 @@ class CashHandover(models.Model):
 
     def __str__(self):
         return f"Clôture {self.agent_id} {self.period_end:%Y-%m-%d %H:%M}"
+
+
+class StaffGrant(models.Model):
+    """
+    Droit d'un agent réglé par l'admin (« Équipe & rôles »). Absent = comportement du rôle (rien ne change).
+    Onglets de /admin : fermés par défaut ; actions du quotidien : ouvertes par défaut.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="grants")
+    key = models.CharField(max_length=40)
+    allowed = models.BooleanField()
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="staff_grant_unique_user_key")]
+
+    def __str__(self):
+        return f"{self.user_id} · {self.key} · {'oui' if self.allowed else 'non'}"
+
+
+class StaffGrantChange(models.Model):
+    """Journal des droits donnés ou retirés : qui, à qui, quoi, quand."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="grant_changes")
+    key = models.CharField(max_length=40)
+    allowed = models.BooleanField()
+    changed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
+
+
+class TicketDateChange(models.Model):
+    """Changement de date gratuit avant le départ (2 au plus, réglable) : jamais de paiement, toujours tracé."""
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="date_changes")
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    channel = models.CharField(max_length=16)
+    old_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="date_changes_from")
+    new_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="date_changes_to")
+    old_departure_at = models.DateTimeField()
+    new_departure_at = models.DateTimeField()
+    old_seat = models.CharField(max_length=20)
+    new_seat = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]

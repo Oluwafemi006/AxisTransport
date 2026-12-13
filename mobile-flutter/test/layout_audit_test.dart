@@ -66,10 +66,10 @@ class _Api extends ApiClient {
   @override
   Future<User> me() async => _user('CLIENT');
   @override
-  Future<Map<String, dynamic>> saleSummary() async =>
+  Future<Map<String, dynamic>> saleSummary({String? date}) async =>
       {'scanned_tickets': 1234, 'sold_tickets': 5678, 'parcels': 910, 'cash_fcfa': 12345000, 'mobile_money_fcfa': 9876000};
   @override
-  Future<List<dynamic>> soldToday() async => [
+  Future<List<dynamic>> soldToday({String? date}) async => [
         {
           'reference': 'AX-20261107-TEST1234', 'route': 'Parakou → Cotonou (axe Savè–Glazoué–Dassa–Bohicon)', 'seat': '12A',
           'passenger_name': 'Awa-Marie-Christelle TEST AHOUANDJINOU', 'passenger_phone': '+229 01 97 00 00 12',

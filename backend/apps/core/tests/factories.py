@@ -56,3 +56,14 @@ def rental_identity():
 
     zone, _ = RentalZone.objects.get_or_create(name="Zone TEST")
     return {"renter_full_name": "Locataire TEST", "cip_number": "CIP-TEST", "licence_number": "PERMIS-TEST", "zone": zone.pk}
+
+
+def pay_parcel_for_test(parcel, amount=2000):
+    """Colis payé (transaction réussie) : sans paiement, il n'a ni numéro visible ni étape suivante."""
+    from apps.core.models import Transaction
+
+    method, _ = PaymentMethod.objects.get_or_create(code="especes-test", defaults={"label": "Espèces TEST", "active": True})
+    Transaction.objects.create(
+        payment_method=method, amount=parcel.amount or amount, currency="XOF", parcel=parcel, status=Transaction.Status.SUCCEEDED
+    )
+    return parcel

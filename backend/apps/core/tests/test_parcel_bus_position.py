@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 
 from apps.core.models import Location, Parcel, ParcelStatusHistory, RouteStop, TripStopArrival
 
-from .factories import build_operational_context
+from .factories import build_operational_context, pay_parcel_for_test
 
 TRACK = "/api/v1/client/parcels/track/"
 
@@ -24,6 +24,7 @@ class ParcelBusPositionTests(APITestCase):
             description="Carton TEST confidentiel", trip=self.trip,
         )
         ParcelStatusHistory.objects.create(parcel=self.parcel, to_status=Parcel.Status.REGISTERED)
+        pay_parcel_for_test(self.parcel)  # suivi public : colis payé seulement
 
     def track(self, code=None):
         return self.client.get(TRACK, {"code": code or self.parcel.tracking_number})

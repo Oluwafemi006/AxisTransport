@@ -60,6 +60,8 @@ List<(String, String)> ticketFields(Ticket ticket) {
       ('Arrivée prévue', formatFullDateTime(ticket.trip.arrivalAt!)),
     ('Siège', _orMissing(ticket.seat.number)),
     ('Passager', _orMissing(ticket.passengerName)),
+    if (info != null && info.phoneDisplay.isNotEmpty)
+      ('Téléphone', info.phoneDisplay),
     // Prix net du billet : seul le montant net est affiché, aucune mention de TVA/HT/TTC.
     ('Prix du billet', formatMoney(ticket.amount, ticket.currency)),
     if (paid) ('Statut', 'Payé'),
@@ -121,6 +123,8 @@ Future<Uint8List> buildSaleTicketPdf(SaleTicket ticket) {
         ('Départ', formatFullDateTime(ticket.departureAt!)),
       ('Siège', _orMissing(ticket.seatNumber)),
       ('Passager', _orMissing(ticket.passengerName)),
+      if (info != null && info.phoneDisplay.isNotEmpty)
+        ('Téléphone', info.phoneDisplay),
       ('Prix du billet', formatMoney(ticket.amount, ticket.currency)),
       if ((info != null && info.paid) || ticket.isIssued) ('Statut', 'Payé'),
       if (info != null && info.sale.isNotEmpty) ('Vente', info.sale),

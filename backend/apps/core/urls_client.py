@@ -277,6 +277,27 @@ class ClientSeatViewSet(viewsets.ReadOnlyModelViewSet):
             return Seat.objects.none()
         return Seat.objects.select_related("trip__vehicle").filter(trip_id=trip)
 
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        # Agent qui vend un tronçon (?origin=&destination=) : les sièges libérés sur ce tronçon sont proposés libres.
+        user = request.user
+        origin, destination = request.query_params.get("origin"), request.query_params.get("destination")
+        if not (getattr(user, "is_authenticated", False) and getattr(user, "is_axis_staff", False) and origin and destination):
+            return response
+        from .services import resolve_location, seats_free_on_segment
+
+        trip = Trip.objects.filter(pk=request.query_params.get("trip")).select_related("route").first()
+        origin_loc, dest_loc = resolve_location(origin), resolve_location(destination)
+        if trip is None or origin_loc is None or dest_loc is None:
+            return response
+        shared = seats_free_on_segment(trip, list(trip.seats.all()), origin_loc, dest_loc)
+        rows = response.data.get("results", response.data) if isinstance(response.data, dict) else response.data
+        for row in rows:
+            if row.get("id") in shared:
+                row["status"] = Seat.Status.AVAILABLE
+                row["shared_on_segment"] = True
+        return response
+
 
 class ClientPaymentMethodViewSet(viewsets.ReadOnlyModelViewSet):
     """
@@ -519,6 +540,10 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
             if a_point is None:
                 a_point = data.get("alighting_point")
             terms = check_terms(request, data)
+            # Facture normalisée : IFU facultatif, vérifié avant de tenir les places.
+            from apps.invoicing import services as invoicing
+
+            invoicing.clean_ifu(request.data.get("invoice_ifu"))
             booking, guest_token = reserve_booking(
                 trip=data["trip"],
                 passengers=data["passengers"],
@@ -533,6 +558,7 @@ class ClientBookingViewSet(FrenchThrottleMixin, viewsets.GenericViewSet):
                 emergency_contact=check_emergency_contact(data.get("emergency_contact"), request),
                 expected_amount=data.get("expected_amount"),
             )
+            invoicing.record_request(booking, request.data)
         except (DjangoValidationError, ImproperlyConfigured) as exc:
             raise service_validation_error(exc)
         record_terms(request, terms, booking=booking)
