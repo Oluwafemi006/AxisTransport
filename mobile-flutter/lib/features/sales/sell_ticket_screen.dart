@@ -43,6 +43,9 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _emergency = TextEditingController();
+  // Facture normalisée DGI : IFU facultatif du client.
+  final _invoiceIfu = TextEditingController();
+  final _invoiceName = TextEditingController();
 
   @override
   void initState() {
@@ -77,6 +80,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     _name.dispose();
     _phone.dispose();
     _emergency.dispose();
+    _invoiceIfu.dispose();
+    _invoiceName.dispose();
     super.dispose();
   }
 
@@ -162,6 +167,17 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
       );
       return;
     }
+    final ifu = _invoiceIfu.text.replaceAll(RegExp(r'\D'), '');
+    if (ifu.isNotEmpty && ifu.length != 13) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'L’IFU compte 13 chiffres. Laissez-le vide si le client ne veut pas de facture normalisée.',
+          ),
+        ),
+      );
+      return;
+    }
     if (!quote.online) {
       // Espèces : l'agent atteste avoir reçu l'argent avant que le billet soit émis.
       final received = await _confirm(
@@ -175,6 +191,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
       passengerName: _name.text,
       passengerPhone: _phone.text,
       emergencyContact: _emergency.text,
+      invoiceIfu: _invoiceIfu.text,
+      invoiceName: _invoiceName.text,
     );
     ref.read(staffActivityProvider.notifier).changed();
     if (quote.online &&
@@ -198,6 +216,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     _name.clear();
     _phone.clear();
     _emergency.clear();
+    _invoiceIfu.clear();
+    _invoiceName.clear();
     await _sale.reset();
   }
 
@@ -229,11 +249,18 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     }
     var opened = false;
     try {
-      opened = await launchUrl(whatsappTicketUri(_sold(ticket)), mode: LaunchMode.externalApplication);
+      opened = await launchUrl(
+        whatsappTicketUri(_sold(ticket)),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {}
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('WhatsApp n’a pas pu s’ouvrir. Utilisez « Partager le lien ».')),
+        const SnackBar(
+          content: Text(
+            'WhatsApp n’a pas pu s’ouvrir. Utilisez « Partager le lien ».',
+          ),
+        ),
       );
     }
   }
@@ -253,10 +280,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'QR Code du billet',
-                style: theme.textTheme.titleMedium,
-              ),
+              Text('QR Code du billet', style: theme.textTheme.titleMedium),
               const SizedBox(height: AxisSpacing.xs),
               Text(
                 ticket.reference,
@@ -301,11 +325,13 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
 
   void _selectPaymentMode(int index, SaleTrip trip) {
     if (index == 0) {
-      final cashQuote = trip.quotes.where((q) => !q.online).firstOrNull ??
+      final cashQuote =
+          trip.quotes.where((q) => !q.online).firstOrNull ??
           (trip.quotes.isNotEmpty ? trip.quotes.first : null);
       if (cashQuote != null) _sale.selectQuote(cashQuote);
     } else {
-      final onlineQuote = trip.quotes.where((q) => q.online).firstOrNull ??
+      final onlineQuote =
+          trip.quotes.where((q) => q.online).firstOrNull ??
           (trip.quotes.length > 1 ? trip.quotes[1] : null);
       if (onlineQuote != null) _sale.selectQuote(onlineQuote);
     }
@@ -405,8 +431,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
         EmptyState(
           icon: Icons.directions_bus_outlined,
           title: 'Aucun départ vendable pour le moment.',
-          description:
-              'Vérifiez que des trajets sont programmés aujourd’hui ou actualisez la liste.',
+          description: 'Vérifiez que des trajets sont programmés aujourd’hui ou actualisez la liste.',
           actionLabel: 'Actualiser les départs',
           onAction: _sale.busy ? null : _sale.load,
         ),
@@ -432,8 +457,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
         if (!trip.hasFare) ...[
           const SizedBox(height: AxisSpacing.sm),
           const _ErrorBanner(
-            message:
-                'Aucun tarif n\'est défini pour ce départ : la vente est impossible.',
+            message: 'Aucun tarif n\'est défini pour ce départ : la vente est impossible.',
           ),
         ] else ...[
           if (trip.originBoardingPoints.isNotEmpty) ...[
@@ -446,10 +470,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
               ),
               items: trip.originBoardingPoints
                   .map(
-                    (p) => DropdownMenuItem<int>(
-                      value: p.id,
-                      child: Text(p.name),
-                    ),
+                    (p) =>
+                        DropdownMenuItem<int>(value: p.id, child: Text(p.name)),
                   )
                   .toList(),
               onChanged: _sale.selectBoardingPoint,
@@ -465,10 +487,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
               ),
               items: trip.destinationBoardingPoints
                   .map(
-                    (p) => DropdownMenuItem<int>(
-                      value: p.id,
-                      child: Text(p.name),
-                    ),
+                    (p) =>
+                        DropdownMenuItem<int>(value: p.id, child: Text(p.name)),
                   )
                   .toList(),
               onChanged: _sale.selectAlightingPoint,
@@ -512,8 +532,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                       color: selected
                           ? axis.ink
                           : available
-                              ? theme.colorScheme.surface
-                              : axis.surfaceSoft,
+                          ? theme.colorScheme.surface
+                          : axis.surfaceSoft,
                       borderRadius: BorderRadius.circular(AxisRadius.md),
                       border: Border.all(
                         color: selected ? axis.ink : axis.border,
@@ -524,14 +544,14 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                       available
                           ? item.number
                           : item.status == 'HELD'
-                              ? '${item.number} · Retenu'
-                              : '${item.number} · Occupé',
+                          ? '${item.number} · Retenu'
+                          : '${item.number} · Occupé',
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: selected
                             ? axis.accent
                             : available
-                                ? axis.ink
-                                : axis.textMuted,
+                            ? axis.ink
+                            : axis.textMuted,
                       ),
                     ),
                   ),
@@ -577,6 +597,20 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                   hintText: 'Téléphone d’un proche',
                   controller: _emergency,
                   keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: AxisSpacing.sm),
+                AxisTextField(
+                  key: const Key('sale-invoice-ifu'),
+                  label: 'IFU du client (facultatif)',
+                  hintText: 'Pour une facture normalisée : 13 chiffres',
+                  controller: _invoiceIfu,
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: AxisSpacing.sm),
+                AxisTextField(
+                  key: const Key('sale-invoice-name'),
+                  label: 'Nom ou raison sociale (facultatif)',
+                  controller: _invoiceName,
                 ),
               ],
             ),
@@ -646,13 +680,22 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     final from = trip?.originName;
     final destinations = <String>[];
     for (final item in all.where((row) => row.originName == from)) {
-      if (!destinations.contains(item.destinationName)) destinations.add(item.destinationName);
+      if (!destinations.contains(item.destinationName)) {
+        destinations.add(item.destinationName);
+      }
     }
     final to = trip?.destinationName;
-    final departures = all.where((row) => row.originName == from && row.destinationName == to).toList();
+    final departures = all
+        .where((row) => row.originName == from && row.destinationName == to)
+        .toList();
 
-    SaleTrip? firstMatch(String origin, [String? destination]) =>
-        all.where((row) => row.originName == origin && (destination == null || row.destinationName == destination)).firstOrNull;
+    SaleTrip? firstMatch(String origin, [String? destination]) => all
+        .where(
+          (row) =>
+              row.originName == origin &&
+              (destination == null || row.destinationName == destination),
+        )
+        .firstOrNull;
 
     String dayLabel(SaleTrip row) {
       final at = row.departureAt;
@@ -666,7 +709,10 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
         initialValue: origins.contains(from) ? from : null,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Départ'),
-        items: [for (final name in origins) DropdownMenuItem(value: name, child: Text(name))],
+        items: [
+          for (final name in origins)
+            DropdownMenuItem(value: name, child: Text(name)),
+        ],
         onChanged: (value) {
           final next = value == null ? null : firstMatch(value);
           if (next != null) _selectTripWithDefaultQuote(next);
@@ -678,19 +724,29 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
         initialValue: destinations.contains(to) ? to : null,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Arrivée'),
-        items: [for (final name in destinations) DropdownMenuItem(value: name, child: Text(name))],
+        items: [
+          for (final name in destinations)
+            DropdownMenuItem(value: name, child: Text(name)),
+        ],
         onChanged: (value) {
-          final next = value == null || from == null ? null : firstMatch(from, value);
+          final next = value == null || from == null
+              ? null
+              : firstMatch(from, value);
           if (next != null) _selectTripWithDefaultQuote(next);
         },
       ),
       const SizedBox(height: AxisSpacing.sm),
       DropdownButtonFormField<String>(
         key: ValueKey('sale-date-$from-$to'),
-        initialValue: departures.any((row) => row.key == trip?.key) ? trip!.key : null,
+        initialValue: departures.any((row) => row.key == trip?.key)
+            ? trip!.key
+            : null,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Date du départ'),
-        items: [for (final row in departures) DropdownMenuItem(value: row.key, child: Text(dayLabel(row)))],
+        items: [
+          for (final row in departures)
+            DropdownMenuItem(value: row.key, child: Text(dayLabel(row))),
+        ],
         onChanged: (value) {
           final next = departures.where((row) => row.key == value).firstOrNull;
           if (next != null) _selectTripWithDefaultQuote(next);
@@ -720,10 +776,10 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     final buttonLabel = _sale.busy
         ? 'Patientez…'
         : quote == null
-            ? 'Choisissez un moyen de paiement'
-            : quote.online
-                ? 'Demander le paiement de $amountLabel'
-                : 'Encaisser $amountLabel';
+        ? 'Choisissez un moyen de paiement'
+        : quote.online
+        ? 'Demander le paiement de $amountLabel'
+        : 'Encaisser $amountLabel';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -823,20 +879,17 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
       const SizedBox(height: AxisSpacing.sm),
       if (_sale.refundDue)
         const _ErrorBanner(
-          message:
-              'Paiement reçu après l\'expiration : aucun billet n\'a été émis. Remboursement à traiter par Axis.',
+          message: 'Paiement reçu après l\'expiration : aucun billet n\'a été émis. Remboursement à traiter par Axis.',
         )
       else if (sale.status == 'EXPIRED')
         const _ErrorBanner(
-          message:
-              'Le délai est dépassé : la place n\'est plus tenue. Aucun billet n\'a été émis.',
+          message: 'Le délai est dépassé : la place n\'est plus tenue. Aucun billet n\'a été émis.',
         )
       else if (sale.status == 'CANCELLED')
         const _InfoBanner(message: 'Vente annulée. La place est libérée.')
       else
         const _InfoBanner(
-          message:
-              'Place tenue. Le billet sera émis dès que le serveur aura confirmé le paiement.',
+          message: 'Place tenue. Le billet sera émis dès que le serveur aura confirmé le paiement.',
         ),
       const SizedBox(height: AxisSpacing.md),
       if (over)
@@ -885,7 +938,8 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     final axis = context.axis;
     final theme = Theme.of(context);
     final onDark = theme.colorScheme.onPrimary;
-    final isMobileMoney = (_sale.quote?.online ?? false) ||
+    final isMobileMoney =
+        (_sale.quote?.online ?? false) ||
         (ticket.printInfo?.paymentMode.toLowerCase().contains('mobile') ??
             false);
     final formattedAmount = formatMoney(ticket.amount, ticket.currency);
@@ -920,11 +974,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 32,
-                        color: onDark,
-                      ),
+                      child: Icon(Icons.check_rounded, size: 32, color: onDark),
                     ),
                     const SizedBox(height: AxisSpacing.sm),
                     Text(
@@ -989,7 +1039,9 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                   icon: Icons.receipt_long_outlined,
                   title: 'Billets vendus aujourd’hui',
                   subtitle: 'Retrouver ce billet à tout moment',
-                  onTap: () => context.go('/vendus/${Uri.encodeComponent(ticket.reference)}'),
+                  onTap: () => context.go(
+                    '/vendus/${Uri.encodeComponent(ticket.reference)}',
+                  ),
                 ),
                 const SizedBox(height: AxisSpacing.xs),
 
@@ -1234,11 +1286,7 @@ class _DeliveryOptionTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AxisRadius.md),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  icon,
-                  size: AxisSizes.icon,
-                  color: axis.ink,
-                ),
+                child: Icon(icon, size: AxisSizes.icon, color: axis.ink),
               ),
               const SizedBox(width: AxisSpacing.sm),
               Expanded(

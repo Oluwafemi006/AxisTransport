@@ -49,7 +49,8 @@ class SaleController extends ChangeNotifier {
       trip != null &&
       trip!.hasFare &&
       (trip!.originBoardingPoints.length <= 1 || boardingPointId != null) &&
-      (trip!.destinationBoardingPoints.length <= 1 || alightingPointId != null) &&
+      (trip!.destinationBoardingPoints.length <= 1 ||
+          alightingPointId != null) &&
       seat != null &&
       quote != null;
 
@@ -89,10 +90,12 @@ class SaleController extends ChangeNotifier {
     trip = selected;
     seat = null;
     seats = const [];
-    boardingPointId = selected != null && selected.originBoardingPoints.length == 1
+    boardingPointId =
+        selected != null && selected.originBoardingPoints.length == 1
         ? selected.originBoardingPoints.first.id
         : null;
-    alightingPointId = selected != null && selected.destinationBoardingPoints.length == 1
+    alightingPointId =
+        selected != null && selected.destinationBoardingPoints.length == 1
         ? selected.destinationBoardingPoints.first.id
         : null;
     quote = selected != null && selected.quotes.length == 1
@@ -135,6 +138,8 @@ class SaleController extends ChangeNotifier {
     required String passengerName,
     required String passengerPhone,
     String emergencyContact = '',
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     if (_running) return;
     final currentTrip = trip, currentSeat = seat, currentQuote = quote;
@@ -159,6 +164,8 @@ class SaleController extends ChangeNotifier {
         destination: currentTrip.destinationId?.toString(),
         boardingPointId: boardingPointId,
         alightingPointId: alightingPointId,
+        invoiceIfu: invoiceIfu.replaceAll(RegExp(r'\D'), ''),
+        invoiceName: invoiceName.trim(),
       );
       _apply(payload);
       final paymentError = payload['payment_error'];

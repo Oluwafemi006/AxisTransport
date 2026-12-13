@@ -869,6 +869,9 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [emergency, setEmergency] = useState("");
+  // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+  const [invoiceIfu, setInvoiceIfu] = useState("");
+  const [invoiceName, setInvoiceName] = useState("");
   const [methodId, setMethodId] = useState<number | null>(null);
   const [result, setResult] = useState<SaleResult | null>(null);
   // Numéro WhatsApp du client, facultatif : prérempli avec son téléphone, sert seulement à lui envoyer son billet.
@@ -955,7 +958,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setInvoiceIfu(""); setInvoiceName(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -993,6 +996,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
           emergency_contact: emergency.trim(),
+          ...(invoiceIfu.trim() ? { invoice_ifu: invoiceIfu.trim(), invoice_name: invoiceName.trim() } : {}),
           payment_method: quote.payment_method,
           espace: space,
           origin: String(pair.origin_id),
@@ -1204,6 +1208,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             <Input label="Nom du passager" value={name} onChange={setName} />
             <Input label="Téléphone du passager" type="tel" value={phone} onChange={setPhone} />
             <Input label="Contact d’urgence (téléphone d’un proche)" type="tel" value={emergency} onChange={setEmergency} />
+            <label className="block">
+              <span className="field-label">IFU du client (facultatif, pour une facture normalisée)</span>
+              <input className="field" inputMode="numeric" autoComplete="off" maxLength={13} placeholder="13 chiffres" value={invoiceIfu} onChange={(e) => setInvoiceIfu(e.target.value.replace(/\D/g, "").slice(0, 13))} />
+            </label>
+            {invoiceIfu.trim() && <Input label="Nom ou raison sociale du client (facultatif)" value={invoiceName} onChange={setInvoiceName} required={false} />}
             {quotes.length > 0 && (
               <div>
                 <span className="field-label">Paiement</span>
