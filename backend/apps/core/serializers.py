@@ -580,6 +580,12 @@ def masked_phone(digits):
     return " ".join(pairs[:keep] + ["••"] * (len(pairs) - keep - 1) + pairs[-1:])
 
 
+def _normalized_invoice_block(ticket):
+    from apps.invoicing import services as invoicing
+
+    return invoicing.print_block(ticket) if ticket.pk else None
+
+
 def ticket_print_info(ticket):
     """
     Données imprimées sur le billet, toutes lues sur le serveur ; les apps et le site ne calculent rien.
@@ -636,6 +642,8 @@ def ticket_print_info(ticket):
         "agency": agency,
         # Téléphone du client, masqué au milieu : le billet circule (lien WhatsApp, impression).
         "phone_display": masked_phone(ticket_whatsapp_number(ticket)),
+        # Facture normalisée DGI : seulement si elle est confirmée ; sinon rien (jamais de faux code).
+        "normalized_invoice": _normalized_invoice_block(ticket),
         "conditions": "",
     }
 

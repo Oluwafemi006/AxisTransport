@@ -54,6 +54,8 @@ class _Api extends ApiClient {
     required String contactPhone,
     String contactEmail = '',
     String buyerIfu = '',
+    String invoiceIfu = '',
+    String invoiceName = '',
     String emergencyContact = '',
     int? expectedAmount,
     String? origin,

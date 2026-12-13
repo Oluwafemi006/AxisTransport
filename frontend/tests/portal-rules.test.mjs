@@ -507,3 +507,12 @@ test("droits par agent : Équipe & rôles réservé à l'admin, onglets filtrés
   assert.match(admin, /key !== "equipe" && open\.has\(key\)/);
   assert.match(admin, /\/users\/\$\{user\.id\}\/grants\//);
 });
+
+test("IFU facultatif pour la facture normalisée : vente du personnel et réservation client", () => {
+  for (const file of ["../src/components/admin-portal.tsx", "../src/components/client-portal.tsx"]) {
+    const source = readFileSync(path.join(here, file), "utf8");
+    // Envoyé seulement s'il est saisi : sans IFU, la vente reste inchangée.
+    assert.match(source, /invoiceIfu\.trim\(\) \? \{ invoice_ifu: invoiceIfu\.trim\(\), invoice_name: invoiceName\.trim\(\) \} : \{\}/);
+    assert.match(source, /IFU[^"<]*facultatif/);
+  }
+});

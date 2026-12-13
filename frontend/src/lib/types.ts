@@ -431,10 +431,22 @@ export interface AgencySettingChange {
   changed_by_name: string;
 }
 
+export interface NormalizedInvoiceBlock {
+  code_mecef: string;
+  nim: string;
+  counters: string;
+  date_time: string;
+  qr_code: string;
+  client_ifu: string;
+  client_name: string;
+}
+
 export interface TicketPrintInfo {
   title: string;
   /** Téléphone du client, masqué au milieu par le serveur ; vide si absent. */
   phone_display?: string;
+  /** Facture normalisée DGI : présente seulement si la DGI l'a confirmée (jamais de faux code). */
+  normalized_invoice?: NormalizedInvoiceBlock | null;
   paid: boolean;
   sale: string;
   payment_mode: string;

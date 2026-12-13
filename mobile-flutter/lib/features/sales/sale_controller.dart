@@ -142,6 +142,8 @@ class SaleController extends ChangeNotifier {
     required String passengerName,
     required String passengerPhone,
     String emergencyContact = '',
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     if (_running) return;
     final currentTrip = trip, currentSeat = seat, currentQuote = quote;
@@ -166,6 +168,8 @@ class SaleController extends ChangeNotifier {
         destination: currentTrip.destinationId?.toString(),
         boardingPointId: boardingPointId,
         alightingPointId: alightingPointId,
+        invoiceIfu: invoiceIfu.replaceAll(RegExp(r'\D'), ''),
+        invoiceName: invoiceName.trim(),
       );
       _apply(payload);
       final paymentError = payload['payment_error'];

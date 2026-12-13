@@ -18,7 +18,13 @@ class BookingDraft {
     this.boardingPointName,
     this.alightingPointName,
     this.emergencyContact = '',
+    this.invoiceIfu = '',
+    this.invoiceName = '',
   });
+
+  /// Facture normalisée DGI : IFU facultatif du client (vide = billet normal).
+  final String invoiceIfu;
+  final String invoiceName;
 
   /// Téléphone d'un proche, demandé à chaque achat.
   final String emergencyContact;
@@ -63,8 +69,12 @@ class BookingDraft {
     String? boardingPointName,
     String? alightingPointName,
     String? emergencyContact,
+    String? invoiceIfu,
+    String? invoiceName,
   }) => BookingDraft(
     emergencyContact: emergencyContact ?? this.emergencyContact,
+    invoiceIfu: invoiceIfu ?? this.invoiceIfu,
+    invoiceName: invoiceName ?? this.invoiceName,
     trip: trip ?? this.trip,
     passengers: passengers ?? this.passengers,
     seatsByPassenger: seatsByPassenger ?? this.seatsByPassenger,
@@ -73,10 +83,18 @@ class BookingDraft {
     originName: originName ?? this.originName,
     destinationName: destinationName ?? this.destinationName,
     segmentLabel: segmentLabel ?? this.segmentLabel,
-    boardingPointId: clearBoardingPoint ? null : (boardingPointId ?? this.boardingPointId),
-    alightingPointId: clearAlightingPoint ? null : (alightingPointId ?? this.alightingPointId),
-    boardingPointName: clearBoardingPoint ? null : (boardingPointName ?? this.boardingPointName),
-    alightingPointName: clearAlightingPoint ? null : (alightingPointName ?? this.alightingPointName),
+    boardingPointId: clearBoardingPoint
+        ? null
+        : (boardingPointId ?? this.boardingPointId),
+    alightingPointId: clearAlightingPoint
+        ? null
+        : (alightingPointId ?? this.alightingPointId),
+    boardingPointName: clearBoardingPoint
+        ? null
+        : (boardingPointName ?? this.boardingPointName),
+    alightingPointName: clearAlightingPoint
+        ? null
+        : (alightingPointName ?? this.alightingPointName),
   );
 }
 
@@ -148,6 +166,11 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
   void setEmergencyContact(String value) =>
       state = state.copyWith(emergencyContact: value.trim());
 
+  void setInvoice(String ifu, String name) => state = state.copyWith(
+    invoiceIfu: ifu.replaceAll(RegExp(r'\D'), ''),
+    invoiceName: name.trim(),
+  );
+
   void setPassengers(List<Passenger> passengers) {
     final passengerIds = passengers.map((item) => item.id).toSet();
     state = state.copyWith(
@@ -173,7 +196,6 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     assignments.remove(passengerId);
     state = state.copyWith(seatsByPassenger: Map.unmodifiable(assignments));
   }
-
 
   void clear() => state = const BookingDraft();
 }

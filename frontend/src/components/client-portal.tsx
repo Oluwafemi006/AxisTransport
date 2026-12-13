@@ -711,6 +711,9 @@ function Tickets({
   const selectedSeatIds = passengers.map((p) => p.seatId).filter((id): id is number => id !== null);
   const [contactPhone, setContactPhone] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
+  // Facture normalisée DGI : IFU facultatif ; sans IFU, billet normal.
+  const [invoiceIfu, setInvoiceIfu] = useState("");
+  const [invoiceName, setInvoiceName] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [pendingBooking, setPendingBooking] = useState<BookingPayload | null>(null);
   const [pendingTickets, setPendingTickets] = useState<Ticket[]>([]);
@@ -1038,6 +1041,7 @@ function Tickets({
       trip: Number(tripId),
       contact_phone: contactPhone || passengers[0]?.phone || "",
       emergency_contact: emergencyContact.trim(),
+      ...(invoiceIfu.trim() ? { invoice_ifu: invoiceIfu.trim(), invoice_name: invoiceName.trim() } : {}),
       terms_version: termsAccepted ? SALES_TERMS_VERSION : "",
       // Montant affiché : le serveur refuse si le prix a changé entre-temps (minuit, réglage).
       expected_amount: tripQuotes[0] ? Math.round(Number(tripQuotes[0].amount)) : undefined,
@@ -1432,6 +1436,22 @@ function Tickets({
               onEmergencyContactChange={setEmergencyContact}
               isUserLoggedIn={Boolean(user)}
             />
+            <div style={{ marginTop: "12px" }}>
+              <label htmlFor="invoice-ifu" style={{ fontSize: "13px", fontWeight: 700, display: "block", margin: "12px 0 6px" }}>
+                IFU (facultatif) : pour recevoir une facture normalisée
+              </label>
+              <input id="invoice-ifu" inputMode="numeric" autoComplete="off" maxLength={13} placeholder="13 chiffres" value={invoiceIfu}
+                onChange={(e) => setInvoiceIfu(e.target.value.replace(/\D/g, "").slice(0, 13))}
+                pattern="\d{13}" title="L’IFU compte 13 chiffres" style={{ width: "100%" }} />
+              {invoiceIfu && (
+                <>
+                  <label htmlFor="invoice-name" style={{ fontSize: "13px", fontWeight: 700, display: "block", margin: "12px 0 6px" }}>
+                    Nom ou raison sociale (facultatif)
+                  </label>
+                  <input id="invoice-name" value={invoiceName} onChange={(e) => setInvoiceName(e.target.value)} maxLength={200} style={{ width: "100%" }} />
+                </>
+              )}
+            </div>
             <div className="step-actions">
               <button type="button" className="btn" onClick={() => setFormStep(1)}>Retour</button>
               <button type="button" className="btn p" onClick={(event) => {

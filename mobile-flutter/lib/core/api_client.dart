@@ -498,10 +498,15 @@ class ApiClient {
     int? boardingPointId,
     int? alightingPointId,
     required List<Map<String, dynamic>> passengers,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     final payload = await _request<Map<String, dynamic>>(
       '/client/bookings/',
       data: {
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
         'trip': trip,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
@@ -737,6 +742,8 @@ class ApiClient {
     String? destination,
     int? boardingPointId,
     int? alightingPointId,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) {
     return _request<Map<String, dynamic>>(
       '/staff/sales/sell/',
@@ -755,6 +762,9 @@ class ApiClient {
         if (boardingPointId != null) 'boarding_point_id': boardingPointId,
         // ignore: use_null_aware_elements
         if (alightingPointId != null) 'alighting_point_id': alightingPointId,
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
       },
       auth: true,
     );

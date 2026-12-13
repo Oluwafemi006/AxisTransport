@@ -210,6 +210,9 @@ void main() {
     await tester.tap(find.text('Ajouter un passager'));
     await tester.pump();
     expect(c.read(bookingDraftProvider).passengers.length, 3);
+    // Écran plus long (champs IFU facultatifs) : on amène le bouton à l'écran avant de cliquer.
+    await tester.ensureVisible(find.byTooltip('Supprimer ce passager').first);
+    await tester.pump();
     await tester.tap(find.byTooltip('Supprimer ce passager').first);
     await tester.pump();
     expect(c.read(bookingDraftProvider).passengers.length, 2);
