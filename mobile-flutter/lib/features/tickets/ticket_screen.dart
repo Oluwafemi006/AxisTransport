@@ -50,9 +50,70 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
     }
     if (!mounted) return;
     setState(() => _checkingPayment = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Changement de date gratuit : le serveur liste les départs possibles et fait le changement.
+  Future<void> _changeDate(Ticket ticket) async {
+    final api = ref.read(apiClientProvider);
+    List<Map<String, dynamic>> trips;
+    try {
+      trips = await api.dateChangeOptions('${ticket.id}');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+      return;
+    }
+    if (!mounted) return;
+    final chosen = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Nouveau départ (gratuit)')),
+            if (trips.isEmpty)
+              const ListTile(
+                title: Text(
+                  'Aucun autre départ possible dans la validité du billet.',
+                ),
+              ),
+            for (final row in trips)
+              ListTile(
+                key: Key('change-trip-${row['trip']}'),
+                enabled: ((row['available_seats'] as num?) ?? 0) > 0,
+                title: Text(
+                  formatFullDateTime(
+                    DateTime.parse('${row['departure_at']}').toLocal(),
+                  ),
+                ),
+                subtitle: Text(
+                  ((row['available_seats'] as num?) ?? 0) > 0
+                      ? '${row['available_seats']} place(s) libre(s)'
+                      : 'Plus de place disponible, essayez une autre date',
+                ),
+                onTap: () =>
+                    Navigator.of(sheet).pop((row['trip'] as num).toInt()),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    String message;
+    try {
+      final result = await api.changeDate(ticket: '${ticket.id}', trip: chosen);
+      message =
+          'Date changée : siège ${result['seat']}. Votre billet reste le même.';
+      await _load();
+    } on ApiException catch (error) {
+      message = error.message;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   // Enregistre le billet en PDF dans Téléchargements ; à défaut, propose de l'envoyer par partage.
@@ -80,17 +141,15 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
             subject: 'Billet AXIS Transport ${ticket.reference}',
           ),
         );
-        message =
-            'Enregistrement direct indisponible sur cet appareil : billet proposé au partage.';
+        message = 'Enregistrement direct indisponible sur cet appareil : billet proposé au partage.';
       }
     } catch (error) {
       message = 'Téléchargement impossible : $error';
     }
     if (!mounted) return;
     setState(() => _downloading = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -252,8 +311,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                           child: EmptyState(
                             icon: Icons.confirmation_number_outlined,
                             title: 'Billet introuvable.',
-                            description:
-                                'Impossible de charger les informations de ce billet.',
+                            description: 'Impossible de charger les informations de ce billet.',
                             actionLabel: 'Réessayer',
                             onAction: _load,
                           ),
@@ -303,441 +361,465 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        // Carte d'embarquement blanche (Billet.html)
-        Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(AxisRadius.sheet),
-            boxShadow: axis.floatingShadow,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Partie haute : marque, statut, villes, grille d'horaires et passager
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AxisSpacing.s20,
-                  AxisSpacing.s16,
-                  AxisSpacing.s20,
-                  AxisSpacing.s16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                color: axis.accent,
-                                borderRadius: BorderRadius.circular(
-                                  AxisRadius.chip,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'A',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AxisSpacing.s8),
-                            Text(
-                              'AXIS',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                          ],
-                        ),
-                        StatusChip(
-                          label: paid ? 'Payé · Valide' : item.statusDisplay,
-                          variant: paid
-                              ? StatusChipVariant.success
-                              : StatusChipVariant.warning,
-                          icon: paid
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.schedule_rounded,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AxisSpacing.s14),
-
-                    // Villes de départ et d'arrivée
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+          // Carte d'embarquement blanche (Billet.html)
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(AxisRadius.sheet),
+              boxShadow: axis.floatingShadow,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Partie haute : marque, statut, villes, grille d'horaires et passager
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AxisSpacing.s20,
+                    AxisSpacing.s16,
+                    AxisSpacing.s20,
+                    AxisSpacing.s16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                'DÉPART',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: axis.textMuted,
-                                  letterSpacing: 0.6,
+                              Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: axis.accent,
+                                  borderRadius: BorderRadius.circular(
+                                    AxisRadius.chip,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'A',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(width: AxisSpacing.s8),
                               Text(
-                                origin.toUpperCase(),
-                                style: theme.textTheme.titleLarge?.copyWith(
+                                'AXIS',
+                                style: theme.textTheme.titleSmall?.copyWith(
                                   color: theme.colorScheme.primary,
+                                  letterSpacing: 0.4,
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: axis.accentSoft,
-                            shape: BoxShape.circle,
+                          StatusChip(
+                            label: paid ? 'Payé · Valide' : item.statusDisplay,
+                            variant: paid
+                                ? StatusChipVariant.success
+                                : StatusChipVariant.warning,
+                            icon: paid
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.schedule_rounded,
                           ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_forward_rounded,
-                            color: axis.onAccentSoft,
-                            size: 16,
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'ARRIVÉE',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: axis.textMuted,
-                                  letterSpacing: 0.6,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                destination.toUpperCase(),
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                      const SizedBox(height: AxisSpacing.s14),
 
-                    const SizedBox(height: AxisSpacing.s14),
-                    const Divider(height: 1),
-                    const SizedBox(height: AxisSpacing.s12),
-
-                    // Ligne 1 de la grille : Date · Départ · Embarquement (mis en évidence)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _TicketCell(label: 'Date', value: dateText),
-                        ),
-                        const SizedBox(width: AxisSpacing.s8),
-                        Expanded(
-                          child: _TicketCell(label: 'Départ', value: depClock),
-                        ),
-                        const SizedBox(width: AxisSpacing.s8),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AxisSpacing.s8,
-                              vertical: AxisSpacing.s6,
+                      // Villes de départ et d'arrivée
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'DÉPART',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: axis.textMuted,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  origin.toUpperCase(),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+                          Container(
+                            width: 32,
+                            height: 32,
                             decoration: BoxDecoration(
                               color: axis.accentSoft,
-                              borderRadius: BorderRadius.circular(
-                                AxisRadius.small,
-                              ),
-                              border: Border.all(color: axis.accent),
+                              shape: BoxShape.circle,
                             ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.arrow_forward_rounded,
+                              color: axis.onAccentSoft,
+                              size: 16,
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  'ARRIVÉE',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: axis.textMuted,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  destination.toUpperCase(),
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: AxisSpacing.s14),
+                      const Divider(height: 1),
+                      const SizedBox(height: AxisSpacing.s12),
+
+                      // Ligne 1 de la grille : Date · Départ · Embarquement (mis en évidence)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _TicketCell(label: 'Date', value: dateText),
+                          ),
+                          const SizedBox(width: AxisSpacing.s8),
+                          Expanded(
                             child: _TicketCell(
-                              label: 'Embarquement',
-                              value: boardingClock,
-                              labelColor: axis.onAccentSoft,
-                              valueColor: axis.onAccentSoft,
+                              label: 'Départ',
+                              value: depClock,
+                            ),
+                          ),
+                          const SizedBox(width: AxisSpacing.s8),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AxisSpacing.s8,
+                                vertical: AxisSpacing.s6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: axis.accentSoft,
+                                borderRadius: BorderRadius.circular(
+                                  AxisRadius.small,
+                                ),
+                                border: Border.all(color: axis.accent),
+                              ),
+                              child: _TicketCell(
+                                label: 'Embarquement',
+                                value: boardingClock,
+                                labelColor: axis.onAccentSoft,
+                                valueColor: axis.onAccentSoft,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: AxisSpacing.s10),
+
+                      // Ligne 2 de la grille : Siège · Passager
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 1,
+                            child: _TicketCell(
+                              label: 'Siège',
+                              value: seatNumber,
+                            ),
+                          ),
+                          const SizedBox(width: AxisSpacing.s8),
+                          Expanded(
+                            flex: 2,
+                            child: _TicketCell(
+                              label: 'Passager',
+                              value: passengerName,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Ligne de découpe perforée (Billet.html)
+                SizedBox(
+                  height: 24,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AxisSpacing.s20,
+                        ),
+                        child: CustomPaint(
+                          size: const Size(double.infinity, 2),
+                          painter: _DashedLinePainter(color: axis.borderStrong),
+                        ),
+                      ),
+                      Positioned(
+                        left: -11,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: -11,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Partie basse : QR code, référence et mentions légales (depuis l'API)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AxisSpacing.s20,
+                    AxisSpacing.s8,
+                    AxisSpacing.s20,
+                    AxisSpacing.s16,
+                  ),
+                  child: Column(
+                    children: [
+                      if (canShowQr)
+                        Container(
+                          width: 190,
+                          height: 190,
+                          padding: const EdgeInsets.all(AxisSpacing.s14),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius: BorderRadius.circular(
+                              AxisRadius.card,
+                            ),
+                            border: Border.all(color: axis.border, width: 1.5),
+                          ),
+                          child: PrettyQrView.data(data: item.qrToken),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(AxisSpacing.s16),
+                          decoration: BoxDecoration(
+                            color: axis.inputFill,
+                            borderRadius: BorderRadius.circular(
+                              AxisRadius.card,
+                            ),
+                            border: Border.all(color: axis.border),
+                          ),
+                          child: Text(
+                            'Le QR sera disponible après confirmation du billet.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: axis.textSecondary,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-
-                    const SizedBox(height: AxisSpacing.s10),
-
-                    // Ligne 2 de la grille : Siège · Passager
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: _TicketCell(
-                            label: 'Siège',
-                            value: seatNumber,
-                          ),
-                        ),
-                        const SizedBox(width: AxisSpacing.s8),
-                        Expanded(
-                          flex: 2,
-                          child: _TicketCell(
-                            label: 'Passager',
-                            value: passengerName,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // Ligne de découpe perforée (Billet.html)
-              SizedBox(
-                height: 24,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AxisSpacing.s20,
-                      ),
-                      child: CustomPaint(
-                        size: const Size(double.infinity, 2),
-                        painter: _DashedLinePainter(color: axis.borderStrong),
-                      ),
-                    ),
-                    Positioned(
-                      left: -11,
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary,
-                          shape: BoxShape.circle,
+                      const SizedBox(height: AxisSpacing.s10),
+                      Text(
+                        'N° ${item.reference}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: axis.ink,
+                          letterSpacing: 1.0,
                         ),
                       ),
-                    ),
-                    Positioned(
-                      right: -11,
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Partie basse : QR code, référence et mentions légales (depuis l'API)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AxisSpacing.s20,
-                  AxisSpacing.s8,
-                  AxisSpacing.s20,
-                  AxisSpacing.s16,
-                ),
-                child: Column(
-                  children: [
-                    if (canShowQr)
-                      Container(
-                        width: 190,
-                        height: 190,
-                        padding: const EdgeInsets.all(AxisSpacing.s14),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(AxisRadius.card),
-                          border: Border.all(color: axis.border, width: 1.5),
-                        ),
-                        child: PrettyQrView.data(data: item.qrToken),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.all(AxisSpacing.s16),
-                        decoration: BoxDecoration(
-                          color: axis.inputFill,
-                          borderRadius: BorderRadius.circular(AxisRadius.card),
-                          border: Border.all(color: axis.border),
-                        ),
-                        child: Text(
-                          'Le QR sera disponible après confirmation du billet.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: axis.textSecondary,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: AxisSpacing.s10),
-                    Text(
-                      'N° ${item.reference}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: axis.ink,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(height: AxisSpacing.s4),
-                    Text(
-                      'Présentez ce code au contrôleur. Valable uniquement pour ce départ — un seul scan autorisé.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: axis.textMuted,
-                      ),
-                    ),
-                    if (canShowQr) ...[
                       const SizedBox(height: AxisSpacing.s4),
                       Text(
-                        'Billet enregistré sur ce téléphone et consultable hors connexion.',
+                        'Présentez ce code au contrôleur. Valable uniquement pour ce départ — un seul scan autorisé.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: axis.textMuted,
                         ),
                       ),
-                    ],
-                    const SizedBox(height: AxisSpacing.s12),
-                    const Divider(height: 1),
-                    const SizedBox(height: AxisSpacing.s10),
-                    Text(
-                      'Payé par $paymentMode · ${formatMoney(item.amount, item.currency)}',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: axis.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AxisSpacing.s6),
-                    for (final line in ticketFooter(item))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          line,
+                      if (canShowQr) ...[
+                        const SizedBox(height: AxisSpacing.s4),
+                        Text(
+                          'Billet enregistré sur ce téléphone et consultable hors connexion.',
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.labelSmall?.copyWith(
+                          style: theme.textTheme.bodySmall?.copyWith(
                             color: axis.textMuted,
                           ),
                         ),
+                      ],
+                      const SizedBox(height: AxisSpacing.s12),
+                      const Divider(height: 1),
+                      const SizedBox(height: AxisSpacing.s10),
+                      Text(
+                        'Payé par $paymentMode · ${formatMoney(item.amount, item.currency)}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: axis.textSecondary,
+                        ),
                       ),
-                  ],
+                      const SizedBox(height: AxisSpacing.s6),
+                      for (final line in ticketFooter(item))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            line,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: axis.textMuted,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: AxisSpacing.s14),
+
+          // Bouton de vérification si le billet est en attente de paiement
+          if (item.reportState case final report?) ...[
+            Text(
+              report.message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onPrimary,
+              ),
+            ),
+            const SizedBox(height: AxisSpacing.s10),
+            if (report.canReport) ...[
+              AxisButton(
+                onPressed: () async {
+                  final router = GoRouter.of(context);
+                  final done = await Navigator.of(context).push(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => ReportScreen(ticket: '${item.id}'),
+                    ),
+                  );
+                  if (done == true) router.go('/billets');
+                },
+                icon: const Icon(Icons.event_repeat_rounded),
+                label: 'Reporter (${formatMoney(report.feeFcfa, 'FCFA')})',
+              ),
+              const SizedBox(height: AxisSpacing.s10),
+            ],
+          ],
+          if (item.dateChangesLeft > 0 && !item.awaitsPayment) ...[
+            AxisButton(
+              key: const Key('ticket-change-date'),
+              variant: AxisButtonVariant.outline,
+              onPressed: () => _changeDate(item),
+              icon: const Icon(Icons.edit_calendar_rounded),
+              label:
+                  'Changer de date (gratuit, encore ${item.dateChangesLeft} fois)',
+            ),
+            const SizedBox(height: AxisSpacing.s10),
+          ],
+          if (item.awaitsPayment) ...[
+            Text(
+              'Vous avez payé ? La confirmation peut prendre une minute.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: axis.borderStrong,
+              ),
+            ),
+            const SizedBox(height: AxisSpacing.s10),
+            AxisButton(
+              onPressed: _checkingPayment ? null : () => _checkPayment(item),
+              icon: const Icon(Icons.refresh_rounded),
+              label: _checkingPayment
+                  ? 'Vérification…'
+                  : 'Vérifier mon paiement',
+            ),
+            const SizedBox(height: AxisSpacing.s10),
+          ],
+
+          // Barre de 2 boutons : PDF (ambre) + Partager (contour sur bleu marine)
+          Row(
+            children: [
+              Expanded(
+                child: AxisButton(
+                  height: AxisSizes.secondaryButton,
+                  onPressed: canShowQr && !_downloading
+                      ? () => _downloadTicket(item)
+                      : null,
+                  icon: const Icon(Icons.download_rounded),
+                  label: _downloading ? 'Enregistrement…' : 'PDF',
+                ),
+              ),
+              const SizedBox(width: AxisSpacing.s10),
+              Expanded(
+                child: Material(
+                  color: theme.colorScheme.onPrimary.withValues(alpha: 0.14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AxisRadius.button),
+                    side: BorderSide(
+                      color: theme.colorScheme.onPrimary.withValues(
+                        alpha: 0.28,
+                      ),
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: () => _shareTicket(item),
+                    borderRadius: BorderRadius.circular(AxisRadius.button),
+                    child: Container(
+                      height: AxisSizes.secondaryButton,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AxisSpacing.s16,
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.share_outlined,
+                            size: AxisSizes.icon,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                          const SizedBox(width: AxisSpacing.s8),
+                          Flexible(
+                            child: Text(
+                              'Partager',
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-
-        const SizedBox(height: AxisSpacing.s14),
-
-        // Bouton de vérification si le billet est en attente de paiement
-        if (item.reportState case final report?) ...[
-          Text(
-            report.message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimary),
-          ),
-          const SizedBox(height: AxisSpacing.s10),
-          if (report.canReport) ...[
-            AxisButton(
-              onPressed: () async {
-                final router = GoRouter.of(context);
-                final done = await Navigator.of(context).push(
-                  MaterialPageRoute<bool>(builder: (_) => ReportScreen(ticket: '${item.id}')),
-                );
-                if (done == true) router.go('/billets');
-              },
-              icon: const Icon(Icons.event_repeat_rounded),
-              label: 'Reporter (${formatMoney(report.feeFcfa, 'FCFA')})',
-            ),
-            const SizedBox(height: AxisSpacing.s10),
-          ],
         ],
-        if (item.awaitsPayment) ...[
-          Text(
-            'Vous avez payé ? La confirmation peut prendre une minute.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: axis.borderStrong,
-            ),
-          ),
-          const SizedBox(height: AxisSpacing.s10),
-          AxisButton(
-            onPressed: _checkingPayment ? null : () => _checkPayment(item),
-            icon: const Icon(Icons.refresh_rounded),
-            label: _checkingPayment
-                ? 'Vérification…'
-                : 'Vérifier mon paiement',
-          ),
-          const SizedBox(height: AxisSpacing.s10),
-        ],
-
-        // Barre de 2 boutons : PDF (ambre) + Partager (contour sur bleu marine)
-        Row(
-          children: [
-            Expanded(
-              child: AxisButton(
-                height: AxisSizes.secondaryButton,
-                onPressed: canShowQr && !_downloading
-                    ? () => _downloadTicket(item)
-                    : null,
-                icon: const Icon(Icons.download_rounded),
-                label: _downloading ? 'Enregistrement…' : 'PDF',
-              ),
-            ),
-            const SizedBox(width: AxisSpacing.s10),
-            Expanded(
-              child: Material(
-                color: theme.colorScheme.onPrimary.withValues(alpha: 0.14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AxisRadius.button),
-                  side: BorderSide(
-                    color: theme.colorScheme.onPrimary.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: InkWell(
-                  onTap: () => _shareTicket(item),
-                  borderRadius: BorderRadius.circular(AxisRadius.button),
-                  child: Container(
-                    height: AxisSizes.secondaryButton,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AxisSpacing.s16,
-                    ),
-                    alignment: Alignment.center,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.share_outlined,
-                          size: AxisSizes.icon,
-                          color: theme.colorScheme.onPrimary,
-                        ),
-                        const SizedBox(width: AxisSpacing.s8),
-                        Flexible(
-                          child: Text(
-                            'Partager',
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.onPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
       ),
     );
   }

@@ -15,7 +15,7 @@ import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
 import { CashClosing } from "./cash-closing";
-import { MissedTicket } from "./ticket-report";
+import { DateChange, MissedTicket } from "./ticket-report";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
@@ -1497,6 +1497,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 {["PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Vente par erreur</button>}
                 {ticket.status === "CANCELLED" && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Retirer l’encaissement</button>}
                 <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
+                <DateChange ticket={ticket.reference} state={ticket.date_change} staff />
               </li>
             ))}
           </ul>

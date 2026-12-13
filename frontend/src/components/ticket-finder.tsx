@@ -5,6 +5,7 @@ import { EmptyState, Notice, type NoticeState, SectionHeading, StatusBadge, tick
 import { apiFetch } from "@/lib/api";
 import { counterSearchError, soldTicketWhatsappHref } from "@/lib/portal-rules";
 import type { Ticket } from "@/lib/types";
+import { DateChange } from "./ticket-report";
 
 // Guichet : retrouver le billet d'un client (référence ou téléphone) pour le lui renvoyer. Jamais d'annulation ici.
 export function TicketFinder() {
@@ -61,6 +62,7 @@ export function TicketFinder() {
                     <button type="button" className="secondary-button" onClick={() => void navigator.share({ title: `Billet AXIS Transport ${ticket.reference}`, url: link }).catch(() => undefined)}>Partager</button>
                   )}
                 </div>
+                <DateChange ticket={ticket.reference} state={ticket.date_change} staff />
               </li>
             );
           })}

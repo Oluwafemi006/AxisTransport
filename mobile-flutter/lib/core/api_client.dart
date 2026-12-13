@@ -781,6 +781,34 @@ class ApiClient {
     ),
   );
 
+  /// Changement de date gratuit avant le départ : départs possibles (même trajet, dans la validité).
+  Future<List<Map<String, dynamic>>> dateChangeOptions(
+    String ticket, {
+    bool staff = false,
+  }) async {
+    final payload = await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change-options/',
+      queryParameters: {'ticket': ticket},
+      auth: true,
+    );
+    return (payload['trips'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
+  /// Change gratuitement la date du billet (le serveur vérifie le nombre restant et le départ).
+  Future<Map<String, dynamic>> changeDate({
+    required String ticket,
+    required int trip,
+    bool staff = false,
+  }) {
+    return _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change/',
+      data: {'ticket': ticket, 'trip': trip},
+      auth: true,
+    );
+  }
+
   /// Report payant ; la même clé rejouée reprend la même demande, sans second paiement.
   Future<ReportResult> startReport({
     required String ticket,

@@ -291,7 +291,9 @@ class Trip {
 
   factory Trip.fromJson(Map<String, dynamic> json) {
     final online = json['online_sale'];
-    final sale = online is Map<String, dynamic> ? online : const <String, dynamic>{};
+    final sale = online is Map<String, dynamic>
+        ? online
+        : const <String, dynamic>{};
     return Trip(
       onlineAllowed: sale['allowed'] as bool?,
       onlineMessage: sale['message'] as String? ?? '',
@@ -749,10 +751,14 @@ class Ticket {
     this.seatPreference = true,
     this.seatSummaryLabel,
     this.reportState,
+    this.dateChangesLeft = 0,
   });
 
   /// Voyage raté : ce que le serveur permet. Jamais gardé hors ligne.
   final ReportState? reportState;
+
+  /// Changements de date gratuits encore possibles avant le départ (0 = aucun). Décidé par le serveur.
+  final int dateChangesLeft;
 
   final int id;
   final String reference;
@@ -832,6 +838,11 @@ class Ticket {
       seatPreference: json['seat_preference'] as bool? ?? true,
       seatSummaryLabel: json['seat_summary_label'] as String?,
       reportState: ReportState.fromJson(json['report_state']),
+      dateChangesLeft:
+          json['date_change'] is Map &&
+              (json['date_change'] as Map)['can_change'] == true
+          ? ((json['date_change'] as Map)['remaining'] as num? ?? 0).toInt()
+          : 0,
     );
   }
 

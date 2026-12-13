@@ -679,6 +679,8 @@ class TicketSerializer(serializers.ModelSerializer):
     whatsapp_number = serializers.SerializerMethodField()
     print_info = serializers.SerializerMethodField()
     report_state = serializers.SerializerMethodField()
+    # Changement de date gratuit avant le départ : restant et validité (None si non concerné).
+    date_change = serializers.SerializerMethodField()
     origin_detail = LocationSerializer(source="boarding_location", read_only=True)
     destination_detail = LocationSerializer(source="alighting_location", read_only=True)
     origin_name = serializers.CharField(source="boarding_location.name", read_only=True)
@@ -736,6 +738,7 @@ class TicketSerializer(serializers.ModelSerializer):
             "status_history",
             "controls",
             "report_state",
+            "date_change",
             "created_at",
         ]
 
@@ -743,6 +746,11 @@ class TicketSerializer(serializers.ModelSerializer):
         from .ticket_reports import report_state
 
         return report_state(obj)
+
+    def get_date_change(self, obj):
+        from .ticket_reports import change_state
+
+        return change_state(obj) if obj.pk else None
 
     def to_representation(self, instance):
         return hide_unpaid_ticket(instance, super().to_representation(instance))

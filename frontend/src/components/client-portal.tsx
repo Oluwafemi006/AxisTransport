@@ -12,7 +12,7 @@ import { LoginCard } from "./login-card";
 import { ClientTabBar, type ClientTab } from "./client-tab-bar";
 import { clientLocationSearch, hasCompleteSearch, readClientLocation, searchSummary, shiftDayKey } from "@/lib/search-url";
 import { SwapIcon } from "./icons";
-import { MissedTicket } from "./ticket-report";
+import { DateChange, MissedTicket } from "./ticket-report";
 import { Rentals } from "./client-rentals";
 import { CarIcon, CheckCircleIcon, CheckIcon, PackageIcon, PhoneIcon, TicketIcon } from "./icons";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
@@ -1779,6 +1779,7 @@ function Tickets({
                 </div>
                 
                 <MissedTicket ticket={String(ticket.id)} state={ticket.report_state} onDone={() => void onChanged()} />
+                <DateChange ticket={String(ticket.id)} state={ticket.date_change} onDone={() => void onChanged()} />
                 {["ISSUED", "CHECKED"].includes(ticket.status) && (
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '20px', background: '#fff', borderRadius: '10px', marginBottom: '16px' }}>
                     <QRCodeSVG value={ticket.qr_token} size={140} fgColor="var(--navy)" level="M" />

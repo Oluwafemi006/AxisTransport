@@ -144,6 +144,8 @@ export interface ReportState { code: string; message: string; can_report: boolea
 
 export interface Ticket {
   report_state?: ReportState | null;
+  // Changement de date gratuit avant le départ (2 au plus) : décidé par le serveur.
+  date_change?: { can_change: boolean; remaining: number; valid_until: string } | null;
   id: number;
   reference: string;
   print_info?: TicketPrintInfo;
