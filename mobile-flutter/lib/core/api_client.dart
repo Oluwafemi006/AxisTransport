@@ -25,7 +25,7 @@ const mobileAppHeaderValue = 'app-mobile';
 const appVersionHeader = 'X-Axis-App-Version';
 
 /// Version du texte des conditions accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
-const salesTermsVersion = '2026-11-29-2';
+const salesTermsVersion = '2026-12-13';
 
 /// Refus du serveur : un compte administrateur ne se connecte pas dans l'application.
 const adminNotAllowedCode = 'admin_not_allowed_in_app';
