@@ -109,3 +109,9 @@ test("suppression : un bouton mène au formulaire qui supprime le compte sans l'
     assert.match(html, /Sur cette page, sans l’application/);
   }
 });
+
+test("conditions de vente : billet valable 14 jours, plus aucune mention de 15 jours", () => {
+  const legal = readFileSync(path.join(here, "../src/lib/legal-pages.ts"), "utf8");
+  assert.match(legal, /valable 14 jours/);
+  assert.doesNotMatch(legal, /15 jours/);
+});

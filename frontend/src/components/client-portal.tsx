@@ -1502,7 +1502,7 @@ function Tickets({
             {!held && !issued && !onboardOnly && (
               <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginTop: '14px', textTransform: 'none' }}>
                 <input type="checkbox" required checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} style={{ width: 'auto', marginTop: '4px' }} />
-                <span>J’accepte les <a href="/conditions-de-vente" target="_blank" rel="noopener">conditions de vente</a> : aucun remboursement, billet valable 15 jours, report à {money(1000)}.</span>
+                <span>J’accepte les <a href="/conditions-de-vente" target="_blank" rel="noopener">conditions de vente</a> : aucun remboursement, billet valable 14 jours, report à {money(1000)}.</span>
               </label>
             )}
             {!held && !issued && !onboardOnly && (singleQuote ? (

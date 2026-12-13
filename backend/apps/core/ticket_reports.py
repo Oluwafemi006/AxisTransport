@@ -42,7 +42,7 @@ def max_reports():
 
 
 def validity_days():
-    return _number("ticket_report_days", 15)
+    return _number("ticket_report_days", 14)  # 14 jours : décision d'Eddy du 13/12/2026
 
 
 def original_departure(ticket):

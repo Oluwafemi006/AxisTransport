@@ -126,13 +126,14 @@ class TicketReportTests(APITestCase):
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status, Ticket.Status.ISSUED)
 
-    def test_validity_is_fifteen_days_from_the_travel_date(self):
-        last, late = self.make_trip(25), self.make_trip(26)
-        with self.at(25, 6):
+    def test_validity_is_fourteen_days_from_the_travel_date(self):
+        # 14 jours depuis le 13/12/2026 (15 avant) : dernier jour valable = jour du voyage + 14.
+        last, late = self.make_trip(24), self.make_trip(25)
+        with self.at(24, 6):
             self.assertTrue(self.state()["can_report"])
             self.assertEqual(self.staff(late).status_code, 400)
             self.assertEqual(self.staff(last).status_code, 201)
-        with self.at(26, 6):
+        with self.at(25, 6):
             TicketReport.objects.all().delete()
             Ticket.objects.filter(pk=self.ticket.pk).update(trip=self.trip)
             self.assertEqual(self.state()["message"], "Billet expiré")
@@ -191,11 +192,11 @@ class TicketReportTests(APITestCase):
 
     def test_validity_does_not_restart_after_a_report(self):
         SystemSetting.objects.create(key="max_reports", value=5)
-        first, late = self.make_trip(20), self.make_trip(26)
+        first, late = self.make_trip(20), self.make_trip(25)
         with self.at(11, 8):
             self.staff(first)
         with self.at(21, 8):
-            self.assertEqual(self.state()["valid_until"], "2027-03-25")
+            self.assertEqual(self.state()["valid_until"], "2027-03-24")  # 14 jours, pas de remise à zéro
             self.assertEqual(self.staff(late).status_code, 400)
 
     def test_other_route_same_trip_or_cancelled_trip_is_refused(self):
