@@ -84,7 +84,7 @@ class _Api extends ApiClient {
   Future<Map<String, dynamic>> saleOptions() async => {'trips': tripList};
 
   @override
-  Future<List<Seat>> seats(int tripId) async => const [
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) async => const [
     Seat(id: 21, number: '2A', status: 'AVAILABLE'),
     Seat(id: 22, number: '2B', status: 'PAID'),
   ];

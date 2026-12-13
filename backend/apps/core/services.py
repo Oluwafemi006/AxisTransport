@@ -620,6 +620,70 @@ def update_segment_fare(fare, amount, *, actor):
     return locked, True
 
 
+
+# ─── Sièges par tronçon (ventes de l'agence) ─────────────────────────────────
+# Un billet de l'agence n'occupe son siège que de sa montée à sa descente ; un billet acheté en ligne occupe
+# son siège sur tout le trajet (place à soi, décision d'Eddy du 13/12/2026).
+OCCUPYING_TICKET_STATUSES = {
+    Ticket.Status.HELD, Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED,
+}
+
+
+def _stop_positions(trip):
+    return {location.pk: index for index, location in enumerate(trip.route.get_stops_sequence())}
+
+
+def _ticket_span(ticket, positions, last):
+    if ticket.channel == Ticket.Channel.ONLINE:
+        return 0, last
+    start = positions.get(ticket.origin_id, 0)
+    end = positions.get(ticket.destination_id, last)
+    return start, end
+
+
+def seats_free_on_segment(trip, seats, origin, destination, at=None):
+    """Sièges déjà occupés ailleurs sur le trajet mais libres de `origin` à `destination` (jamais deux passagers à la fois)."""
+    at = at or timezone.now()
+    positions = _stop_positions(trip)
+    last = max(len(positions) - 1, 1)
+    start, end = positions.get(origin.pk), positions.get(destination.pk)
+    if start is None or end is None or start >= end:
+        return set()
+    busy_ids = [seat.pk for seat in seats if seat.status != Seat.Status.AVAILABLE]
+    if not busy_ids:
+        return set()
+    tickets = Ticket.objects.filter(seat_id__in=busy_ids, status__in=OCCUPYING_TICKET_STATUSES).exclude(
+        status=Ticket.Status.HELD, reservation_expires_at__lte=at
+    )
+    blocked = set()
+    has_ticket = set()
+    for ticket in tickets:
+        has_ticket.add(ticket.seat_id)
+        t_start, t_end = _ticket_span(ticket, positions, last)
+        if t_start < end and start < t_end:
+            blocked.add(ticket.seat_id)
+    # Un siège sans billet (tenu par un report en attente, bloqué à la main) n'est jamais partagé.
+    return {seat_id for seat_id in has_ticket if seat_id not in blocked}
+
+
+def refresh_seat_status(seat, at=None):
+    """Statut d'un siège recalculé d'après ses billets : libre seulement si plus aucun billet ne l'occupe."""
+    at = at or timezone.now()
+    tickets = list(
+        Ticket.objects.filter(seat=seat, status__in=OCCUPYING_TICKET_STATUSES)
+        .exclude(status=Ticket.Status.HELD, reservation_expires_at__lte=at)
+        .values_list("status", "reservation_expires_at")
+    )
+    if any(status != Ticket.Status.HELD for status, _ in tickets):
+        seat.status, seat.hold_expires_at = Seat.Status.PAID, None
+    elif tickets:
+        seat.status = Seat.Status.HELD
+        seat.hold_expires_at = max((expires for _, expires in tickets if expires), default=None)
+    else:
+        seat.status, seat.hold_expires_at = Seat.Status.AVAILABLE, None
+    seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+
+
 def release_expired_holds(at=None):
     from .ticket_reports import release_report_holds
 
@@ -641,9 +705,8 @@ def release_expired_holds(at=None):
                 to_status=Ticket.Status.EXPIRED,
                 note="Expiration automatique de la réservation temporaire",
             )
-            ticket.seat.status = Seat.Status.AVAILABLE
-            ticket.seat.hold_expires_at = None
-            ticket.seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+            # Libre seulement si aucun autre billet (autre tronçon) n'occupe ce siège.
+            refresh_seat_status(ticket.seat, at)
         for booking_id in booking_ids:
             if not Ticket.objects.filter(booking_id=booking_id, status=Ticket.Status.HELD).exists():
                 Booking.objects.filter(pk=booking_id, status=Booking.Status.HELD).update(
@@ -819,9 +882,7 @@ def recover_expired_booking_seats(locked_booking):
             to_status=Ticket.Status.EXPIRED,
             note="Expiration automatique de la réservation temporaire",
         )
-        stale.seat.status = Seat.Status.AVAILABLE
-        stale.seat.hold_expires_at = None
-        stale.seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+        refresh_seat_status(stale.seat, now)
     for b_id in stale_booking_ids:
         if not Ticket.objects.filter(booking_id=b_id, status=Ticket.Status.HELD).exists():
             Booking.objects.filter(pk=b_id, status=Booking.Status.HELD).update(
@@ -991,6 +1052,7 @@ def reserve_booking(
     alighting_point=None,
     public_sale=False,
     controller_sale=False,
+    share_seats=False,
     emergency_contact="",
     expected_amount=None,
 ):
@@ -1020,40 +1082,6 @@ def reserve_booking(
         raise ValidationError("Chaque passager doit avoir un siège différent.")
     if any(seat_id not in seats_by_pk for seat_id in chosen_seat_ids):
         raise ValidationError("Un ou plusieurs sièges ne correspondent pas au trajet sélectionné.")
-    if any(seats_by_pk[seat_id].status != Seat.Status.AVAILABLE for seat_id in chosen_seat_ids):
-        raise ValidationError(SEAT_JUST_TAKEN_MESSAGE)
-
-    reserved_ids = check_seats(
-        locked_trip, all_trip_seats, chosen_seat_ids, len(passengers) - len(chosen_seat_ids), controller=controller_sale
-    )
-
-    for item in passengers:
-        passenger_type = item.get("passenger_type", Passenger.Type.ADULT)
-        if passenger_type not in Passenger.Type.values:
-            raise ValidationError("Le type d'un passager est invalide.")
-        if item.get("seat") is not None:
-            seat_obj = seats_by_pk[item["seat"].pk]
-            allowed_types = seat_obj.allowed_passenger_types or []
-            if allowed_types and passenger_type not in allowed_types:
-                raise ValidationError(
-                    f"Le siège {seat_obj.number} n'autorise pas ce type de passager."
-                )
-
-    unassigned_indices = [idx for idx, item in enumerate(passengers) if item.get("seat") is None]
-    if unassigned_indices:
-        chosen_set = set(chosen_seat_ids)
-        free_pool = [
-            s for s in all_trip_seats
-            if s.status == Seat.Status.AVAILABLE and s.pk not in chosen_set and s.pk not in reserved_ids
-        ]
-        unassigned_types = [
-            passengers[idx].get("passenger_type", Passenger.Type.ADULT)
-            for idx in unassigned_indices
-        ]
-        auto_seats = select_automatic_seats(free_pool, unassigned_types)
-    else:
-        auto_seats = []
-
     origin_loc = resolve_location(origin) if origin else None
     dest_loc = resolve_location(destination) if destination else None
 
@@ -1084,6 +1112,60 @@ def reserve_booking(
             raise refusal
     fare = sale_fare(locked_trip, origin_loc, dest_loc)
     check_expected_amount(expected_amount, fare.amount * len(passengers))
+
+    # Sièges partagés (vente de l'agence) : un siège n'est occupé que sur le tronçon vendu ; libre après la descente.
+    shared_free = seats_free_on_segment(locked_trip, all_trip_seats, origin_loc, dest_loc) if share_seats else set()
+    if any(
+        seats_by_pk[seat_id].status != Seat.Status.AVAILABLE and seat_id not in shared_free for seat_id in chosen_seat_ids
+    ):
+        raise ValidationError(SEAT_JUST_TAKEN_MESSAGE)
+    chosen_available = [seat_id for seat_id in chosen_seat_ids if seats_by_pk[seat_id].status == Seat.Status.AVAILABLE]
+    unassigned_count = len(passengers) - len(chosen_seat_ids)
+    from_free = unassigned_count
+    if share_seats:
+        # Places entièrement libres d'abord (dans la limite du véhicule), puis places libérées sur ce tronçon.
+        room = max(0, ordinary_remaining(locked_trip, all_trip_seats) - len(chosen_available))
+        from_free = min(unassigned_count, room)
+    reserved_ids = check_seats(locked_trip, all_trip_seats, chosen_available, from_free, controller=controller_sale)
+    if share_seats and not controller_sale and any(seat_id in reserved_ids for seat_id in chosen_seat_ids):
+        raise SaleRefused("seat_reserved", "Ce siège n'est pas disponible. Choisissez une autre place.")
+
+    for item in passengers:
+        passenger_type = item.get("passenger_type", Passenger.Type.ADULT)
+        if passenger_type not in Passenger.Type.values:
+            raise ValidationError("Le type d'un passager est invalide.")
+        if item.get("seat") is not None:
+            seat_obj = seats_by_pk[item["seat"].pk]
+            allowed_types = seat_obj.allowed_passenger_types or []
+            if allowed_types and passenger_type not in allowed_types:
+                raise ValidationError(
+                    f"Le siège {seat_obj.number} n'autorise pas ce type de passager."
+                )
+
+    unassigned_indices = [idx for idx, item in enumerate(passengers) if item.get("seat") is None]
+    if unassigned_indices:
+        chosen_set = set(chosen_seat_ids)
+        free_pool = [
+            s for s in all_trip_seats
+            if s.status == Seat.Status.AVAILABLE and s.pk not in chosen_set and s.pk not in reserved_ids
+        ]
+        unassigned_types = [
+            passengers[idx].get("passenger_type", Passenger.Type.ADULT)
+            for idx in unassigned_indices
+        ]
+        if share_seats:
+            shared_pool = [
+                s for s in all_trip_seats
+                if s.pk in shared_free and s.pk not in chosen_set and s.pk not in reserved_ids
+            ]
+            pool = free_pool[:from_free] + shared_pool
+            if len(pool) < len(unassigned_types):
+                raise SaleRefused("trip_full", "Plus aucune place libre sur ce tronçon. Choisissez un autre départ.")
+            auto_seats = select_automatic_seats(pool, unassigned_types)
+        else:
+            auto_seats = select_automatic_seats(free_pool, unassigned_types)
+    else:
+        auto_seats = []
 
     b_point, b_name, a_point, a_name = resolve_boarding_points(
         origin_loc, dest_loc, boarding_point=boarding_point, alighting_point=alighting_point, route=locked_trip.route
@@ -1148,9 +1230,11 @@ def reserve_booking(
             changed_by=customer,
             note="" if is_preferred else AUTO_SEAT_NOTE,
         )
-        seat.status = Seat.Status.HELD
-        seat.hold_expires_at = expires_at
-        seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+        if seat.status == Seat.Status.AVAILABLE:
+            seat.status = Seat.Status.HELD
+            seat.hold_expires_at = expires_at
+            seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+        # Siège partagé déjà occupé sur un autre tronçon : il garde le statut de l'autre billet.
     return booking, guest_token
 
 
@@ -1306,9 +1390,7 @@ def transition_ticket(ticket, to_status, *, actor=None, note="", manual=False):
         ticket=locked, from_status=from_status, to_status=to_status, changed_by=actor, note=note, manual=manual
     )
     if to_status in {Ticket.Status.CANCELLED, Ticket.Status.REFUNDED, Ticket.Status.EXPIRED}:
-        locked.seat.status = Seat.Status.AVAILABLE
-        locked.seat.hold_expires_at = None
-        locked.seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
+        refresh_seat_status(locked.seat)
     elif to_status in {Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED}:
         locked.seat.status = Seat.Status.PAID
         locked.seat.hold_expires_at = None

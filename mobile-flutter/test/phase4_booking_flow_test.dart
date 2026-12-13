@@ -112,7 +112,7 @@ class _Phase4Api extends ApiClient {
   }
 
   @override
-  Future<List<Seat>> seats(int tripId) async {
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) async {
     if (failNetwork) throw ApiException('Hors connexion');
     return const [
       Seat(id: 1, number: '1A', status: 'AVAILABLE', row: 1, column: 1),
