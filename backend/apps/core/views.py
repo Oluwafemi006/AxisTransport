@@ -1704,6 +1704,21 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response({"email_sent": False, "link": url, "detail": f"Lien créé, mais {reason} : copiez-le et transmettez-le au client."})
 
 
+def requested_day(request):
+    """Jour demandé (?date=AAAA-MM-JJ) pour faire le point sur un jour passé ; aujourd'hui par défaut, jamais dans le futur."""
+    raw = str(request.query_params.get("date") or "").strip()
+    today = timezone.localdate()
+    if not raw:
+        return today
+    try:
+        day = datetime.strptime(raw, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValidationError({"date": "Date invalide : choisissez un jour (AAAA-MM-JJ)."})
+    if day > today:
+        raise ValidationError({"date": "Choisissez aujourd'hui ou un jour passé."})
+    return day
+
+
 class CounterTicketSearchThrottle(SimpleRateThrottle):
     """Recherches de billet par agent du guichet."""
 
@@ -2916,10 +2931,11 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=["get"], url_path="parcels")
     def parcels(self, request):
-        """Colis enregistrés par cet agent, les plus récents d'abord."""
-        ids = ParcelStatusHistory.objects.filter(
-            changed_by=request.user, to_status=Parcel.Status.REGISTERED
-        ).values("parcel_id")
+        """Colis enregistrés par cet agent, les plus récents d'abord ; avec ?date=AAAA-MM-JJ, ceux de ce jour-là."""
+        history = ParcelStatusHistory.objects.filter(changed_by=request.user, to_status=Parcel.Status.REGISTERED)
+        if request.query_params.get("date"):
+            history = history.filter(changed_at__date=requested_day(request))
+        ids = history.values("parcel_id")
         rows = Parcel.objects.filter(pk__in=ids).select_related("origin", "destination").prefetch_related("photos")[:50]
         return Response(
             [
@@ -3024,13 +3040,14 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=["get"])
     def today(self, request):
         """
-        Billets vendus aujourd'hui, en lecture seule : l'agent voit ses propres ventes, l'administrateur toutes.
-        Seuls les billets payés (ou déjà contrôlés) apparaissent ; une réservation non payée n'est pas une vente.
+        Billets vendus aujourd'hui (ou le jour ?date=AAAA-MM-JJ), en lecture seule : l'agent voit ses propres ventes,
+        l'administrateur toutes. Seuls les billets payés (ou déjà contrôlés) apparaissent.
         """
+        day = requested_day(request)
         tickets = (
             Ticket.objects.filter(
                 booking__sold_by__isnull=False,
-                booking__created_at__date=timezone.localdate(),
+                booking__created_at__date=day,
                 status__in=[Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED],
             )
             .select_related("seat", "trip", "origin", "destination", "trip__route__origin", "trip__route__destination", "booking__sold_by")
@@ -3077,8 +3094,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=["get"])
     def summary(self, request):
-        """Activité du jour de l'agent connecté : calculée ici, jamais dans l'application."""
-        today = timezone.localdate()
+        """Activité du jour de l'agent connecté (ou du jour ?date=AAAA-MM-JJ) : calculée ici, jamais dans l'application."""
+        today = requested_day(request)
         sold = Transaction.objects.filter(
             ticket__booking__sold_by=request.user, status=Transaction.Status.SUCCEEDED, created_at__date=today
         ).select_related("payment_method")
@@ -3101,6 +3118,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                 "report_cash_fcfa": cash["reports_fcfa"],
                 "parcel_cash_fcfa": cash["parcels_fcfa"],
                 "mobile_money_fcfa": int(mobile_money),
+                "date": today.isoformat(),
             }
         )
 

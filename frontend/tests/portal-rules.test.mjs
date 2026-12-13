@@ -482,3 +482,10 @@ test("paiement Mobile Money : onglet ouvert au clic, envoyé vers la page, ferm�
   assert.equal(reservePaymentTab(() => null), null);
   assert.equal(sendPaymentTab(null, "https://paiement.test/TEST"), false);
 });
+
+test("faire le point sur un jour passé : Ma journée et Billets vendus envoient le jour choisi au serveur", () => {
+  const sold = readFileSync(path.join(here, "../src/components/sold-today.tsx"), "utf8");
+  assert.match(sold, /\/staff\/sales\/summary\/\$\{dayQuery\(day\)\}/);
+  assert.match(sold, /\/staff\/sales\/today\/\$\{dayQuery\(day\)\}/);
+  assert.match(sold, /<DateField id=\{id\} label="Jour" value=\{day\} max=\{today\}/); // calendrier du site, jamais un jour futur
+});

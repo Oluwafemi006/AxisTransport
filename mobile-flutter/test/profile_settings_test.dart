@@ -64,7 +64,7 @@ class _Api extends ApiClient {
   final Map<String, String> contacts;
 
   @override
-  Future<Map<String, dynamic>> saleSummary() async => {
+  Future<Map<String, dynamic>> saleSummary({String? date}) async => {
         'scanned_tickets': 4,
         'sold_tickets': 7,
         'parcels': 2,
