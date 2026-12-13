@@ -482,3 +482,10 @@ test("paiement Mobile Money : onglet ouvert au clic, envoyé vers la page, ferm�
   assert.equal(reservePaymentTab(() => null), null);
   assert.equal(sendPaymentTab(null, "https://paiement.test/TEST"), false);
 });
+
+test("droits par agent : Équipe & rôles réservé à l'admin, onglets filtrés, bouton Droits", () => {
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  assert.match(admin, /tab === "equipe" && me\?\.role === "ADMIN"/);
+  assert.match(admin, /key !== "equipe" && open\.has\(key\)/);
+  assert.match(admin, /\/users\/\$\{user\.id\}\/grants\//);
+});

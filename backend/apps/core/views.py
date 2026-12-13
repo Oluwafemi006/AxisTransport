@@ -72,6 +72,7 @@ from .models import (
     WeeklySchedule,
 )
 from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
+from .grants import admin_or
 from .permissions import (
     IsAxisAdmin,
     IsClient,
@@ -362,7 +363,13 @@ class MeView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        from . import grants
+
+        data = UserSerializer(request.user).data
+        # Droits réglés par l'admin : le site affiche les onglets ouverts (le serveur revérifie toujours).
+        if request.user.is_axis_staff:
+            data["grants"] = grants.summary(request.user)
+        return Response(data)
 
     PROFILE_FIELDS = {"first_name": "prénom", "last_name": "nom", "phone": "téléphone", "email": "e-mail"}
 
@@ -1022,15 +1029,18 @@ class AcceptStaffInvitationView(FrenchThrottleMixin, APIView):
 
 
 class PublicReadAdminWriteMixin:
+    grant_tabs = ()  # onglets /admin qui ouvrent l'écriture à un agent (sinon admin seul)
+
     def get_permissions(self):
         if self.action in {"list", "retrieve"}:
             if self.request.query_params.get("all") == "true":
-                return [IsAxisAdmin()]
+                return [admin_or(*self.grant_tabs)()]
             return [AllowAny()]
-        return [IsAxisAdmin()]
+        return [admin_or(*self.grant_tabs)()]
 
 
 class LocationViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("villes",)  # onglet /admin qui donne le droit d'écrire
     """Villes : créées, renommées, désactivées par l'admin, journalisées ; jamais supprimées (billets et tarifs)."""
 
     queryset = Location.objects.prefetch_related("boarding_points")
@@ -1062,6 +1072,7 @@ class LocationViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class BoardingPointViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("points",)  # onglet /admin qui donne le droit d'écrire
     """
     Points d'embarquement et de débarquement par ville.
     Lecture publique des points actifs (?all=true réservé à l'ADMIN).
@@ -1096,6 +1107,7 @@ class BoardingPointViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class RouteViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("villes",)  # onglet /admin qui donne le droit d'écrire
     queryset = Route.objects.select_related("origin", "destination")
     serializer_class = RouteSerializer
 
@@ -1107,6 +1119,7 @@ class RouteViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class VehicleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("flotte",)  # onglet /admin qui donne le droit d'écrire
     queryset = Vehicle.objects.select_related("base_location")
     serializer_class = VehicleSerializer
 
@@ -1130,7 +1143,7 @@ class VehicleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             queryset = queryset.filter(archived=False)
         return queryset
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAxisAdmin], parser_classes=[MultiPartParser])
+    @action(detail=True, methods=["post"], permission_classes=[admin_or("flotte")], parser_classes=[MultiPartParser])
     def photo(self, request, pk=None):
         """Photo du véhicule (admin) : type réel vérifié, réduite à 1600 px, envoyée chez Cloudinary."""
         vehicle = self.get_object()
@@ -1170,6 +1183,7 @@ class VehicleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class TripViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("planning",)  # onglet /admin qui donne le droit d'écrire
     queryset = Trip.objects.select_related("route__origin", "route__destination", "vehicle").prefetch_related("seats")
     serializer_class = TripSerializer
 
@@ -1178,7 +1192,7 @@ class TripViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             if self.request.query_params.get("all") == "true":
                 return [IsOperationsStaff()]
             return [AllowAny()]
-        return [IsAxisAdmin()]
+        return [admin_or("planning")()]
 
     def get_queryset(self):
         release_expired_holds()
@@ -1260,6 +1274,7 @@ class TripViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("planning",)  # onglet /admin qui donne le droit d'écrire
     queryset = WeeklySchedule.objects.select_related("route__origin", "route__destination", "vehicle").all()
     serializer_class = WeeklyScheduleSerializer
     pagination_class = None
@@ -1269,7 +1284,7 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             if self.request.query_params.get("all") == "true":
                 return [IsOperationsStaff()]
             return [AllowAny()]
-        return [IsAxisAdmin()]
+        return [admin_or("planning")()]
 
     @action(detail=False, methods=["post"], url_path="generate-trips")
     def generate_trips(self, request):
@@ -1317,6 +1332,7 @@ class SeatViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class FareRuleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("tarifs",)  # onglet /admin qui donne le droit d'écrire
     queryset = FareRule.objects.select_related("route__origin", "route__destination")
     serializer_class = FareRuleSerializer
 
@@ -1331,6 +1347,7 @@ class FareRuleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 
 
 class FeatureFlagViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("tarifs",)  # onglet /admin qui donne le droit d'écrire
     queryset = FeatureFlag.objects.all()
     serializer_class = FeatureFlagSerializer
 
@@ -1345,7 +1362,7 @@ class FeatureFlagViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
 class SystemSettingViewSet(viewsets.ModelViewSet):
     queryset = SystemSetting.objects.all()
     serializer_class = SystemSettingSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("tarifs", "billets")]
 
 
 class SegmentFareViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
@@ -1356,7 +1373,7 @@ class SegmentFareViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
 
     queryset = SegmentFare.objects.select_related("start__location", "end__location", "updated_by")
     serializer_class = SegmentFareSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("troncons")]
     http_method_names = ["get", "post", "patch", "head", "options"]
     pagination_class = None
 
@@ -1418,7 +1435,7 @@ class SegmentFareViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
 class LineView(APIView):
     """Ordre des arrêts de la ligne (sens aller) : lecture et enregistrement, administrateur, journalisé."""
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("villes")]
 
     def get(self, request):
         return Response({**line_payload(), "log": _line_log()})
@@ -1444,13 +1461,13 @@ class SegmentFareChangeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     queryset = SegmentFareChange.objects.select_related("fare__start__location", "fare__end__location", "changed_by")
     serializer_class = SegmentFareChangeSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("troncons")]
 
 
 class BusPositionView(APIView):
     """Dernières arrivées confirmées par les contrôleurs : c'est la notification de l'agence."""
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("dashboard")]
 
     def get(self, request):
         arrivals = TripStopArrival.objects.select_related("trip__route__origin", "trip__route__destination", "location", "confirmed_by")[:30]
@@ -1473,7 +1490,7 @@ class BusPositionView(APIView):
 class AgencyProfileView(APIView):
     """Page « Agence et taxes » : informations de l'agence, administrateur uniquement, chaque modification journalisée."""
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("agence")]
 
     def get(self, request):
         return Response(AgencyProfileSerializer(AgencyProfile.current()).data)
@@ -1502,7 +1519,7 @@ class TaxViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateMo
 
     queryset = Tax.objects.all()
     serializer_class = TaxSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("agence")]
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     @staticmethod
@@ -1538,7 +1555,7 @@ class AgencySettingChangeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet)
 
     queryset = AgencySettingChange.objects.select_related("changed_by")
     serializer_class = AgencySettingChangeSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("agence")]
 
 
 class ManualTicketChangeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -1548,7 +1565,7 @@ class ManualTicketChangeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         TicketStatusHistory.objects.filter(manual=True).select_related("ticket", "changed_by").order_by("-changed_at")
     )
     serializer_class = ManualTicketChangeSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("billets")]
 
 
 class PaymentIncidentViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
@@ -1556,7 +1573,7 @@ class PaymentIncidentViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, vie
 
     queryset = PaymentIncident.objects.select_related("booking").all()
     serializer_class = PaymentIncidentSerializer
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("paiements")]
     http_method_names = ["get", "patch", "head", "options"]
 
 
@@ -1567,6 +1584,30 @@ class UserViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     permission_classes = [IsAxisAdmin]
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    @action(detail=True, methods=["get", "post"], url_path="grants")
+    def grants(self, request, pk=None):
+        """Droits d'un agent : onglets de /admin ouverts et actions retirées. Réservé à l'admin (Équipe & rôles)."""
+        from . import grants
+
+        user = self.get_object()
+        if user.role not in {User.Role.COUNTER, User.Role.CONTROLLER}:
+            raise ValidationError({"detail": "Les droits se règlent pour un guichetier ou un contrôleur."})
+        if request.method == "POST":
+            changes = request.data.get("changes")
+            if not isinstance(changes, dict):
+                raise ValidationError({"changes": "Liste des droits attendue."})
+            grants.set_grants(user, changes, actor=request.user)
+        return Response({
+            **grants.summary(user),
+            "all_tabs": [{"key": key, "label": label} for key, label in grants.TABS.items()],
+            "all_actions": [{"key": key, "label": label} for key, label in grants.ACTIONS.items()],
+            "history": [
+                {"key": row.key, "allowed": row.allowed, "at": row.changed_at,
+                 "by": (row.changed_by.get_full_name() or row.changed_by.username) if row.changed_by else ""}
+                for row in user.grant_changes.select_related("changed_by")[:30]
+            ],
+        })
 
     def get_queryset(self):
         from django.db.models import Case, IntegerField, Value, When
@@ -1798,14 +1839,14 @@ class TicketViewSet(viewsets.ModelViewSet):
         if self.action == "validate_qr":
             return [IsControllerOrAdmin()]
         if self.action == "transition":
-            return [IsAxisAdmin()]
+            return [admin_or("billets")()]
         if self.action == "counter_search":
             return [IsCounterOrAdmin()]
         # Vente et encaissement : client connecté (ses propres billets), guichet ou admin.
         if self.action in {"create", "pay"}:
             return [IsClientCounterOrAdmin()]
         if self.action in {"update", "partial_update", "destroy"}:
-            return [IsAxisAdmin()]
+            return [admin_or("billets")()]
         return [IsAuthenticated()]
 
     def get_serializer_class(self):
@@ -1885,7 +1926,7 @@ class TicketViewSet(viewsets.ModelViewSet):
             }
         )
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAxisAdmin])
+    @action(detail=True, methods=["post"], permission_classes=[admin_or("billets")])
     def transition(self, request, pk=None):
         # Changement de statut forcé à la main : administrateur uniquement, inscrit au journal
         # (la vente passe par « pay » ou /staff/sales/, qui créent un paiement). Le motif est obligatoire.
@@ -1905,6 +1946,9 @@ class TicketViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], permission_classes=[IsControllerOrAdmin], url_path="validate-qr")
     def validate_qr(self, request):
+        from . import grants as _grants
+
+        _grants.require_action(request.user, "scanner")
         token_or_reference = request.data.get("qr_token") or request.data.get("reference")
         if request.data.get("reference") and not request.data.get("qr_token"):
             matched_ticket = Ticket.objects.filter(reference=request.data["reference"]).only("qr_token").first()
@@ -1954,7 +1998,7 @@ class BookingViewSet(viewsets.ModelViewSet):
         if self.action in {"create", "pay"}:
             return [IsClientCounterOrAdmin()]
         if self.action in {"update", "partial_update", "destroy"}:
-            return [IsAxisAdmin()]
+            return [admin_or("billets")()]
         return [IsAuthenticated()]
 
     def get_serializer_class(self):
@@ -2179,6 +2223,9 @@ class ParcelViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
+        from . import grants as _grants
+
+        _grants.require_action(self.request.user, "colis_enregistrer")
         is_client = self.request.user.role == User.Role.CLIENT
         parcel = serializer.save(
             customer=self.request.user if is_client else None,
@@ -2201,6 +2248,9 @@ class ParcelViewSet(viewsets.ModelViewSet):
             if method.code.upper() in ONLINE_PROVIDERS:
                 checkout = parcel_payments.start_mobile_money(parcel, payment_method=method, actor=request.user)
                 return Response({"checkout": checkout, "receipt": parcel_payments.receipt(parcel)})
+            from . import grants as _grants
+
+            _grants.require_action(request.user, "especes")
             parcel_payments.pay_in_cash(parcel, payment_method=method, actor=request.user)
         except DjangoValidationError as exc:
             raise service_validation_error(exc, staff=True)
@@ -2276,8 +2326,10 @@ class ParcelViewSet(viewsets.ModelViewSet):
         parcel = self.get_object()
         if request.data.get("status") == Parcel.Status.CANCELLED:
             # Annulation : administrateur seulement, avec motif, inscrite à l'historique du colis.
-            if request.user.role != User.Role.ADMIN:
-                raise PermissionDenied("Seul un administrateur peut annuler un colis.")
+            from . import grants
+
+            if not grants.has_tab(request.user, "colis"):
+                raise PermissionDenied("Seul un administrateur (ou un agent avec l’onglet Colis) peut annuler un colis.")
             if not str(request.data.get("note", "")).strip():
                 raise ValidationError({"note": "Indiquez le motif de l'annulation."})
         if "trip" in request.data:
@@ -2305,7 +2357,7 @@ class RentalZoneViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in {"list", "retrieve"}:
             return [AllowAny()]
-        return [IsAxisAdmin()]
+        return [admin_or("locations")()]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -2323,7 +2375,7 @@ class RentalBookingViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "head", "options"]
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAxisAdmin])
+    @action(detail=True, methods=["post"], permission_classes=[admin_or("locations")])
     def manage(self, request, pk=None):
         try:
             rental, changed = manage_rental(
@@ -2335,7 +2387,7 @@ class RentalBookingViewSet(viewsets.ModelViewSet):
             raise ValidationError({"detail": exc.messages})
         return Response({**RentalBookingSerializer(rental, context={"request": request}).data, "changed": changed})
 
-    @action(detail=False, methods=["get"], permission_classes=[IsAxisAdmin])
+    @action(detail=False, methods=["get"], permission_classes=[admin_or("locations")])
     def changes(self, request):
         rows = RentalChange.objects.select_related("actor")[:100]
         return Response([
@@ -2349,7 +2401,7 @@ class RentalBookingViewSet(viewsets.ModelViewSet):
             return [IsClient()]
         if self.action in {"update", "partial_update", "destroy", "manage", "changes"}:
             # Avant : « manage » et « changes » retombaient sur « connecté » (un client gérait sa propre location).
-            return [IsAxisAdmin()]
+            return [admin_or("locations")()]
         if self.action == "counter":
             return [IsCounterOrAdmin()]
         return [IsAuthenticated()]
@@ -2397,6 +2449,7 @@ class RentalBookingViewSet(viewsets.ModelViewSet):
 
 
 class PaymentMethodViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
+    grant_tabs = ("tarifs",)  # onglet /admin qui donne le droit d'écrire
     """Moyens de paiement : libellé, état et frais modifiables par l'admin ; jamais supprimés ; chaque changement journalisé."""
 
     queryset = PaymentMethod.objects.all()
@@ -2472,7 +2525,7 @@ class DashboardView(APIView):
     et partagées avec le bilan (onglet « Bilan global »), qui seul montre le cumul.
     """
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("dashboard")]
 
     def get(self, request):
         today = timezone.localdate()
@@ -2560,7 +2613,7 @@ class DashboardView(APIView):
 class DashboardReportView(APIView):
     """Bilan global sur une période : mêmes définitions que l'accueil (`reporting.py`), administrateur seulement."""
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("bilan")]
 
     def get(self, request):
         start, end = _report_period(request, default_start=reporting.default_report_start())
@@ -2700,6 +2753,9 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
         Scanne et valide un billet via son QR code (qr_token).
         Accessible uniquement aux contrôleurs.
         """
+        from . import grants as _grants
+
+        _grants.require_action(request.user, "scanner")
         qr_token = request.data.get("qr_token")
         if not qr_token:
             return Response({"error": "Le paramètre 'qr_token' est requis."}, status=status.HTTP_400_BAD_REQUEST)
@@ -2960,6 +3016,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=["post"], url_path="parcel")
     def parcel(self, request):
         """Colis enregistré par un agent, avec 1 à 3 photos obligatoires."""
+        from . import grants as _grants
+
+        _grants.require_action(request.user, "colis_enregistrer")
         photos = request.FILES.getlist("photos")
         if not 1 <= len(photos) <= 3:
             raise ValidationError({"photos": "Ajoutez 1 à 3 photos du colis."})
@@ -3066,6 +3125,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=["post"], url_path="void")
     def void(self, request):
         """Vente faite par erreur, payée en espèces : billet annulé, place libérée, espèces retirées (sale_void.py)."""
+        from . import grants as _grants
+
+        _grants.require_action(request.user, "annuler_vente")
         ticket_id = str(request.data.get("ticket", "")).strip()
         if not ticket_id.isdigit():
             raise ValidationError({"ticket": "Billet introuvable."})
@@ -3121,6 +3183,12 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             raise ValidationError({"espace": "Espace inconnu."})
         payment_method = self._payment_method(request.data.get("payment_method"))
         online = payment_method.code.upper() in ONLINE_PROVIDERS
+        # Droits réglés par l'admin : vendre, et encaisser en espèces (sans réglage : comme le rôle).
+        from . import grants as _grants
+
+        _grants.require_action(request.user, "vendre")
+        if not online:
+            _grants.require_action(request.user, "especes")
 
         booking = Booking.objects.filter(sold_by=request.user, idempotency_key=key).first()
         created = booking is None
@@ -3420,7 +3488,7 @@ class CashHandoverViewSet(viewsets.GenericViewSet):
     Ni modification ni suppression : une erreur se rattrape par une correction.
     """
 
-    permission_classes = [IsAxisAdmin]
+    permission_classes = [admin_or("caisse")]
     queryset = CashHandover.objects.select_related("agent", "received_by", "corrects")
 
     @staticmethod

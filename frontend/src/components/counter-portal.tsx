@@ -68,7 +68,7 @@ export function CounterPortal() {
     {expired && <SessionExpiredDialog title="Interface guichet" onSuccess={() => { setExpired(false); void load(); }} />}
     <StaffShell user={user}>
       {message && <Notice notice={{ text: message, tone: "error" }} className="mb-5" />}
-      {user ? <CounterPages onChanged={load} /> : <Loading />}
+      {user ? <CounterPages onChanged={load} canAdmin={Boolean(user.grants?.tabs.length)} /> : <Loading />}
     </StaffShell>
     </>
   );
@@ -81,7 +81,7 @@ const COUNTER_TITLES: Record<(typeof COUNTER_PAGES)[number], string> = {
 };
 
 // Accueil du guichet : vendre un billet ou enregistrer un colis ; le reste en actions secondaires.
-function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
+function CounterPages({ onChanged, canAdmin = false }: { onChanged: () => Promise<void>; canAdmin?: boolean }) {
   const [page, go] = useStaffPage(COUNTER_PAGES);
   const prefix = useStaffPrefix();
   // Vente Mobile Money laissée en attente (retour de la page de paiement) : on la propose dès l'accueil.
@@ -106,6 +106,8 @@ function CounterPages({ onChanged }: { onChanged: () => Promise<void> }) {
           { key: "colis-enregistres", title: "Colis enregistrés", text: "Prix, encaissement, ticket colis.", icon: <PackageIcon />, onOpen: () => go("colis-enregistres") },
           { key: "jour", title: "Ventes du jour", text: "Total encaissé, billets vendus, montées.", icon: <BusIcon />, onOpen: () => go("jour") },
           { key: "location", title: "Location", text: "Demande de location d’un véhicule.", icon: <CarIcon />, onOpen: () => go("location") },
+          // Onglets d'administration ouverts à cet agent par l'admin (le serveur revérifie chaque droit).
+          ...(canAdmin ? [{ key: "administration", title: "Administration", text: "Les onglets que l’administrateur vous a ouverts.", icon: <BusIcon />, onOpen: () => undefined, href: `${prefix}/admin` }] : []),
         ]} />
       </>
     );

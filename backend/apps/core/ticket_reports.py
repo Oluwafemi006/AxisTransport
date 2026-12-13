@@ -170,9 +170,14 @@ def _pick_seat(ticket, trip, seat_id, *, controller):
 
 def start_report(ticket, *, user, trip_id, payment_method, channel, seat_id=None, payer_phone="", key="", space=None):
     """Espèces (personnel) : report fait tout de suite. Mobile Money : place tenue, report fait après paiement vérifié."""
+    from .grants import require_action
+
+    require_action(user, "reporter")  # droit retiré par l'admin : refus clair
     provider = payment_method.code.upper()
     online = provider in payments.ONLINE_PROVIDERS
     staff = user.role in STAFF_CHANNELS
+    if staff and not online:
+        require_action(user, "especes")
     if not payment_method.active:
         raise ValidationError("Ce moyen de paiement n'est pas actif.")
     if not online and not staff:
