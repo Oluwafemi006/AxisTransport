@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 
 from apps.core.models import Location, Parcel, Trip, User
 
-from .factories import build_operational_context
+from .factories import build_operational_context, pay_parcel_for_test
 
 SEARCH = "/api/v1/parcels/counter-search/"
 
@@ -21,6 +21,7 @@ class ParcelDeskTests(APITestCase):
             sender_name="Expéditeur TEST", sender_phone="01 00 00 00 09", recipient_name="Destinataire TEST",
             recipient_phone="+2290100000008", origin=self.ctx["origin"], destination=self.ctx["destination"], description="Carton TEST",
         )
+        pay_parcel_for_test(self.parcel)  # un colis non payé n'avance pas au guichet
         self.trip = self.ctx["trip"]
         self.client.force_authenticate(self.counter)
 

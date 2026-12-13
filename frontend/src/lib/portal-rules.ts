@@ -506,7 +506,7 @@ export function rentalIdentityError(values: RentalIdentity): string | null {
 }
 
 // Version du texte des conditions de vente accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
-export const SALES_TERMS_VERSION = "2026-11-29-2";
+export const SALES_TERMS_VERSION = "2026-12-13";
 
 // Trajet non réservable en ligne : mot pour mot le texte de l'application.
 export const CONTACT_AGENCY_MESSAGE = "Contactez l’agence.";
@@ -573,4 +573,10 @@ export function sendPaymentTab(tab: PaymentTab | null, url: string | null | unde
   if (!url) { try { tab.close(); } catch { /* déjà fermé */ } return false; }
   tab.location.href = url;
   return true;
+}
+
+// Colis non payé : le serveur n'envoie pas son numéro de suivi. Libellé affiché à la place.
+export const UNPAID_PARCEL_LABEL = "Colis non payé (numéro après paiement)";
+export function parcelNumber(trackingNumber: string | null | undefined): string {
+  return trackingNumber || UNPAID_PARCEL_LABEL;
 }

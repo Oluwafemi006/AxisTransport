@@ -78,13 +78,14 @@ class _Api extends ApiClient {
   int sells = 0, verifies = 0, cancels = 0;
   Object? sellError;
   Object? verifyError;
+  String lastInvoiceIfu = '';
   String? paymentError;
 
   @override
   Future<Map<String, dynamic>> saleOptions() async => {'trips': tripList};
 
   @override
-  Future<List<Seat>> seats(int tripId) async => const [
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) async => const [
     Seat(id: 21, number: '2A', status: 'AVAILABLE'),
     Seat(id: 22, number: '2B', status: 'PAID'),
   ];
@@ -102,7 +103,11 @@ class _Api extends ApiClient {
     String? destination,
     int? boardingPointId,
     int? alightingPointId,
+    // Paramètres de la facture normalisée : retenus pour le test dédié.
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
+    lastInvoiceIfu = invoiceIfu;
     sells += 1;
     keys.add(idempotencyKey);
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -170,6 +175,17 @@ Future<void> _sell(SaleController controller) =>
 
 void main() {
   setUpAll(() => initializeDateFormatting('fr_FR'));
+
+  test('IFU facultatif : envoyé seulement s’il est saisi, sans espaces', () async {
+    final (controller, api) = await _ready();
+    await controller.sell(
+      passengerName: 'Awa Test',
+      passengerPhone: '90000000',
+      invoiceIfu: '0000 0000 00001',
+      invoiceName: 'TEST Entreprise',
+    );
+    expect(api.lastInvoiceIfu, '0000000000001');
+  });
 
   test('les départs, places et montants viennent du serveur', () async {
     final (controller, _) = await _ready();

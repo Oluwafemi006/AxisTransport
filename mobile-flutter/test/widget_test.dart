@@ -177,7 +177,7 @@ class _BookingApi extends ApiClient {
   }) async => (await trips()).single;
 
   @override
-  Future<List<Seat>> seats(int tripId) async => [
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) async => [
     const Seat(id: 3, number: '3A', status: 'AVAILABLE'),
     const Seat(id: 4, number: '3B', status: 'AVAILABLE'),
   ];

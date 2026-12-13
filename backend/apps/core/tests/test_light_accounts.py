@@ -4,7 +4,7 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
-from apps.core.models import User
+from apps.core.models import Ticket, User
 from apps.core.phone import normalize_benin_phone
 
 from .factories import build_operational_context
@@ -159,7 +159,9 @@ class CounterTicketSearchTests(APITestCase):
         self.ticket = self.booking.tickets.get()
         self.ticket.passenger_name = "Passager TEST"
         self.ticket.passenger_phone = "01 00 00 00 09"
-        self.ticket.save(update_fields=["passenger_name", "passenger_phone"])
+        # Billet payé : le guichet ne retrouve pas un billet non payé (vérifié par le test suivant).
+        self.ticket.status = Ticket.Status.ISSUED
+        self.ticket.save(update_fields=["passenger_name", "passenger_phone", "status"])
         self.counter = User.objects.create_user(username="guichet-recherche-test", password=PASSWORD, role=User.Role.COUNTER)
         self.client.force_authenticate(self.counter)
 
@@ -172,6 +174,12 @@ class CounterTicketSearchTests(APITestCase):
                 response = self.search(query)
                 self.assertEqual(response.status_code, 200, response.data)
                 self.assertEqual([row["reference"] for row in response.data], [self.ticket.reference])
+
+    def test_unpaid_ticket_is_not_found(self):
+        Ticket.objects.filter(pk=self.ticket.pk).update(status=Ticket.Status.HELD)
+        for query in (self.ticket.reference, "0100000009"):
+            with self.subTest(query=query):
+                self.assertEqual(self.search(query).json(), [])
 
     def test_no_search_by_name_or_too_few_digits(self):
         for query in ("Passager TEST", "00009", ""):

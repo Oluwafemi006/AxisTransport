@@ -232,10 +232,14 @@ class BookingCheckoutNotifier extends AsyncNotifier<BookingCheckoutState> {
           trip: draft.trip!.id,
           contactPhone: contactPhone,
           emergencyContact: draft.emergencyContact,
+          invoiceIfu: draft.invoiceIfu,
+          invoiceName: draft.invoiceName,
           // Montant affiché : le serveur refuse si le prix a changé entre-temps (minuit, réglage).
           expectedAmount: state.value?.tripQuotes.firstOrNull?.amount.round(),
           origin: draft.originId != null ? '${draft.originId}' : null,
-          destination: draft.destinationId != null ? '${draft.destinationId}' : null,
+          destination: draft.destinationId != null
+              ? '${draft.destinationId}'
+              : null,
           boardingPointId: draft.boardingPointId,
           alightingPointId: draft.alightingPointId,
           passengers: draft.passengers.map((passenger) {
@@ -267,8 +271,12 @@ class BookingCheckoutNotifier extends AsyncNotifier<BookingCheckoutState> {
         trip: draft.trip!.id,
         contactPhone: contactPhone,
         emergencyContact: draft.emergencyContact,
+        invoiceIfu: draft.invoiceIfu,
+        invoiceName: draft.invoiceName,
         origin: draft.originId != null ? '${draft.originId}' : null,
-        destination: draft.destinationId != null ? '${draft.destinationId}' : null,
+        destination: draft.destinationId != null
+            ? '${draft.destinationId}'
+            : null,
         boardingPointId: draft.boardingPointId,
         alightingPointId: draft.alightingPointId,
         passengers: draft.passengers.map((passenger) {

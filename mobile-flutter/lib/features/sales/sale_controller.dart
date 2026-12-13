@@ -49,7 +49,8 @@ class SaleController extends ChangeNotifier {
       trip != null &&
       trip!.hasFare &&
       (trip!.originBoardingPoints.length <= 1 || boardingPointId != null) &&
-      (trip!.destinationBoardingPoints.length <= 1 || alightingPointId != null) &&
+      (trip!.destinationBoardingPoints.length <= 1 ||
+          alightingPointId != null) &&
       seat != null &&
       quote != null;
 
@@ -89,10 +90,12 @@ class SaleController extends ChangeNotifier {
     trip = selected;
     seat = null;
     seats = const [];
-    boardingPointId = selected != null && selected.originBoardingPoints.length == 1
+    boardingPointId =
+        selected != null && selected.originBoardingPoints.length == 1
         ? selected.originBoardingPoints.first.id
         : null;
-    alightingPointId = selected != null && selected.destinationBoardingPoints.length == 1
+    alightingPointId =
+        selected != null && selected.destinationBoardingPoints.length == 1
         ? selected.destinationBoardingPoints.first.id
         : null;
     quote = selected != null && selected.quotes.length == 1
@@ -102,7 +105,11 @@ class SaleController extends ChangeNotifier {
     notifyListeners();
     if (selected == null) return;
     try {
-      seats = await _api.seats(selected.id);
+      seats = await _api.seats(
+        selected.id,
+        origin: selected.originId,
+        destination: selected.destinationId,
+      );
     } on ApiException catch (e) {
       error = e.message;
     }
@@ -135,6 +142,8 @@ class SaleController extends ChangeNotifier {
     required String passengerName,
     required String passengerPhone,
     String emergencyContact = '',
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     if (_running) return;
     final currentTrip = trip, currentSeat = seat, currentQuote = quote;
@@ -159,6 +168,8 @@ class SaleController extends ChangeNotifier {
         destination: currentTrip.destinationId?.toString(),
         boardingPointId: boardingPointId,
         alightingPointId: alightingPointId,
+        invoiceIfu: invoiceIfu.replaceAll(RegExp(r'\D'), ''),
+        invoiceName: invoiceName.trim(),
       );
       _apply(payload);
       final paymentError = payload['payment_error'];
@@ -253,7 +264,11 @@ class SaleController extends ChangeNotifier {
     seat = null;
     if (current == null) return;
     try {
-      seats = await _api.seats(current.id);
+      seats = await _api.seats(
+        current.id,
+        origin: current.originId,
+        destination: current.destinationId,
+      );
     } on ApiException catch (e) {
       error = e.message;
     }

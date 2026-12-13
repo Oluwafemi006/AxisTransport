@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 
 from apps.core.models import Parcel, RentalBooking, Ticket, Vehicle
 
-from .factories import build_operational_context
+from .factories import build_operational_context, pay_parcel_for_test
 from .test_payment_security import make_booking
 
 
@@ -26,11 +26,12 @@ class AdminDailyTests(APITestCase):
         route = self.trip.route
 
         def parcel(label, **extra):
-            return Parcel.objects.create(
+            # Colis payés : un colis non payé n'est compté nulle part.
+            return pay_parcel_for_test(Parcel.objects.create(
                 sender_name=f"Expéditeur {label} TEST", sender_phone="0100000009", recipient_name="Destinataire TEST",
                 recipient_phone="0100000008", origin=route.origin, destination=route.destination,
                 description="Carton TEST", **extra,
-            )
+            ))
 
         self.departing = parcel("départ", trip=self.trip)
         self.unassigned_today = parcel("sans départ")

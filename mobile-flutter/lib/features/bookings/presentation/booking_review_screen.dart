@@ -865,7 +865,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen>
                           ),
                           Expanded(
                             child: Text(
-                              'J’accepte les conditions de vente : aucun remboursement, billet valable 15 jours, report à 1 000 FCFA.',
+                              'J’accepte les conditions de vente : aucun remboursement, billet valable 14 jours, report à 1 000 FCFA.',
                               style: theme.textTheme.bodySmall,
                             ),
                           ),

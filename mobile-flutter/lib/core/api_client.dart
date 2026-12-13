@@ -25,7 +25,7 @@ const mobileAppHeaderValue = 'app-mobile';
 const appVersionHeader = 'X-Axis-App-Version';
 
 /// Version du texte des conditions accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
-const salesTermsVersion = '2026-11-29-2';
+const salesTermsVersion = '2026-12-13';
 
 /// Refus du serveur : un compte administrateur ne se connecte pas dans l'application.
 const adminNotAllowedCode = 'admin_not_allowed_in_app';
@@ -371,8 +371,16 @@ class ApiClient {
     return _list('/client/vehicles/', (json) => Vehicle.fromJson(json));
   }
 
-  Future<List<Seat>> seats(int tripId) {
-    return _list('/client/seats/?trip=$tripId', (json) => Seat.fromJson(json));
+  /// Sièges d'un départ. Avec un tronçon (vente du personnel), les sièges libérés en route sur ce tronçon
+  /// sont renvoyés libres par le serveur.
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) {
+    final segment = origin != null && destination != null
+        ? '&origin=$origin&destination=$destination'
+        : '';
+    return _list(
+      '/client/seats/?trip=$tripId$segment',
+      (json) => Seat.fromJson(json),
+    );
   }
 
   /// Coordonnées publiques d'Axis (réglages admin). Chaînes vides si non renseignées.
@@ -490,10 +498,15 @@ class ApiClient {
     int? boardingPointId,
     int? alightingPointId,
     required List<Map<String, dynamic>> passengers,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     final payload = await _request<Map<String, dynamic>>(
       '/client/bookings/',
       data: {
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
         'trip': trip,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
@@ -729,6 +742,8 @@ class ApiClient {
     String? destination,
     int? boardingPointId,
     int? alightingPointId,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) {
     return _request<Map<String, dynamic>>(
       '/staff/sales/sell/',
@@ -747,6 +762,9 @@ class ApiClient {
         if (boardingPointId != null) 'boarding_point_id': boardingPointId,
         // ignore: use_null_aware_elements
         if (alightingPointId != null) 'alighting_point_id': alightingPointId,
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
       },
       auth: true,
     );
@@ -762,6 +780,34 @@ class ApiClient {
       auth: true,
     ),
   );
+
+  /// Changement de date gratuit avant le départ : départs possibles (même trajet, dans la validité).
+  Future<List<Map<String, dynamic>>> dateChangeOptions(
+    String ticket, {
+    bool staff = false,
+  }) async {
+    final payload = await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change-options/',
+      queryParameters: {'ticket': ticket},
+      auth: true,
+    );
+    return (payload['trips'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
+  /// Change gratuitement la date du billet (le serveur vérifie le nombre restant et le départ).
+  Future<Map<String, dynamic>> changeDate({
+    required String ticket,
+    required int trip,
+    bool staff = false,
+  }) {
+    return _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change/',
+      data: {'ticket': ticket, 'trip': trip},
+      auth: true,
+    );
+  }
 
   /// Report payant ; la même clé rejouée reprend la même demande, sans second paiement.
   Future<ReportResult> startReport({

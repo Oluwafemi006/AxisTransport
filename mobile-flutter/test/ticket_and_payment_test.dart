@@ -77,6 +77,13 @@ void main() {
       },
     );
 
+    test('changement de date gratuit : le nombre restant vient du serveur', () {
+      final base = _ticket().toJson();
+      expect(Ticket.fromJson({...base, 'date_change': {'can_change': true, 'remaining': 2, 'valid_until': '2026-12-31'}}).dateChangesLeft, 2);
+      expect(Ticket.fromJson({...base, 'date_change': {'can_change': false, 'remaining': 0, 'valid_until': '2026-12-31'}}).dateChangesLeft, 0);
+      expect(Ticket.fromJson({...base, 'date_change': null}).dateChangesLeft, 0);
+    });
+
     test('l’heure d’arrivée est affichée quand le serveur la fournit', () {
       final fields = ticketFields(
         _ticket(arrivalAt: DateTime(2026, 10, 9, 14, 30)),

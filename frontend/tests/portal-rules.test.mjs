@@ -14,7 +14,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
 const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
-  segmentPriceLines, tomorrowAlert,
+  segmentPriceLines, tomorrowAlert, parcelNumber,
 } = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
@@ -483,9 +483,36 @@ test("paiement Mobile Money : onglet ouvert au clic, envoyé vers la page, ferm�
   assert.equal(sendPaymentTab(null, "https://paiement.test/TEST"), false);
 });
 
+test("colis non payé : aucun numéro affiché, ni à l'écran ni sur le ticket imprimable", () => {
+  assert.equal(parcelNumber("AX-COL-TEST1"), "AX-COL-TEST1");
+  assert.equal(parcelNumber(""), "Colis non payé (numéro après paiement)");
+  const register = readFileSync(path.join(here, "../src/components/parcel-register.tsx"), "utf8");
+  assert.doesNotMatch(register, /\{created\.tracking_number\}/);
+  assert.match(register, /receipt\?\.paid && receipt\.tracking_number/);
+  const ticket = readFileSync(path.join(here, "../src/app/guichet/colis/[id]/parcel-ticket.tsx"), "utf8");
+  assert.match(ticket, /if \(!receipt\.paid \|\| !receipt\.tracking_number\) return/);
+  assert.match(ticket, /receipt\.photos/);
+});
+
 test("faire le point sur un jour passé : Ma journée et Billets vendus envoient le jour choisi au serveur", () => {
   const sold = readFileSync(path.join(here, "../src/components/sold-today.tsx"), "utf8");
   assert.match(sold, /\/staff\/sales\/summary\/\$\{dayQuery\(day\)\}/);
   assert.match(sold, /\/staff\/sales\/today\/\$\{dayQuery\(day\)\}/);
   assert.match(sold, /<DateField id=\{id\} label="Jour" value=\{day\} max=\{today\}/); // calendrier du site, jamais un jour futur
+});
+
+test("droits par agent : Équipe & rôles réservé à l'admin, onglets filtrés, bouton Droits", () => {
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  assert.match(admin, /tab === "equipe" && me\?\.role === "ADMIN"/);
+  assert.match(admin, /key !== "equipe" && open\.has\(key\)/);
+  assert.match(admin, /\/users\/\$\{user\.id\}\/grants\//);
+});
+
+test("IFU facultatif pour la facture normalisée : vente du personnel et réservation client", () => {
+  for (const file of ["../src/components/admin-portal.tsx", "../src/components/client-portal.tsx"]) {
+    const source = readFileSync(path.join(here, file), "utf8");
+    // Envoyé seulement s'il est saisi : sans IFU, la vente reste inchangée.
+    assert.match(source, /invoiceIfu\.trim\(\) \? \{ invoice_ifu: invoiceIfu\.trim\(\), invoice_name: invoiceName\.trim\(\) \} : \{\}/);
+    assert.match(source, /IFU[^"<]*facultatif/);
+  }
 });

@@ -8,7 +8,7 @@ from apps.core import reporting
 from apps.core.models import Parcel, PaymentMethod, Ticket, TicketControl, TicketStatusHistory, Transaction, User
 from apps.core.services import transition_ticket
 
-from .factories import build_operational_context
+from .factories import build_operational_context, pay_parcel_for_test
 
 SALES = "/api/v1/staff/sales/"
 
@@ -113,8 +113,10 @@ class DashboardReportTests(APITestCase):
             sender_name="Expéditeur TEST", sender_phone="90000001", recipient_name="Destinataire TEST",
             recipient_phone="90000002", origin=self.context["origin"], destination=self.context["destination"],
         )
+        # Colis payés : un colis non payé n'est compté nulle part (vérifié par la dernière ligne).
+        pay_parcel_for_test(Parcel.objects.create(**base))
+        pay_parcel_for_test(Parcel.objects.create(**base, status=Parcel.Status.CANCELLED))
         Parcel.objects.create(**base)
-        Parcel.objects.create(**base, status=Parcel.Status.CANCELLED)
         data = self.dashboard()
         self.assertEqual(data["parcels_summary"], {"tracked": 1, "cancelled": 1, "picked_up": 0})
 
