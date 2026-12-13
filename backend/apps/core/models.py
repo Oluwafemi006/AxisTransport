@@ -1710,3 +1710,21 @@ class StaffGrantChange(models.Model):
 
     class Meta:
         ordering = ["-changed_at"]
+
+
+class TicketDateChange(models.Model):
+    """Changement de date gratuit avant le départ (2 au plus, réglable) : jamais de paiement, toujours tracé."""
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="date_changes")
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    channel = models.CharField(max_length=16)
+    old_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="date_changes_from")
+    new_trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="date_changes_to")
+    old_departure_at = models.DateTimeField()
+    new_departure_at = models.DateTimeField()
+    old_seat = models.CharField(max_length=20)
+    new_seat = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]

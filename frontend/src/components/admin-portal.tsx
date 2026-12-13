@@ -15,7 +15,7 @@ import { useSessionGuard } from "@/lib/use-session";
 import { HeadlineCards, ReportPanel } from "./admin-report";
 import { PeriodFilter } from "./period-filter";
 import { CashClosing } from "./cash-closing";
-import { MissedTicket } from "./ticket-report";
+import { DateChange, MissedTicket } from "./ticket-report";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import type { Headline } from "./admin-report";
@@ -25,8 +25,8 @@ const emptyHeadline: Headline = { tickets_sold: 0, tickets_scanned: 0, tickets_r
 import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
-import { SALE_RESULT_KEY, clearPendingSale, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
+import { SALE_RESULT_KEY, clearPendingSale, issuedTicketsText, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
+import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -881,6 +881,9 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [emergency, setEmergency] = useState("");
+  // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+  const [invoiceIfu, setInvoiceIfu] = useState("");
+  const [invoiceName, setInvoiceName] = useState("");
   const [methodId, setMethodId] = useState<number | null>(null);
   const [result, setResult] = useState<SaleResult | null>(null);
   // Numéro WhatsApp du client, facultatif : prérempli avec son téléphone, sert seulement à lui envoyer son billet.
@@ -967,7 +970,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   }
 
   function clearForm() {
-    setSeat(""); setName(""); setPhone(""); setEmergency(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
+    setSeat(""); setName(""); setPhone(""); setEmergency(""); setInvoiceIfu(""); setInvoiceName(""); setMethodId(null); setSaleKey(null); setSameName(true); setTicketNames({}); setTicketCount(1);
     setBoardingPointId(""); setAlightingPointId("");
   }
 
@@ -1005,6 +1008,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           passenger_name: name.trim(),
           passenger_phone: phone.trim(),
           emergency_contact: emergency.trim(),
+          ...(invoiceIfu.trim() ? { invoice_ifu: invoiceIfu.trim(), invoice_name: invoiceName.trim() } : {}),
           payment_method: quote.payment_method,
           espace: space,
           origin: String(pair.origin_id),
@@ -1024,7 +1028,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       const opened = payload.booking.status === "HELD" && sendPaymentTab(tab, payload.checkout?.payment_url);
       if (!opened) sendPaymentTab(tab, null);
       if (payload.payment_error) feedback.failure(null, `Le paiement n’a pas pu démarrer : ${payload.payment_error}`);
-      else if (payload.booking.status === "CONFIRMED") { feedback.success(`Billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`); setWhatsapp(phone.trim()); clearForm(); }
+      else if (payload.booking.status === "CONFIRMED") { feedback.success(issuedTicketsText(payload.booking.tickets)); setWhatsapp(phone.trim()); clearForm(); }
       else if (opened) feedback.info("Page de paiement ouverte. Le paiement est vérifié quand vous revenez sur cette fenêtre.");
       // Onglet bloqué par le navigateur : le bouton « Ouvrir la page de paiement » de la vente en cours reste là.
       else if (payload.checkout?.payment_url) feedback.info("Paiement demandé : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».");
@@ -1051,7 +1055,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       setResult({ ...payload, checkout: payload.booking.status === "CONFIRMED" ? null : result.checkout });
       if (payload.booking.status === "CONFIRMED") {
         clearPendingSale(payload.booking.id);
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         setWhatsapp(phone.trim()); clearForm(); await Promise.all([refreshAfterSale(), loadPendingSales()]);
       }
     } catch (reason) {
@@ -1105,7 +1109,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
         clearPendingSale(payload.booking.id);
         setResult({ ...payload, checkout: null });
         setWhatsapp(payload.booking.tickets[0]?.passenger_phone ?? "");
-        feedback.success(`Paiement reçu : billet ${payload.booking.tickets[0]?.reference ?? ""} émis.`);
+        feedback.success(`Paiement reçu : ${issuedTicketsText(payload.booking.tickets)}`);
         await Promise.all([refreshAfterSale(), loadPendingSales()]);
       } else {
         const local = loadPendingSale();
@@ -1195,7 +1199,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir la date</option>
-                {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
+                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places libérées en route seulement"}</option>)}
               </SelectField>
             </label>
             {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}
@@ -1216,6 +1220,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
             <Input label="Nom du passager" value={name} onChange={setName} />
             <Input label="Téléphone du passager" type="tel" value={phone} onChange={setPhone} />
             <Input label="Contact d’urgence (téléphone d’un proche)" type="tel" value={emergency} onChange={setEmergency} />
+            <label className="block">
+              <span className="field-label">IFU du client (facultatif, pour une facture normalisée)</span>
+              <input className="field" inputMode="numeric" autoComplete="off" maxLength={13} placeholder="13 chiffres" value={invoiceIfu} onChange={(e) => setInvoiceIfu(e.target.value.replace(/\D/g, "").slice(0, 13))} />
+            </label>
+            {invoiceIfu.trim() && <Input label="Nom ou raison sociale du client (facultatif)" value={invoiceName} onChange={setInvoiceName} required={false} />}
             {quotes.length > 0 && (
               <div>
                 <span className="field-label">Paiement</span>
@@ -1274,7 +1283,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
           </>
         ) : (
           <div>
-            <p className="text-lg font-extrabold text-axis-900">{ticket?.reference ?? booking.reference}</p>
+            <p className="text-lg font-extrabold text-axis-900">{ticket?.reference || booking.reference}</p>
             <p className="text-sm font-semibold text-slate-700">{booking.segment_label}</p>
             <p className="field-label mt-4">{(booking.tickets?.length ?? 0) > 1 ? `Montant (${booking.tickets.length} billets)` : "Prix du billet"}</p>
             <p className="price">{money(booking.amount, booking.currency)}</p>
@@ -1488,6 +1497,7 @@ function TicketsPanel({ settings, onChanged }: { settings: SystemSetting[]; onCh
                 {["PAID", "ISSUED"].includes(ticket.status) && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Vente par erreur</button>}
                 {ticket.status === "CANCELLED" && <button className="secondary-button" disabled={busy} onClick={() => void voidSale(ticket)}>Retirer l’encaissement</button>}
                 <MissedTicket ticket={ticket.reference} state={ticket.report_state} staff space="admin" />
+                <DateChange ticket={ticket.reference} state={ticket.date_change} staff />
               </li>
             ))}
           </ul>
@@ -1539,11 +1549,11 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
   );
 
   async function cancel(parcel: Parcel) {
-    const note = window.prompt(`Annuler le colis ${parcel.tracking_number} ? Indiquez le motif :`)?.trim();
+    const note = window.prompt(`Annuler le colis ${parcelNumber(parcel.tracking_number)} ? Indiquez le motif :`)?.trim();
     if (!note) return;
     try {
       await apiFetch(`/parcels/${parcel.id}/transition/`, { method: "POST", body: JSON.stringify({ status: "CANCELLED", note }) });
-      feedback.success(`Colis ${parcel.tracking_number} annulé.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} annulé.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le colis n’a pas été annulé."); }
   }
@@ -1557,7 +1567,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
     if (description === undefined) return;
     try {
       await apiFetch(`/parcels/${parcel.id}/`, { method: "PATCH", body: JSON.stringify({ recipient_name, recipient_phone, description }) });
-      feedback.success(`Colis ${parcel.tracking_number} modifié.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} modifié.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le colis n’a pas été modifié."); }
   }
@@ -1570,7 +1580,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
     if (next === "PICKED_UP") body.pickup_recipient_identity = proofs[parcel.id];
     try {
       await apiFetch(`/parcels/${parcel.id}/transition/`, { method: "POST", body: JSON.stringify(body) });
-      feedback.success(`Colis ${parcel.tracking_number} : statut mis à jour.`);
+      feedback.success(`Colis ${parcelNumber(parcel.tracking_number)} : statut mis à jour.`);
       await onChanged();
     } catch (reason) { feedback.failure(reason, "Le statut du colis n’a pas été changé."); }
   }
@@ -1587,10 +1597,10 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
             <tbody>
               {shown.map((parcel) => (
                 <tr key={parcel.id}>
-                  <td className="strong">{parcel.tracking_number}</td>
+                  <td className="strong">{parcelNumber(parcel.tracking_number)}</td>
                   <td>
                     <span className="flex gap-1">
-                      {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcel.tracking_number}`} className="h-10 w-10 rounded object-cover" /></a>)}
+                      {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-10 w-10 rounded object-cover" /></a>)}
                       {(parcel.photo_urls || []).length === 0 && "—"}
                     </span>
                   </td>

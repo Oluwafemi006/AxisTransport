@@ -312,6 +312,33 @@ export default function PublicTicketPage() {
           </dl>
         </div>
 
+        {/* Facture normalisée DGI : affichée seulement quand la DGI l'a confirmée */}
+        {ticket.print_info?.normalized_invoice && (() => {
+          const invoice = ticket.print_info.normalized_invoice;
+          const lines: Array<[string, string]> = [
+            ["Client", invoice.client_name],
+            ["IFU client", invoice.client_ifu],
+            ["Code MECeF/DGI", invoice.code_mecef],
+            ["MECeF NIM", invoice.nim],
+            ["MECeF Compteurs", invoice.counters],
+            ["MECeF Heure", invoice.date_time],
+          ].filter(([, value]) => Boolean(value)) as Array<[string, string]>;
+          return (
+            <div className="p-6 border-t border-slate-200">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Facture normalisée (DGI)</p>
+              {invoice.qr_code && <div className="my-3 flex justify-center"><QRCodeSVG value={invoice.qr_code} size={140} level="M" includeMargin={true} /></div>}
+              <dl className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100">
+                {lines.map(([label, value]) => (
+                  <div key={label} className="flex items-start justify-between gap-4 px-4 py-2 text-sm">
+                    <dt className="text-slate-500">{label}</dt>
+                    <dd className="font-semibold text-slate-900 text-right break-all">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          );
+        })()}
+
         {/* Bas du billet : agence (jamais les comptes bancaires) et conditions */}
         <div className="p-4 bg-slate-100 text-[11px] text-slate-500 border-t border-slate-200 space-y-1">
           {footer.map((line) => <p key={line}>{line}</p>)}

@@ -25,7 +25,7 @@ const mobileAppHeaderValue = 'app-mobile';
 const appVersionHeader = 'X-Axis-App-Version';
 
 /// Version du texte des conditions accepté par la case à cocher (sales_rules.TERMS_VERSIONS côté serveur).
-const salesTermsVersion = '2026-11-29-2';
+const salesTermsVersion = '2026-12-13';
 
 /// Refus du serveur : un compte administrateur ne se connecte pas dans l'application.
 const adminNotAllowedCode = 'admin_not_allowed_in_app';
@@ -253,10 +253,7 @@ class ApiClient {
   }) async {
     return _request<Map<String, dynamic>>(
       '/auth/invite/accept/',
-      data: {
-        'token': token,
-        'password': password,
-      },
+      data: {'token': token, 'password': password},
     );
   }
 
@@ -295,11 +292,7 @@ class ApiClient {
     return TripBanner.fromJson(payload);
   }
 
-  Future<Trip> trip(
-    int tripId, {
-    int? originId,
-    int? destinationId,
-  }) async {
+  Future<Trip> trip(int tripId, {int? originId, int? destinationId}) async {
     final query = <String, dynamic>{};
     if (originId != null) query['origin'] = '$originId';
     if (destinationId != null) query['destination'] = '$destinationId';
@@ -328,9 +321,8 @@ class ApiClient {
     queryParameters: search.queryParameters,
   );
 
-  Future<({List<Trip> trips, NextAvailable? nextAvailable})> searchTripsDetailed(
-    TripSearch search,
-  ) async {
+  Future<({List<Trip> trips, NextAvailable? nextAvailable})>
+  searchTripsDetailed(TripSearch search) async {
     try {
       final payload = await _request<dynamic>(
         '/client/trips/',
@@ -340,13 +332,14 @@ class ApiClient {
         final items = payload['results'];
         final trips = items is List
             ? items
-                .whereType<Map>()
-                .map((item) => Trip.fromJson(Map<String, dynamic>.from(item)))
-                .toList()
+                  .whereType<Map>()
+                  .map((item) => Trip.fromJson(Map<String, dynamic>.from(item)))
+                  .toList()
             : <Trip>[];
         final nextJson = payload['next_available'] as Map<String, dynamic>?;
-        final nextAvailable =
-            nextJson != null ? NextAvailable.fromJson(nextJson) : null;
+        final nextAvailable = nextJson != null
+            ? NextAvailable.fromJson(nextJson)
+            : null;
         return (trips: trips, nextAvailable: nextAvailable);
       }
       if (payload is List) {
@@ -378,8 +371,16 @@ class ApiClient {
     return _list('/client/vehicles/', (json) => Vehicle.fromJson(json));
   }
 
-  Future<List<Seat>> seats(int tripId) {
-    return _list('/client/seats/?trip=$tripId', (json) => Seat.fromJson(json));
+  /// Sièges d'un départ. Avec un tronçon (vente du personnel), les sièges libérés en route sur ce tronçon
+  /// sont renvoyés libres par le serveur.
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) {
+    final segment = origin != null && destination != null
+        ? '&origin=$origin&destination=$destination'
+        : '';
+    return _list(
+      '/client/seats/?trip=$tripId$segment',
+      (json) => Seat.fromJson(json),
+    );
   }
 
   /// Coordonnées publiques d'Axis (réglages admin). Chaînes vides si non renseignées.
@@ -497,10 +498,15 @@ class ApiClient {
     int? boardingPointId,
     int? alightingPointId,
     required List<Map<String, dynamic>> passengers,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) async {
     final payload = await _request<Map<String, dynamic>>(
       '/client/bookings/',
       data: {
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
         'trip': trip,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
@@ -510,7 +516,8 @@ class ApiClient {
         // ignore: use_null_aware_elements
         if (expectedAmount != null) 'expected_amount': expectedAmount,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
-        if (destination != null && destination.isNotEmpty) 'destination': destination,
+        if (destination != null && destination.isNotEmpty)
+          'destination': destination,
         // ignore: use_null_aware_elements
         if (boardingPointId != null) 'boarding_point_id': boardingPointId,
         // ignore: use_null_aware_elements
@@ -666,7 +673,10 @@ class ApiClient {
         ...fields,
         'photos': [
           for (var index = 0; index < photos.length; index++)
-            MultipartFile.fromBytes(photos[index], filename: 'colis-$index.jpg'),
+            MultipartFile.fromBytes(
+              photos[index],
+              filename: 'colis-$index.jpg',
+            ),
         ],
       }),
       auth: true,
@@ -684,25 +694,39 @@ class ApiClient {
 
   /// Demande au serveur si le paiement Mobile Money du colis est arrivé.
   Future<Map<String, dynamic>> verifyParcelPayment(int parcelId) {
-    return _request<Map<String, dynamic>>('/parcels/$parcelId/verify/', data: const {}, auth: true);
+    return _request<Map<String, dynamic>>(
+      '/parcels/$parcelId/verify/',
+      data: const {},
+      auth: true,
+    );
   }
 
   /// Billets vendus aujourd'hui (lecture seule) : ses ventes pour un agent, toutes pour l'administrateur.
-  Future<List<dynamic>> soldToday() {
-    return _request<List<dynamic>>('/staff/sales/today/', auth: true);
+  /// Avec [date] (AAAA-MM-JJ) : les ventes de ce jour passé, pour faire le point.
+  Future<List<dynamic>> soldToday({String? date}) {
+    final query = date == null ? '' : '?date=$date';
+    return _request<List<dynamic>>('/staff/sales/today/$query', auth: true);
   }
 
   Future<List<dynamic>> myParcels() {
     return _request<List<dynamic>>('/staff/sales/parcels/', auth: true);
   }
 
-  Future<Map<String, dynamic>> saleSummary() {
-    return _request<Map<String, dynamic>>('/staff/sales/summary/', auth: true);
+  /// Résumé du jour de l'agent ; avec [date] (AAAA-MM-JJ), celui d'un jour passé.
+  Future<Map<String, dynamic>> saleSummary({String? date}) {
+    final query = date == null ? '' : '?date=$date';
+    return _request<Map<String, dynamic>>(
+      '/staff/sales/summary/$query',
+      auth: true,
+    );
   }
 
   Future<Map<String, dynamic>> saleOptions() {
     // « all=1 » : tous les départs à venir ; l'écran fait choisir départ, arrivée puis date.
-    return _request<Map<String, dynamic>>('/staff/sales/options/?all=1', auth: true);
+    return _request<Map<String, dynamic>>(
+      '/staff/sales/options/?all=1',
+      auth: true,
+    );
   }
 
   /// Vend un billet. La même clé rejouée reprend la vente en cours : jamais de double vente.
@@ -718,6 +742,8 @@ class ApiClient {
     String? destination,
     int? boardingPointId,
     int? alightingPointId,
+    String invoiceIfu = '',
+    String invoiceName = '',
   }) {
     return _request<Map<String, dynamic>>(
       '/staff/sales/sell/',
@@ -730,23 +756,58 @@ class ApiClient {
         'payment_method': paymentMethod,
         'emergency_contact': emergencyContact,
         if (origin != null && origin.isNotEmpty) 'origin': origin,
-        if (destination != null && destination.isNotEmpty) 'destination': destination,
+        if (destination != null && destination.isNotEmpty)
+          'destination': destination,
         // ignore: use_null_aware_elements
         if (boardingPointId != null) 'boarding_point_id': boardingPointId,
         // ignore: use_null_aware_elements
         if (alightingPointId != null) 'alighting_point_id': alightingPointId,
+        // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
+        if (invoiceIfu.isNotEmpty) 'invoice_ifu': invoiceIfu,
+        if (invoiceIfu.isNotEmpty) 'invoice_name': invoiceName,
       },
       auth: true,
     );
   }
 
-  Future<ReportOptions> reportOptions(String ticket, {required bool staff}) async => ReportOptions.fromJson(
+  Future<ReportOptions> reportOptions(
+    String ticket, {
+    required bool staff,
+  }) async => ReportOptions.fromJson(
     await _request<Map<String, dynamic>>(
       '${staff ? '/staff' : '/client'}/reports/options/',
       queryParameters: {'ticket': ticket},
       auth: true,
     ),
   );
+
+  /// Changement de date gratuit avant le départ : départs possibles (même trajet, dans la validité).
+  Future<List<Map<String, dynamic>>> dateChangeOptions(
+    String ticket, {
+    bool staff = false,
+  }) async {
+    final payload = await _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change-options/',
+      queryParameters: {'ticket': ticket},
+      auth: true,
+    );
+    return (payload['trips'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
+  /// Change gratuitement la date du billet (le serveur vérifie le nombre restant et le départ).
+  Future<Map<String, dynamic>> changeDate({
+    required String ticket,
+    required int trip,
+    bool staff = false,
+  }) {
+    return _request<Map<String, dynamic>>(
+      '${staff ? '/staff' : '/client'}/reports/change/',
+      data: {'ticket': ticket, 'trip': trip},
+      auth: true,
+    );
+  }
 
   /// Report payant ; la même clé rejouée reprend la même demande, sans second paiement.
   Future<ReportResult> startReport({
@@ -773,13 +834,14 @@ class ApiClient {
     ),
   );
 
-  Future<ReportResult> verifyReport(int id, {required bool staff}) async => ReportResult.fromJson(
-    await _request<Map<String, dynamic>>(
-      '${staff ? '/staff' : '/client'}/reports/$id/verify/',
-      data: const <String, dynamic>{},
-      auth: true,
-    ),
-  );
+  Future<ReportResult> verifyReport(int id, {required bool staff}) async =>
+      ReportResult.fromJson(
+        await _request<Map<String, dynamic>>(
+          '${staff ? '/staff' : '/client'}/reports/$id/verify/',
+          data: const <String, dynamic>{},
+          auth: true,
+        ),
+      );
 
   Future<List<ClientNotice>> notifications() =>
       _list('/client/notifications/', ClientNotice.fromJson, auth: true);

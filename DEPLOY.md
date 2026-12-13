@@ -68,6 +68,12 @@ Points d'attention :
 | `AXIS_PARCEL_SEARCH_RATE` | Recherches de colis par agent du guichet. | `120/hour` (proposition) |
 | `AXIS_SALE_VOID_MINUTES` | Minutes pendant lesquelles un agent peut annuler sa propre vente faite par erreur (espèces seulement ; l'administrateur, sans délai). | `15` (proposé à Eddy le 04/12/2026) |
 | `AXIS_STAFF_PATH` | Code secret des adresses du personnel (service `frontend`, lu au démarrage) : `/<code>/admin`, `/<code>/guichet`, `/<code>/controleur` ; les adresses simples répondent « Page introuvable ». 16 à 64 lettres, chiffres, `-` ou `_` (sinon ignoré). Générer : `openssl rand -hex 16`. Le changer : modifier `.env.vps` puis `up -d frontend`. À saisir uniquement dans `.env.vps`, jamais dans le dépôt. Cache les adresses seulement : la sécurité reste le compte et le rôle vérifiés par le serveur. | vide (adresses simples) |
+| `EMECEF_ENABLED` | Facturation normalisée e-MECeF (DGI). `true` seulement quand les réglages ci-dessous sont complets ; sinon elle reste coupée. | `false` |
+| `EMECEF_BASE_URL` | Adresse de l'API e-MCF. Par défaut le serveur de TEST de la DGI ; la production (`https://sygmef.impots.bj/emcf/api`) est refusée sans `EMECEF_ALLOW_PRODUCTION=true`. | `https://developper.impots.bj/sygmef-emcf/api` |
+| `EMECEF_TOKEN` | Jeton de l'e-MCF, obtenu sur la plateforme SyGMEF (test ou production : un jeton ne marche que sur sa plateforme). Secret : uniquement dans `.env` / `.env.vps`. Vérifier : `python manage.py emecef_statut --appeler`. | vide |
+| `EMECEF_IFU` | IFU d'Axis, identique à celui du jeton. | vide |
+| `EMECEF_TAX_GROUP` | Groupe de taxation des billets (A à F), fourni par le comptable. Aucune valeur par défaut. | vide |
+| `EMECEF_ALLOW_PRODUCTION` | Autorise le serveur de production de la DGI, après l'approbation de l'auto-déclaration. | `false` |
 | `AXIS_PASSWORD_RESET_CONFIRM_RATE` | Mot de passe oublié : saisies du code par adresse IP. | `30/hour` (proposition) |
 
 **Limite de connexion : fonctionnement et seuils proposés** (propositions techniques, pas des règles de la direction ; modifiables par les variables ci-dessus) :

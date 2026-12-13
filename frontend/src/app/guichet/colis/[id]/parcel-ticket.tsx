@@ -21,6 +21,8 @@ export function ParcelTicket({ id }: { id: string }) {
 
   if (error) return <main className="wrap py-10"><p className="notice notice-error">{error}</p></main>;
   if (!receipt) return <main className="wrap py-10"><p>Chargement du ticket…</p></main>;
+  // Pas de ticket imprimable avant paiement : le serveur n'envoie pas encore le numéro de suivi.
+  if (!receipt.paid || !receipt.tracking_number) return <main className="wrap py-10"><p className="notice notice-info" role="status">Colis non payé : le ticket et le numéro de suivi sont disponibles après le paiement.</p><a className="secondary-button mt-4 inline-block" href={`${prefix}/guichet`}>Retour</a></main>;
 
   const rows: Array<[string, string]> = [
     ["Numéro de suivi", receipt.tracking_number],
@@ -44,6 +46,11 @@ export function ParcelTicket({ id }: { id: string }) {
         <div className="mb-3 flex items-center justify-between gap-3"><Brand /><span className={receipt.paid ? "badge badge-green" : "badge badge-amber"}>{receipt.paid ? "Payé" : "Non payé"}</span></div>
         <h1 className="text-xl font-extrabold text-axis-900">{receipt.title}</h1>
         <div className="my-4 flex justify-center"><QRCodeSVG value={receipt.tracking_number} size={140} level="M" includeMargin /></div>
+        {(receipt.photos ?? []).length > 0 && (
+          <div className="mb-4 flex justify-center gap-2">
+            {(receipt.photos ?? []).slice(0, 3).map((url) => <img key={url} src={url} alt="Photo du colis" className="h-28 w-28 rounded-[10px] border border-[var(--line)] object-cover" />)}
+          </div>
+        )}
         <dl className="space-y-2 text-sm">
           {rows.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3 border-b border-[var(--line)] pb-1">

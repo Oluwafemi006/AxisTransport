@@ -1,11 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DateField } from "./date-field";
 import { EmptyState, Loading, Notice, type NoticeState, SectionHeading, StatusBadge, ticketTone } from "./ui";
 import { apiFetch, money } from "@/lib/api";
-import { actionErrorText } from "@/lib/portal-rules";
+import { actionErrorText, beninDateKey, formatDayKey } from "@/lib/portal-rules";
 import { soldTicketWhatsappHref } from "@/lib/portal-rules";
 import type { SoldTicket } from "@/lib/types";
+
+// Jour affiché (faire le point sur un jour passé) : aujourd'hui au Bénin par défaut ; le serveur refuse le futur.
+let pickerCount = 0;
+
+function DayPicker({ day, onChange }: { day: string; onChange: (day: string) => void }) {
+  const today = beninDateKey();
+  const [id] = useState(() => `jour-${(pickerCount += 1)}`);
+  return (
+    <div className="mb-3 max-w-64">
+      <span className="field-label">Jour</span>
+      {/* Calendrier du site (règle du projet) ; jamais un jour futur. */}
+      <DateField id={id} label="Jour" value={day} max={today} onChange={(value) => onChange(value || today)} />
+    </div>
+  );
+}
+
+function dayQuery(day: string) {
+  return day && day !== beninDateKey() ? `?date=${encodeURIComponent(day)}` : "";
+}
+
+function dayLabel(day: string) {
+  return day === beninDateKey() ? "aujourd’hui" : `le ${formatDayKey(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`;
+}
 
 // Prévient « Ma journée » qu'une vente a changé (annulation), pour recalculer les espèces à remettre.
 const SALES_CHANGED = "axis-sales-changed";
@@ -16,10 +40,11 @@ type DaySummary = { ticket_cash_fcfa: number; report_cash_fcfa: number; parcel_c
 export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<DaySummary | null>(null);
   const [failed, setFailed] = useState(false);
+  const [day, setDay] = useState(() => beninDateKey());
   const load = useCallback(async () => {
-    try { setData(await apiFetch<DaySummary>("/staff/sales/summary/")); setFailed(false); }
+    try { setData(await apiFetch<DaySummary>(`/staff/sales/summary/${dayQuery(day)}`)); setFailed(false); }
     catch { setFailed(true); }
-  }, []);
+  }, [day]);
   useEffect(() => { void load(); }, [load, refreshKey]);
   useEffect(() => {
     const reload = () => void load();
@@ -38,7 +63,8 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
   ] : [];
   return (
     <section className="card mt-5">
-      <SectionHeading eyebrow="Mes ventes du jour" title="Ma journée" />
+      <SectionHeading eyebrow={`Mes ventes ${dayLabel(day)}`} title="Ma journée" />
+      <DayPicker day={day} onChange={(value) => { setData(null); setDay(value); }} />
       {failed ? <Notice notice={{ text: "Le résumé du jour n’a pas pu être chargé. Réessayez.", tone: "error" }} /> : data === null ? <Loading /> : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -49,7 +75,7 @@ export function DaySummaryCard({ refreshKey = 0 }: { refreshKey?: number }) {
               </div>
             ))}
           </div>
-          <p className="mt-3 text-sm">Espèces de la journée, calculées comme la clôture de caisse. La clôture couvre la période depuis la précédente.</p>
+          <p className="mt-3 text-sm">Espèces de ce jour, calculées comme la clôture de caisse. La clôture couvre la période depuis la précédente.</p>
         </>
       )}
       <button className="secondary-button mt-3" onClick={() => void load()}>Actualiser</button>
@@ -62,16 +88,17 @@ export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
   const [rows, setRows] = useState<SoldTicket[] | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
   const [voiding, setVoiding] = useState<number | null>(null);
+  const [day, setDay] = useState(() => beninDateKey());
 
   const load = useCallback(async () => {
     try {
-      setRows(await apiFetch<SoldTicket[]>("/staff/sales/today/"));
+      setRows(await apiFetch<SoldTicket[]>(`/staff/sales/today/${dayQuery(day)}`));
       setNotice(null);
     } catch {
       setRows([]);
       setNotice({ text: "La liste des billets vendus n’a pas pu être chargée. Réessayez.", tone: "error" });
     }
-  }, []);
+  }, [day]);
 
   useEffect(() => { void load(); }, [load, refreshKey]);
 
@@ -93,10 +120,11 @@ export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
     <section className="card mt-5">
-      <SectionHeading eyebrow="Mes ventes" title="Billets vendus aujourd’hui" />
+      <SectionHeading eyebrow="Mes ventes" title={`Billets vendus ${dayLabel(day)}`} />
+      <DayPicker day={day} onChange={(value) => { setRows(null); setDay(value); }} />
       <p className="mb-3 text-sm text-slate-600">Vente faite par erreur, payée en espèces : « Annuler (erreur) » reste possible quelques minutes après la vente. Ensuite, seul l’administrateur peut l’annuler.</p>
       <button className="secondary-button mb-3" onClick={() => void load()}>Actualiser</button>
-      {rows === null ? <Loading /> : rows.length === 0 ? <EmptyState title="Aucun billet vendu" text="Les billets vendus aujourd’hui apparaîtront ici." /> : (
+      {rows === null ? <Loading /> : rows.length === 0 ? <EmptyState title="Aucun billet vendu" text={`Aucun billet vendu ${dayLabel(day)}.`} /> : (
         <ul className="space-y-2">
           {rows.map((row) => {
             const link = row.public_url || `${origin}/t/${encodeURIComponent(row.reference)}`;

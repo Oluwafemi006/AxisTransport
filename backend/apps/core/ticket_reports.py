@@ -13,7 +13,7 @@ from django.utils import timezone
 from . import payments
 from .cash_lock import lock_for_collection
 from .models import (
-    ClientNotification, PaymentAttempt, PaymentIncident, PaymentMethod, Seat, Ticket, TicketControl, TicketReport,
+    ClientNotification, PaymentAttempt, PaymentIncident, PaymentMethod, Seat, Ticket, TicketControl, TicketDateChange, TicketReport,
     TicketStatusHistory, Trip, User,
 )
 from .sales_rules import SaleRefused, _setting, check_seats, is_travel_day, online_cutoff
@@ -42,13 +42,15 @@ def max_reports():
 
 
 def validity_days():
-    return _number("ticket_report_days", 15)
+    return _number("ticket_report_days", 14)  # 14 jours : décision d'Eddy du 13/12/2026
 
 
 def original_departure(ticket):
-    """Date du voyage d'origine : la validité ne repart pas à zéro après un report."""
+    """Date du voyage d'origine : la validité ne repart pas à zéro après un report ou un changement de date."""
     first = ticket.reports.filter(status=TicketReport.Status.DONE).order_by("done_at").first()
-    return first.old_departure_at if first else ticket.trip.departure_at
+    change = ticket.date_changes.order_by("created_at").first()
+    moments = [row.old_departure_at for row in (first, change) if row is not None]
+    return min(moments) if moments else ticket.trip.departure_at
 
 
 def valid_until(ticket):
@@ -359,3 +361,85 @@ def sync_missed_notifications(user):
                 f"Vous pouvez le reporter ({state['fee_fcfa']} FCFA) jusqu'au {valid_until(ticket):%d/%m/%Y}."
             )},
         )
+
+
+# ─── Changement de date gratuit, avant le départ (décision d'Eddy du 13/12/2026) ─────────────────────
+# Le client (ou l'agence pour lui) change de date sans payer, 2 fois au plus, jusqu'à l'heure du départ,
+# vers un départ du même parcours dans la validité du billet (14 jours depuis la date d'origine).
+NOT_CHANGEABLE = "Ce billet ne peut plus changer de date : le départ est passé, il a servi, ou les changements gratuits sont épuisés."
+
+
+def free_changes_max():
+    return _number("max_free_date_changes", 2)
+
+
+def change_state(ticket):
+    """None si le billet n'est pas concerné ; sinon ce que l'écran affiche (restant, validité)."""
+    if ticket.status != Ticket.Status.ISSUED or ticket.trip.status == Trip.Status.CANCELLED:
+        return None
+    if ticket.trip.departure_at <= timezone.now():
+        return None
+    if ticket.controls.filter(result=TicketControl.Result.ACCEPTED).exists():
+        return None
+    remaining = max(0, free_changes_max() - ticket.date_changes.count())
+    return {"can_change": remaining > 0, "remaining": remaining, "valid_until": valid_until(ticket).isoformat()}
+
+
+def _change_trips(ticket):
+    return (
+        Trip.objects.select_related("route", "vehicle")
+        .filter(
+            route_id=ticket.trip.route_id, status__in=[Trip.Status.SCHEDULED, Trip.Status.BOARDING],
+            departure_at__gt=timezone.now(), departure_at__date__lte=valid_until(ticket),
+        )
+        .exclude(pk=ticket.trip_id).order_by("departure_at")
+    )
+
+
+def change_options(ticket, user):
+    from .sales_rules import ordinary_remaining
+
+    state = change_state(ticket)
+    if not state or not state["can_change"]:
+        raise SaleRefused("date_change_closed", NOT_CHANGEABLE)
+    release_expired_holds()
+    trips = [
+        {"trip": trip.pk, "departure_at": timezone.localtime(trip.departure_at), "available_seats": ordinary_remaining(trip, list(trip.seats.all()))}
+        for trip in _change_trips(ticket)
+    ]
+    return {"state": state, "trips": trips}
+
+
+def change_date(ticket, *, user, trip_id, seat_id=None, channel=""):
+    """Déplace le billet sur un autre départ, sans paiement. Sous verrou : jamais deux changements en même temps."""
+    from .grants import require_action
+    from .services import refresh_seat_status
+
+    require_action(user, "reporter")
+    with transaction.atomic():
+        locked = Ticket.objects.select_for_update().select_related("trip", "seat").get(pk=ticket.pk)
+        state = change_state(locked)
+        if not state or not state["can_change"]:
+            raise SaleRefused("date_change_closed", NOT_CHANGEABLE)
+        trip = Trip.objects.select_for_update().filter(pk=trip_id).first() if str(trip_id or "").isdigit() else None
+        if trip is None or not _change_trips(locked).filter(pk=trip.pk).exists():
+            raise ValidationError("Choisissez un départ du même trajet, avant la fin de validité du billet.")
+        seat = _pick_seat(locked, trip, seat_id, controller=user.role == User.Role.CONTROLLER)
+        old_trip, old_seat = locked.trip, locked.seat
+        TicketDateChange.objects.create(
+            ticket=locked, actor=user, channel=channel[:16], old_trip=old_trip, new_trip=trip,
+            old_departure_at=old_trip.departure_at, new_departure_at=trip.departure_at,
+            old_seat=old_seat.number, new_seat=seat.number,
+        )
+        locked.trip, locked.seat = trip, seat
+        locked.save(update_fields=["trip", "seat", "updated_at"])
+        Seat.objects.filter(pk=seat.pk).update(status=Seat.Status.PAID, hold_expires_at=None, updated_at=timezone.now())
+        refresh_seat_status(old_seat)  # l'ancienne place redevient libre si plus personne ne l'occupe
+        TicketStatusHistory.objects.create(
+            ticket=locked, from_status=locked.status, to_status=locked.status, changed_by=user,
+            note=(
+                f"Changement de date gratuit : {timezone.localtime(old_trip.departure_at):%d/%m/%Y %H:%M} siège {old_seat.number} → "
+                f"{timezone.localtime(trip.departure_at):%d/%m/%Y %H:%M} siège {seat.number}"
+            )[:255],
+        )
+    return locked

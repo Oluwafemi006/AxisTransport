@@ -50,6 +50,7 @@ export function ticketRows(ticket: PrintableTicket, formatDate: (iso: string) =>
   if (ticket.arrival_at) rows.push(["Arrivée prévue", formatDate(ticket.arrival_at)]);
   rows.push(["Siège", ticket.seat_label && ticket.seat_label !== "N/A" ? ticket.seat_label : TO_FILL]);
   rows.push(["Passager", ticket.passenger_name || TO_FILL]);
+  if (info?.phone_display) rows.push(["Téléphone", info.phone_display]);
   rows.push(["Prix du billet", money(ticket.amount, ticket.currency)]);
   if (info) {
     if (info.paid) rows.push(["Statut", "Payé"]);

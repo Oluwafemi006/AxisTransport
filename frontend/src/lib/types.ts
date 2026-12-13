@@ -144,6 +144,8 @@ export interface ReportState { code: string; message: string; can_report: boolea
 
 export interface Ticket {
   report_state?: ReportState | null;
+  // Changement de date gratuit avant le départ (2 au plus) : décidé par le serveur.
+  date_change?: { can_change: boolean; remaining: number; valid_until: string } | null;
   id: number;
   reference: string;
   print_info?: TicketPrintInfo;
@@ -431,8 +433,22 @@ export interface AgencySettingChange {
   changed_by_name: string;
 }
 
+export interface NormalizedInvoiceBlock {
+  code_mecef: string;
+  nim: string;
+  counters: string;
+  date_time: string;
+  qr_code: string;
+  client_ifu: string;
+  client_name: string;
+}
+
 export interface TicketPrintInfo {
   title: string;
+  /** Téléphone du client, masqué au milieu par le serveur ; vide si absent. */
+  phone_display?: string;
+  /** Facture normalisée DGI : présente seulement si la DGI l'a confirmée (jamais de faux code). */
+  normalized_invoice?: NormalizedInvoiceBlock | null;
   paid: boolean;
   sale: string;
   payment_mode: string;
@@ -516,6 +532,8 @@ export interface NextAvailable {
 }
 
 export interface ParcelReceipt {
+  /** Photos du colis : envoyées par le serveur seulement une fois payé. */
+  photos?: string[];
   title: string;
   tracking_number: string;
   origin: string;

@@ -16,7 +16,7 @@ import { AccessDenied, Loading, Notice, SectionHeading, StaffLogin, StaffShell, 
 import type { NoticeState } from "./ui";
 import { apiFetch, apiList, clearTokens, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
-import { actionErrorText, reservePaymentTab, sendPaymentTab } from "@/lib/portal-rules";
+import { actionErrorText, parcelNumber, reservePaymentTab, sendPaymentTab } from "@/lib/portal-rules";
 import { loadPendingSale } from "@/lib/staff-sale";
 import { StaffActions, StaffBack, useStaffPage } from "./staff-home";
 import { ManifestPanel } from "./manifest";
@@ -160,10 +160,10 @@ function ParcelPrices() {
       if (result.checkout?.payment_url) {
         setCheckouts({ ...checkouts, [parcel.id]: result.checkout.payment_url });
         const opened = sendPaymentTab(tab, result.checkout.payment_url);
-        setNotice({ text: opened ? `Page de paiement ouverte pour le colis ${parcel.tracking_number}. Après le paiement, cliquez sur « Vérifier le paiement ».` : `Paiement demandé pour le colis ${parcel.tracking_number} : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`, tone: "info" });
+        setNotice({ text: opened ? `Page de paiement ouverte pour le colis ${parcelNumber(parcel.tracking_number)}. Après le paiement, cliquez sur « Vérifier le paiement ».` : `Paiement demandé pour le colis ${parcelNumber(parcel.tracking_number)} : cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`, tone: "info" });
       } else {
         sendPaymentTab(tab, null);
-        setNotice({ text: `Colis ${parcel.tracking_number} payé. Imprimez-le avec « Ticket colis ».`, tone: "ok" });
+        setNotice({ text: `Colis ${parcelNumber(parcel.tracking_number)} payé. Imprimez-le avec « Ticket colis ».`, tone: "ok" });
       }
       await read();
     } catch (reason) { sendPaymentTab(tab, null); setNotice({ text: actionErrorText(reason, "L’encaissement n’a pas été enregistré."), tone: "error" }); }
@@ -174,7 +174,7 @@ function ParcelPrices() {
     setBusyId(parcel.id);
     try {
       await apiFetch(`/parcels/${parcel.id}/verify/`, { method: "POST", body: "{}" });
-      setNotice({ text: `Paiement reçu : colis ${parcel.tracking_number} payé. Imprimez-le avec « Ticket colis ».`, tone: "ok" });
+      setNotice({ text: `Paiement reçu : colis ${parcelNumber(parcel.tracking_number)} payé. Imprimez-le avec « Ticket colis ».`, tone: "ok" });
       await read();
     } catch (reason) { setNotice({ text: actionErrorText(reason, "Paiement pas encore reçu."), tone: "error" }); }
     finally { setBusyId(null); }
@@ -183,7 +183,7 @@ function ParcelPrices() {
   async function save(parcel: Parcel) {
     try {
       await apiFetch(`/parcels/${parcel.id}/price/`, { method: "POST", body: JSON.stringify({ amount: (drafts[parcel.id] ?? "").trim() }) });
-      setNotice({ text: `Prix du colis ${parcel.tracking_number} enregistré.`, tone: "ok" });
+      setNotice({ text: `Prix du colis ${parcelNumber(parcel.tracking_number)} enregistré.`, tone: "ok" });
       await read();
     } catch (reason) { setNotice({ text: actionErrorText(reason, "Le prix n’a pas été enregistré."), tone: "error" }); }
   }
@@ -196,16 +196,16 @@ function ParcelPrices() {
         <ul className="space-y-4">
           {parcels.slice(0, shown).map((parcel) => (
             <li key={parcel.id} className="border-b pb-4">
-              <p className="font-semibold">{parcel.tracking_number} : {parcel.origin_detail.name} → {parcel.destination_detail.name}</p>
+              <p className="font-semibold">{parcelNumber(parcel.tracking_number)} : {parcel.origin_detail.name} → {parcel.destination_detail.name}</p>
               <p className="text-sm text-slate-500">{parcel.description} · De {parcel.sender_name} à {parcel.recipient_name}</p>
               {parcel.photo_urls.length > 0 && (
                 <div className="mt-2 flex gap-2">
-                  {parcel.photo_urls.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcel.tracking_number}`} className="h-20 w-20 rounded object-cover" /></a>)}
+                  {parcel.photo_urls.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-20 w-20 rounded object-cover" /></a>)}
                 </div>
               )}
               <div className="mt-2 flex items-center gap-2">
                 <span className="text-sm">{parcel.amount ? money(parcel.amount, "XOF") : "Prix à fixer"}</span>
-                <input className="field max-w-32" inputMode="numeric" aria-label={`Nouveau prix ${parcel.tracking_number}`} value={drafts[parcel.id] ?? ""} onChange={(event) => setDrafts({ ...drafts, [parcel.id]: event.target.value })} />
+                <input className="field max-w-32" inputMode="numeric" aria-label={`Nouveau prix ${parcelNumber(parcel.tracking_number)}`} value={drafts[parcel.id] ?? ""} onChange={(event) => setDrafts({ ...drafts, [parcel.id]: event.target.value })} />
                 <button className="secondary-button" onClick={() => void save(parcel)}>Enregistrer</button>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">

@@ -201,11 +201,11 @@ export function salesTermsPage(contact: PrivacyContact): string {
 <p>Aucun remboursement : un billet payé n’est ni repris ni remboursé.</p>
 <h2>Validité et report</h2>
 <ul>
-<li>Le billet est valable 15 jours.</li>
-<li>Un billet non utilisé peut être reporté une seule fois, contre 1 000 FCFA, pendant ces 15 jours et selon les places disponibles.</li>
+<li>Le billet est valable 14 jours.</li>
+<li>Un billet non utilisé peut être reporté une seule fois, contre 1 000 FCFA, pendant ces 14 jours et selon les places disponibles.</li>
 <li>Un voyage est raté quand le billet n’a pas été scanné à la fin du voyage, ou au plus tard à minuit (heure du Bénin).</li>
-<li>Le report se fait sur le même trajet, vers un départ situé dans ces 15 jours. Il ne prolonge pas la validité.</li>
-<li>Après 15 jours à partir de la date du voyage, le billet est expiré.</li>
+<li>Le report se fait sur le même trajet, vers un départ situé dans ces 14 jours. Il ne prolonge pas la validité.</li>
+<li>Après 14 jours à partir de la date du voyage, le billet est expiré.</li>
 </ul>
 <h2>Montée dans une ville intermédiaire</h2>
 <p>Elle se réserve en ligne jusqu’à la veille du voyage. L’agence appelle le voyageur pour convenir du lieu de montée. Le jour du voyage, contactez l’agence.</p>

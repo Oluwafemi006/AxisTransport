@@ -41,12 +41,19 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>();
 const forcedPasswordPath = '/mot-de-passe-obligatoire';
 
 /// Connexion après une session expirée : message affiché, et adresse de l'écran à retrouver après la connexion.
-String expiredLoginLocation(String current) =>
-    Uri(path: '/connexion', queryParameters: {'expiree': '1', 'retour': current}).toString();
+String expiredLoginLocation(String current) => Uri(
+  path: '/connexion',
+  queryParameters: {'expiree': '1', 'retour': current},
+).toString();
 
 /// Adresse de retour acceptée après la connexion : un chemin interne de l'application seulement.
 String? safeReturnLocation(String? value) {
-  if (value == null || value.isEmpty || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (value == null ||
+      value.isEmpty ||
+      !value.startsWith('/') ||
+      value.startsWith('//')) {
+    return null;
+  }
   if (value.startsWith('/connexion')) return null;
   return value;
 }
@@ -59,7 +66,11 @@ String? globalRoleRedirect(BuildContext context, GoRouterState state) {
   if (!session.ready) return null;
 
   final loc = state.matchedLocation;
-  final isAuthRoute = loc == '/connexion' || loc == '/login' || loc == '/inscription' || loc == '/mot-de-passe-oublie';
+  final isAuthRoute =
+      loc == '/connexion' ||
+      loc == '/login' ||
+      loc == '/inscription' ||
+      loc == '/mot-de-passe-oublie';
   final isInvitation = loc.startsWith('/invitation');
 
   // 1. Utilisateur non connecté
@@ -86,7 +97,8 @@ String? globalRoleRedirect(BuildContext context, GoRouterState state) {
 
   // Client qui vise une route contrôleur -> accueil client
   if (user.isClient) {
-    final isStaffTarget = loc.startsWith('/staff') || loc == '/scanner' || loc == '/vendre';
+    final isStaffTarget =
+        loc.startsWith('/staff') || loc == '/scanner' || loc == '/vendre';
     if (isStaffTarget) {
       return '/';
     }
@@ -94,7 +106,8 @@ String? globalRoleRedirect(BuildContext context, GoRouterState state) {
 
   // Contrôleur qui vise une route client -> accueil contrôleur
   if (user.isStaff) {
-    final isClientExclusiveTarget = loc == '/' ||
+    final isClientExclusiveTarget =
+        loc == '/' ||
         loc.startsWith('/billets') ||
         loc.startsWith('/colis') ||
         loc.startsWith('/location') ||
@@ -184,9 +197,8 @@ GoRouter buildAxisRouter() => GoRouter(
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,
       path: '/invitation',
-      builder: (context, state) => InvitationScreen(
-        token: state.uri.queryParameters['token'],
-      ),
+      builder: (context, state) =>
+          InvitationScreen(token: state.uri.queryParameters['token']),
     ),
 
     // ── Zone 1 : Espace Client (ShellRoute avec nav client 5 onglets) ────────
@@ -196,10 +208,7 @@ GoRouter buildAxisRouter() => GoRouter(
       branches: [
         StatefulShellBranch(
           routes: [
-            GoRoute(
-              path: '/',
-              builder: (context, state) => const HomeScreen(),
-            ),
+            GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
           ],
         ),
         StatefulShellBranch(
@@ -324,7 +333,7 @@ GoRouter buildAxisRouter() => GoRouter(
                 GoRoute(
                   parentNavigatorKey: _rootNavigatorKey,
                   path: 'colis',
-                  builder: (context, state) => const ControllerParcelScreen(),
+                  builder: (context, state) => _parcelScreen(state.extra),
                 ),
               ],
             ),
@@ -355,8 +364,9 @@ GoRouter buildAxisRouter() => GoRouter(
                 GoRoute(
                   parentNavigatorKey: _rootNavigatorKey,
                   path: ':reference',
-                  builder: (context, state) =>
-                      SoldTicketScreen(reference: state.pathParameters['reference'] ?? ''),
+                  builder: (context, state) => SoldTicketScreen(
+                    reference: state.pathParameters['reference'] ?? '',
+                  ),
                 ),
               ],
             ),
@@ -374,3 +384,14 @@ GoRouter buildAxisRouter() => GoRouter(
     ),
   ],
 );
+
+/// Écran colis : nouveau colis, ou reprise de l'encaissement d'un colis non payé (`extra` = id et montant).
+ControllerParcelScreen _parcelScreen(Object? extra) {
+  if (extra is Map && extra['resumeParcelId'] is int) {
+    return ControllerParcelScreen(
+      resumeParcelId: extra['resumeParcelId'] as int,
+      resumeAmount: extra['resumeAmount'] as num?,
+    );
+  }
+  return const ControllerParcelScreen();
+}

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,11 +14,44 @@ import '../../core/widgets/axis_button.dart';
 import '../../core/widgets/axis_header.dart';
 import 'sold_ticket.dart';
 
+/// Jour affiché pour faire le point (null = aujourd'hui). Le serveur refuse le futur.
+class SoldDay extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  void choose(DateTime? day) => state = day;
+}
+
+final soldDayProvider = NotifierProvider<SoldDay, DateTime?>(SoldDay.new);
+
+String? _dayParam(DateTime? day) =>
+    day == null ? null : DateFormat('yyyy-MM-dd').format(day);
+
+String soldDayLabel(DateTime? day) => day == null
+    ? 'aujourd’hui'
+    : 'le ${DateFormat('EEEE d MMMM y', 'fr_FR').format(day)}';
+
 /// Liste chargée depuis le serveur : elle ne dépend d'aucun état en mémoire.
-final soldTodayProvider = FutureProvider.autoDispose<List<SoldTicket>>((ref) async {
-  final rows = await ref.read(apiClientProvider).soldToday();
-  return rows.whereType<Map<String, dynamic>>().map(SoldTicket.fromJson).toList();
+final soldTodayProvider = FutureProvider.autoDispose<List<SoldTicket>>((
+  ref,
+) async {
+  final day = ref.watch(soldDayProvider);
+  final rows = await ref
+      .read(apiClientProvider)
+      .soldToday(date: _dayParam(day));
+  return rows
+      .whereType<Map<String, dynamic>>()
+      .map(SoldTicket.fromJson)
+      .toList();
 });
+
+/// Résumé du jour affiché (billets, colis, espèces, Mobile Money) : calculé par le serveur.
+final soldDaySummaryProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) async {
+    final day = ref.watch(soldDayProvider);
+    return ref.read(apiClientProvider).saleSummary(date: _dayParam(day));
+  },
+);
 
 // Dernier billet ouvert : au retour de WhatsApp, si Android a fermé l'application, on le rouvre.
 const _lastKey = 'axis_last_sold_ticket';
@@ -66,7 +100,9 @@ class _SoldTodayScreenState extends ConsumerState<SoldTodayScreen> {
       _reopened = true;
       Future.microtask(() async {
         final reference = await _lastOpenedToday();
-        if (reference != null && mounted) context.push('/vendus/${Uri.encodeComponent(reference)}');
+        if (reference != null && mounted) {
+          context.push('/vendus/${Uri.encodeComponent(reference)}');
+        }
       });
     }
   }
@@ -76,23 +112,76 @@ class _SoldTodayScreenState extends ConsumerState<SoldTodayScreen> {
     final axis = context.axis;
     final theme = Theme.of(context);
     final rows = ref.watch(soldTodayProvider);
+    final day = ref.watch(soldDayProvider);
+    final summary = ref.watch(soldDaySummaryProvider).value;
     return Scaffold(
       body: Column(
         children: [
-          const AxisHeader(
+          AxisHeader(
             variant: AxisHeaderVariant.controller,
-            title: 'Billets vendus aujourd’hui',
+            title: 'Billets vendus ${soldDayLabel(day)}',
             subtitle: 'Ouvrir ou renvoyer un billet',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AxisSpacing.md,
+              AxisSpacing.sm,
+              AxisSpacing.md,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('sold-day'),
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text('Jour : ${soldDayLabel(day)}'),
+                  onPressed: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: day ?? now,
+                      firstDate: DateTime(2026, 1, 1),
+                      lastDate: now,
+                      helpText: 'Faire le point sur un jour',
+                    );
+                    if (picked == null) return;
+                    final isToday = DateUtils.isSameDay(picked, now);
+                    ref
+                        .read(soldDayProvider.notifier)
+                        .choose(isToday ? null : picked);
+                  },
+                ),
+                if (summary != null)
+                  Padding(
+                    key: const Key('sold-day-summary'),
+                    padding: const EdgeInsets.only(top: AxisSpacing.xs),
+                    child: Text(
+                      '${summary['sold_tickets'] ?? 0} billet(s) · ${summary['parcels'] ?? 0} colis · '
+                      'Espèces ${formatFcfa((summary['cash_fcfa'] as num? ?? 0).toInt())} · '
+                      'Mobile Money ${formatFcfa((summary['mobile_money_fcfa'] as num? ?? 0).toInt())}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: axis.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.refresh(soldTodayProvider.future),
+              onRefresh: () {
+                ref.invalidate(soldDaySummaryProvider);
+                return ref.refresh(soldTodayProvider.future);
+              },
               child: rows.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (_, _) => ListView(
                   padding: const EdgeInsets.all(AxisSpacing.lg),
                   children: [
-                    const Text('La liste n’a pas pu être chargée. Vérifiez la connexion.'),
+                    const Text(
+                      'La liste n’a pas pu être chargée. Vérifiez la connexion.',
+                    ),
                     const SizedBox(height: AxisSpacing.md),
                     AxisButton(
                       label: 'Réessayer',
@@ -104,12 +193,15 @@ class _SoldTodayScreenState extends ConsumerState<SoldTodayScreen> {
                 data: (tickets) => tickets.isEmpty
                     ? ListView(
                         padding: const EdgeInsets.all(AxisSpacing.lg),
-                        children: const [Text('Aucun billet vendu aujourd’hui.')],
+                        children: [
+                          Text('Aucun billet vendu ${soldDayLabel(day)}.'),
+                        ],
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(AxisSpacing.md),
                         itemCount: tickets.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: AxisSpacing.xs),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AxisSpacing.xs),
                         itemBuilder: (context, index) {
                           final ticket = tickets[index];
                           return Card(
@@ -123,11 +215,15 @@ class _SoldTodayScreenState extends ConsumerState<SoldTodayScreen> {
                               subtitle: Text(
                                 '${ticket.route}\n${ticket.reference}\n'
                                 '${formatFcfa(ticket.amountFcfa)} · ${ticket.statusDisplay} · ${_time(ticket.soldAt)}',
-                                style: theme.textTheme.bodySmall?.copyWith(color: axis.textSecondary),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: axis.textSecondary,
+                                ),
                               ),
                               isThreeLine: true,
                               trailing: const Icon(Icons.chevron_right),
-                              onTap: () => context.push('/vendus/${Uri.encodeComponent(ticket.reference)}'),
+                              onTap: () => context.push(
+                                '/vendus/${Uri.encodeComponent(ticket.reference)}',
+                              ),
                             ),
                           );
                         },
@@ -165,7 +261,11 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
     } catch (_) {}
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Impossible d’ouvrir le lien. Utilisez « Partager le lien ».')),
+        const SnackBar(
+          content: Text(
+            'Impossible d’ouvrir le lien. Utilisez « Partager le lien ».',
+          ),
+        ),
       );
     }
   }
@@ -180,7 +280,8 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
           AxisHeader(
             variant: AxisHeaderVariant.controller,
             title: 'Billet ${widget.reference}',
-            onBack: () => context.canPop() ? context.pop() : context.go('/vendus'),
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go('/vendus'),
           ),
           Expanded(
             child: rows.when(
@@ -194,21 +295,31 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                 ),
               ),
               data: (tickets) {
-                final ticket = tickets.where((t) => t.reference == widget.reference).firstOrNull;
+                final ticket = tickets
+                    .where((t) => t.reference == widget.reference)
+                    .firstOrNull;
                 if (ticket == null) {
                   return const Padding(
                     padding: EdgeInsets.all(AxisSpacing.lg),
-                    child: Text('Ce billet ne fait pas partie de vos ventes du jour.'),
+                    child: Text(
+                      'Ce billet ne fait pas partie de vos ventes du jour.',
+                    ),
                   );
                 }
                 return ListView(
                   padding: const EdgeInsets.all(AxisSpacing.lg),
                   children: [
-                    Text(ticket.passengerName, style: theme.textTheme.headlineSmall),
+                    Text(
+                      ticket.passengerName,
+                      style: theme.textTheme.headlineSmall,
+                    ),
                     const SizedBox(height: AxisSpacing.xs),
                     Text('${ticket.route} · Siège ${ticket.seat}'),
-                    Text('${formatFcfa(ticket.amountFcfa)} · ${ticket.statusDisplay} · vendu à ${_time(ticket.soldAt)}'),
-                    if (ticket.passengerPhone.isNotEmpty) Text('Téléphone : ${ticket.passengerPhone}'),
+                    Text(
+                      '${formatFcfa(ticket.amountFcfa)} · ${ticket.statusDisplay} · vendu à ${_time(ticket.soldAt)}',
+                    ),
+                    if (ticket.passengerPhone.isNotEmpty)
+                      Text('Téléphone : ${ticket.passengerPhone}'),
                     const SizedBox(height: AxisSpacing.lg),
                     AxisButton(
                       key: const Key('sold-whatsapp'),
@@ -216,7 +327,9 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                       icon: const Icon(Icons.chat),
                       // Sans numéro connu : partage du téléphone en repli.
                       onPressed: () => whatsappNumberOf(ticket).isEmpty
-                          ? SharePlus.instance.share(ShareParams(text: ticket.message))
+                          ? SharePlus.instance.share(
+                              ShareParams(text: ticket.message),
+                            )
                           : _open(whatsappTicketUri(ticket)),
                     ),
                     const SizedBox(height: AxisSpacing.sm),
@@ -224,7 +337,9 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                       label: 'Partager le lien',
                       variant: AxisButtonVariant.outline,
                       icon: const Icon(Icons.share_outlined),
-                      onPressed: () => SharePlus.instance.share(ShareParams(text: ticket.message)),
+                      onPressed: () => SharePlus.instance.share(
+                        ShareParams(text: ticket.message),
+                      ),
                     ),
                     if (ticket.publicUrl.isNotEmpty) ...[
                       const SizedBox(height: AxisSpacing.sm),
@@ -240,16 +355,22 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                         variant: AxisButtonVariant.ghost,
                         icon: const Icon(Icons.copy),
                         onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: ticket.publicUrl));
+                          await Clipboard.setData(
+                            ClipboardData(text: ticket.publicUrl),
+                          );
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien copié.')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Lien copié.')),
+                            );
                           }
                         },
                       ),
                     ] else
                       const Padding(
                         padding: EdgeInsets.only(top: AxisSpacing.sm),
-                        child: Text('Adresse du site : à renseigner sur le serveur (lien du billet indisponible).'),
+                        child: Text(
+                          'Adresse du site : à renseigner sur le serveur (lien du billet indisponible).',
+                        ),
                       ),
                   ],
                 );

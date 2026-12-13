@@ -466,6 +466,11 @@ def _settle(target, *, payment_method, external_reference, actor, source, proof=
                 external_reference=proof.external_id,
             )
             locked, tickets, payments = ticket, [ticket], [payment]
+        # Facture normalisée e-MECeF (apps.invoicing) : préparée ici, envoyée à la DGI après l'enregistrement.
+        # Seulement pour un billet dont le client a donné son IFU ; la vente ne dépend jamais de la DGI.
+        from apps.invoicing import services as invoicing
+
+        invoicing.tickets_issued(tickets)
     return Settlement(target=locked, tickets=tickets, transactions=payments, created=True)
 
 
