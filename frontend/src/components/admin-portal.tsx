@@ -1183,7 +1183,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir la date</option>
-                {pairTrips.map((trip) => <option key={trip.id} value={trip.id} disabled={trip.available_seats === 0}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats} place(s) libre(s)</option>)}
+                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places libérées en route seulement"}</option>)}
               </SelectField>
             </label>
             {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}

@@ -3184,6 +3184,8 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
                         controller_sale=is_controller(request.user),
+                        # Agence : siège occupé seulement sur le tronçon vendu (place libérée en route revendable).
+                        share_seats=True,
                         emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),
                         origin=origin,
                         destination=destination,

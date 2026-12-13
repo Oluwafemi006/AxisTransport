@@ -166,7 +166,7 @@ class _Phase7Api extends ApiClient {
   };
 
   @override
-  Future<List<Seat>> seats(int tripId) async => const [
+  Future<List<Seat>> seats(int tripId, {int? origin, int? destination}) async => const [
     Seat(id: 12, number: '12', status: 'AVAILABLE'),
   ];
 }
