@@ -493,3 +493,10 @@ test("colis non payé : aucun numéro affiché, ni à l'écran ni sur le ticket 
   assert.match(ticket, /if \(!receipt\.paid \|\| !receipt\.tracking_number\) return/);
   assert.match(ticket, /receipt\.photos/);
 });
+
+test("faire le point sur un jour passé : Ma journée et Billets vendus envoient le jour choisi au serveur", () => {
+  const sold = readFileSync(path.join(here, "../src/components/sold-today.tsx"), "utf8");
+  assert.match(sold, /\/staff\/sales\/summary\/\$\{dayQuery\(day\)\}/);
+  assert.match(sold, /\/staff\/sales\/today\/\$\{dayQuery\(day\)\}/);
+  assert.match(sold, /<DateField id=\{id\} label="Jour" value=\{day\} max=\{today\}/); // calendrier du site, jamais un jour futur
+});

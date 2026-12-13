@@ -697,16 +697,23 @@ class ApiClient {
   }
 
   /// Billets vendus aujourd'hui (lecture seule) : ses ventes pour un agent, toutes pour l'administrateur.
-  Future<List<dynamic>> soldToday() {
-    return _request<List<dynamic>>('/staff/sales/today/', auth: true);
+  /// Avec [date] (AAAA-MM-JJ) : les ventes de ce jour passé, pour faire le point.
+  Future<List<dynamic>> soldToday({String? date}) {
+    final query = date == null ? '' : '?date=$date';
+    return _request<List<dynamic>>('/staff/sales/today/$query', auth: true);
   }
 
   Future<List<dynamic>> myParcels() {
     return _request<List<dynamic>>('/staff/sales/parcels/', auth: true);
   }
 
-  Future<Map<String, dynamic>> saleSummary() {
-    return _request<Map<String, dynamic>>('/staff/sales/summary/', auth: true);
+  /// Résumé du jour de l'agent ; avec [date] (AAAA-MM-JJ), celui d'un jour passé.
+  Future<Map<String, dynamic>> saleSummary({String? date}) {
+    final query = date == null ? '' : '?date=$date';
+    return _request<Map<String, dynamic>>(
+      '/staff/sales/summary/$query',
+      auth: true,
+    );
   }
 
   Future<Map<String, dynamic>> saleOptions() {
