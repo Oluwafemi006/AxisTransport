@@ -431,6 +431,8 @@ export interface AgencySettingChange {
 
 export interface TicketPrintInfo {
   title: string;
+  /** Téléphone du client, masqué au milieu par le serveur ; vide si absent. */
+  phone_display?: string;
   paid: boolean;
   sale: string;
   payment_mode: string;
@@ -514,6 +516,8 @@ export interface NextAvailable {
 }
 
 export interface ParcelReceipt {
+  /** Photos du colis : envoyées par le serveur seulement une fois payé. */
+  photos?: string[];
   title: string;
   tracking_number: string;
   origin: string;

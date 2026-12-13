@@ -118,12 +118,12 @@ export function ParcelRegister() {
       setReceipt(result.receipt);
       setPaymentUrl(result.checkout?.payment_url ?? null);
       const opened = sendPaymentTab(tab, result.receipt.paid ? null : result.checkout?.payment_url);
-      if (result.receipt.paid) feedback.success(`Colis ${parcel.tracking_number} enregistré et encaissé.`);
-      else if (result.checkout?.payment_url) feedback.info(opened ? `Colis ${parcel.tracking_number} enregistré. Page de paiement ouverte : après le paiement, cliquez sur « Vérifier le paiement ».` : `Colis ${parcel.tracking_number} enregistré. Cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ».`);
+      if (result.receipt.paid) feedback.success(`Colis ${result.receipt.tracking_number} enregistré et encaissé.`);
+      else if (result.checkout?.payment_url) feedback.info(opened ? "Colis enregistré. Page de paiement ouverte : après le paiement, cliquez sur « Vérifier le paiement ». Le numéro de suivi s’affiche après le paiement." : "Colis enregistré. Cliquez sur « Ouvrir la page de paiement », puis sur « Vérifier le paiement ». Le numéro de suivi s’affiche après le paiement.");
     } catch (reason) {
       sendPaymentTab(tab, null);
       // Le colis est enregistré : l'agent relance l'encaissement depuis l'écran suivant, sans le ressaisir.
-      feedback.failure(reason, `Colis ${parcel.tracking_number} enregistré, mais l’encaissement n’a pas abouti. Réessayez ci-dessous.`);
+      feedback.failure(reason, "Colis enregistré, mais l’encaissement n’a pas abouti : pas de numéro de suivi tant qu’il n’est pas payé. Réessayez ci-dessous.");
     } finally { setBusy(false); }
   }
 
@@ -204,7 +204,10 @@ export function ParcelRegister() {
         </form>
       ) : (
         <div className="space-y-3">
-          <p className="text-lg font-extrabold break-all">{created.tracking_number}</p>
+          {/* Numéro de suivi : seulement après un paiement confirmé (règle de l'agence, appliquée par le serveur). */}
+          {receipt?.paid && receipt.tracking_number
+            ? <p className="text-lg font-extrabold break-all">{receipt.tracking_number}</p>
+            : <p className="notice notice-info" role="status">Paiement en attente : le numéro de suivi s’affiche après le paiement.</p>}
           <p className="text-sm">Prix : <b>{created.amount !== null && created.amount !== "" ? money(created.amount) : "À renseigner par l’agence"}</b></p>
           {!receipt?.paid && (
             <div className="flex flex-wrap gap-2">

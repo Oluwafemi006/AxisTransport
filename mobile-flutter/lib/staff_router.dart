@@ -27,7 +27,7 @@ GoRouter buildStaffRouter() => GoRouter(
               routes: [
                 GoRoute(
                   path: 'staff/colis',
-                  builder: (context, state) => const ControllerParcelScreen(),
+                  builder: (context, state) => _parcelScreen(state.extra),
                 ),
               ],
             ),
@@ -57,8 +57,9 @@ GoRouter buildStaffRouter() => GoRouter(
               routes: [
                 GoRoute(
                   path: ':reference',
-                  builder: (context, state) =>
-                      SoldTicketScreen(reference: state.pathParameters['reference'] ?? ''),
+                  builder: (context, state) => SoldTicketScreen(
+                    reference: state.pathParameters['reference'] ?? '',
+                  ),
                 ),
               ],
             ),
@@ -128,4 +129,15 @@ class StaffShell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Écran colis : nouveau colis, ou reprise de l'encaissement d'un colis non payé (`extra` = id et montant).
+ControllerParcelScreen _parcelScreen(Object? extra) {
+  if (extra is Map && extra['resumeParcelId'] is int) {
+    return ControllerParcelScreen(
+      resumeParcelId: extra['resumeParcelId'] as int,
+      resumeAmount: extra['resumeAmount'] as num?,
+    );
+  }
+  return const ControllerParcelScreen();
 }

@@ -7,7 +7,7 @@ import { SelectField } from "./select-field";
 import { SessionExpiredDialog } from "./session-expired";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, StaffLogin, StaffShell, StaffTitle, StatusBadge } from "./ui";
 import { apiFetch, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
-import { actionErrorText, parcelSearchError } from "@/lib/portal-rules";
+import { actionErrorText, parcelNumber, parcelSearchError } from "@/lib/portal-rules";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
 import { useSessionGuard } from "@/lib/use-session";
 import type { DeskParcel, User } from "@/lib/types";
@@ -95,7 +95,7 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
     if (parcel.action === "load" && !trip) { setNotice({ text: "Choisissez le départ du colis.", tone: "error" }); return; }
     if (parcel.action === "deliver" && !identity.trim()) { setNotice({ text: "Saisissez la pièce d’identité ou le code de retrait.", tone: "error" }); return; }
     const question = { load: "a bien été chargé dans le car", arrive: `est bien arrivé à ${parcel.destination}`, deliver: "a bien été remis au client" }[parcel.action ?? "load"];
-    if (!window.confirm(`Le colis ${parcel.tracking_number} ${question} ? Cette étape ne s’annule pas.`)) return;
+    if (!window.confirm(`Le colis ${parcelNumber(parcel.tracking_number)} ${question} ? Cette étape ne s’annule pas.`)) return;
     setBusy(true); setNotice(null);
     try {
       const body = { action: parcel.action, ...(parcel.action === "load" ? { trip } : {}), ...(parcel.action === "deliver" ? { identity: identity.trim() } : {}) };
@@ -112,7 +112,7 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
         <StatusBadge tone={parcel.paid ? "green" : "red"}>{parcel.paid ? "Payé" : "Non payé"}</StatusBadge>
       </div>
       <p className="mt-2 text-base font-bold">{parcel.origin} → {parcel.destination}</p>
-      <p className="break-all text-slate-500">{parcel.tracking_number} · {parcel.amount === null ? "Prix à fixer" : money(parcel.amount)}</p>
+      <p className="break-all text-slate-500">{parcelNumber(parcel.tracking_number)} · {parcel.amount === null ? "Prix à fixer" : money(parcel.amount)}</p>
       <dl className="mt-2 grid gap-1 break-words sm:grid-cols-2">
         <div><dt className="field-label">Expéditeur</dt><dd>{parcel.sender_name} · {parcel.sender_phone}</dd></div>
         <div><dt className="field-label">Destinataire</dt><dd>{parcel.recipient_name} · {parcel.recipient_phone}</dd></div>

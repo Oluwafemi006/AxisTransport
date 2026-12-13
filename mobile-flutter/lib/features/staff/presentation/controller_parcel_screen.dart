@@ -71,7 +71,13 @@ class ControllerParcelScreen extends ConsumerStatefulWidget {
     this.onCapturePhoto,
     this.onSubmit,
     this.openPayment,
+    this.resumeParcelId,
+    this.resumeAmount,
   });
+
+  /// Colis déjà enregistré mais pas encore payé (« Mes colis ») : l'écran s'ouvre sur l'encaissement.
+  final int? resumeParcelId;
+  final num? resumeAmount;
 
   final String? tripSubtitle;
 
@@ -127,6 +133,13 @@ class _ControllerParcelScreenState
   @override
   void initState() {
     super.initState();
+    if (widget.resumeParcelId != null) {
+      // Reprise : pas de numéro tant que le colis n'est pas payé (le serveur ne l'envoie pas).
+      _savedTrackingNumber = '';
+      _savedParcelId = widget.resumeParcelId;
+      _savedAmount = widget.resumeAmount;
+      _parcelPaid = false;
+    }
     if (widget.destinations != null) {
       _locations = widget.destinations!;
       if (_locations.isNotEmpty) {
@@ -148,7 +161,9 @@ class _ControllerParcelScreenState
       if (!mounted) return;
       setState(() {
         _serverFare = options['parcel_base_fcfa'] as num?;
-        if (_price.text.isEmpty && _serverFare != null) _price.text = '${_serverFare!.round()}';
+        if (_price.text.isEmpty && _serverFare != null) {
+          _price.text = '${_serverFare!.round()}';
+        }
         _trips = trips;
         if (trips.isNotEmpty) _chooseTrip(trips.first.id);
       });
@@ -241,9 +256,10 @@ class _ControllerParcelScreenState
 
   /// Caméra intégrée à l'application : la photo revient directement dans sa case.
   Future<PhotoSlotItem?> _showCameraCaptureSheet(int index) async {
-    final bytes = await Navigator.of(context, rootNavigator: true).push<List<int>>(
-      MaterialPageRoute(builder: (_) => const ParcelCameraScreen()),
-    );
+    final bytes = await Navigator.of(context, rootNavigator: true)
+        .push<List<int>>(
+          MaterialPageRoute(builder: (_) => const ParcelCameraScreen()),
+        );
     if (bytes == null) return null;
     return PhotoSlotItem(
       id: 'photo-$index',
@@ -273,7 +289,10 @@ class _ControllerParcelScreenState
     }
     final price = _price.text.replaceAll(RegExp(r'\s'), '');
     if (price.isNotEmpty && (int.tryParse(price) ?? 0) <= 0) {
-      setState(() => _formError = 'Prix du colis : un nombre entier de francs CFA, supérieur à zéro.');
+      setState(
+        () => _formError =
+            'Prix du colis : un nombre entier de francs CFA, supérieur à zéro.',
+      );
       return;
     }
 
@@ -466,7 +485,7 @@ class _ControllerParcelScreenState
           );
         }
       } else {
-        if (mounted) setState(() => _parcelPaid = true);
+        if (mounted) setState(() => _markPaid(result['receipt']));
         ref.read(staffActivityProvider.notifier).changed();
       }
     } on ApiException catch (e) {
@@ -482,6 +501,15 @@ class _ControllerParcelScreenState
     }
   }
 
+  /// Colis payé : le numéro de suivi arrive avec le reçu (le serveur ne l'envoie jamais avant).
+  void _markPaid(Object? receipt) {
+    _parcelPaid = true;
+    if (receipt is Map && receipt['tracking_number'] is String) {
+      final number = (receipt['tracking_number'] as String).trim();
+      if (number.isNotEmpty) _savedTrackingNumber = number;
+    }
+  }
+
   Future<void> _verifyPayment() async {
     final id = _savedParcelId;
     if (id == null || _paying) return;
@@ -490,8 +518,8 @@ class _ControllerParcelScreenState
       _paymentError = null;
     });
     try {
-      await ref.read(apiClientProvider).verifyParcelPayment(id);
-      if (mounted) setState(() => _parcelPaid = true);
+      final result = await ref.read(apiClientProvider).verifyParcelPayment(id);
+      if (mounted) setState(() => _markPaid(result['receipt']));
       ref.read(staffActivityProvider.notifier).changed();
     } on ApiException catch (e) {
       if (mounted) setState(() => _paymentError = e.message);
@@ -606,6 +634,7 @@ class _ControllerParcelScreenState
   Widget _buildConfirmation(String code) {
     final theme = Theme.of(context);
     final axis = context.axis;
+    final showCode = _parcelPaid && code.trim().isNotEmpty;
     return Scaffold(
       body: Column(
         children: [
@@ -622,37 +651,51 @@ class _ControllerParcelScreenState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Numéro de suivi',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: axis.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AxisSpacing.xs),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SelectableText(
-                        code,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: axis.ink,
-                          fontWeight: FontWeight.w800,
+                    // Numéro de suivi et partage : seulement après un paiement confirmé.
+                    if (showCode) ...[
+                      Text(
+                        'Numéro de suivi',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: axis.textSecondary,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: AxisSpacing.xs),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SelectableText(
+                          code,
+                          key: const Key('parcel-code'),
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: axis.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'Paiement en attente : le numéro de suivi s’affiche après le paiement.',
+                        key: const Key('parcel-code-pending'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: axis.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     const SizedBox(height: AxisSpacing.lg),
                     _paymentBlock(theme, axis),
-                    AxisButton(
-                      key: const Key('parcel-share'),
-                      label: 'Partager le numéro',
-                      textColor: AxisButtonTextColor.ink,
-                      onPressed: () => SharePlus.instance.share(
-                        ShareParams(
-                          text:
-                              'AXIS Transport : suivez votre colis avec le numéro $code',
+                    if (showCode)
+                      AxisButton(
+                        key: const Key('parcel-share'),
+                        label: 'Partager le numéro',
+                        textColor: AxisButtonTextColor.ink,
+                        onPressed: () => SharePlus.instance.share(
+                          ShareParams(
+                            text:
+                                'AXIS Transport : suivez votre colis avec le numéro $code',
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: AxisSpacing.sm),
                     AxisButton(
                       key: const Key('parcel-new'),
@@ -679,8 +722,8 @@ class _ControllerParcelScreenState
     final submitLabel = _sending
         ? 'Envoi en cours…'
         : _paymentIndex == 1
-            ? 'Enregistrer et demander le paiement'
-            : 'Enregistrer · espèces reçues';
+        ? 'Enregistrer et demander le paiement'
+        : 'Enregistrer · espèces reçues';
     final savedCode = _savedTrackingNumber;
     if (savedCode != null) return _buildConfirmation(savedCode);
 

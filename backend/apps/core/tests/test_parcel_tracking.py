@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 from apps.core.models import Parcel, ParcelStatusHistory, User
 from apps.core.services import transition_parcel
 
-from .factories import build_operational_context
+from .factories import build_operational_context, pay_parcel_for_test
 
 TRACK = "/api/v1/client/parcels/track/"
 
@@ -35,7 +35,7 @@ class ParcelRulesTests(APITestCase):
             description="Carton confidentiel",
         )
         ParcelStatusHistory.objects.create(parcel=parcel, to_status=Parcel.Status.REGISTERED)
-        return parcel
+        return pay_parcel_for_test(parcel)  # suivi public : colis payé seulement
 
     def test_client_cannot_create_parcel_on_any_surface(self):
         self.client.force_authenticate(self.context["client"])
@@ -52,7 +52,9 @@ class ParcelRulesTests(APITestCase):
         self.client.force_authenticate(self.counter)
         response = self.client.post("/api/v1/parcels/", self.payload, format="json")
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertTrue(response.data["tracking_number"].startswith("AX-COL-"))
+        # Numéro créé en base, mais jamais envoyé avant le paiement (règle de l'agence).
+        self.assertEqual(response.data["tracking_number"], "")
+        self.assertTrue(Parcel.objects.get(pk=response.data["id"]).tracking_number.startswith("AX-COL-"))
 
     def test_tracking_by_code_shows_customer_steps_only(self):
         parcel = self._parcel()

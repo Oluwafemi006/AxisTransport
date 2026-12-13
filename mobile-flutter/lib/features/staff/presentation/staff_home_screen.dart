@@ -120,7 +120,9 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
       final trips = rawTrips is List
           ? rawTrips
                 .whereType<Map>()
-                .map((item) => SaleTrip.fromJson(Map<String, dynamic>.from(item)))
+                .map(
+                  (item) => SaleTrip.fromJson(Map<String, dynamic>.from(item)),
+                )
                 .toList()
           : const <SaleTrip>[];
       if (!mounted) return;
@@ -174,8 +176,9 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
       if (confirmed != true || !mounted) return;
     }
     try {
-      final result =
-          await ref.read(apiClientProvider).confirmArrival(trip.id, stop.id);
+      final result = await ref
+          .read(apiClientProvider)
+          .confirmArrival(trip.id, stop.id);
       final warning = (result['warning'] as String? ?? '').trim();
       messenger.showSnackBar(
         SnackBar(
@@ -223,7 +226,10 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
         RouteStopItem(name: parts.first, state: RouteStopState.current),
         ...parts
             .sublist(1, parts.length - 1)
-            .map((name) => RouteStopItem(name: name, state: RouteStopState.upcoming)),
+            .map(
+              (name) =>
+                  RouteStopItem(name: name, state: RouteStopState.upcoming),
+            ),
         RouteStopItem(name: parts.last, state: RouteStopState.upcoming),
       ];
     }
@@ -251,7 +257,9 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
     final displayName = staffGreetingName(user);
 
     final trip = widget.activeTrip ?? _loadedTrip;
-    final stops = trip != null ? _buildStopsForTrip(trip) : const <RouteStopItem>[];
+    final stops = trip != null
+        ? _buildStopsForTrip(trip)
+        : const <RouteStopItem>[];
     final nextStop = _resolveNextStop(stops);
     final lastStop = stops.isNotEmpty ? stops.last.name : null;
     final finalStop = lastStop != nextStop ? lastStop : null;
@@ -315,9 +323,8 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                                 const SizedBox(height: AxisSpacing.xs),
                                 Text(
                                   'Bonjour, $displayName',
-                                  style: theme.textTheme.headlineSmall?.copyWith(
-                                    color: onDark,
-                                  ),
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(color: onDark),
                                 ),
                               ],
                             ),
@@ -430,9 +437,8 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                                 children: [
                                   Text(
                                     'Scanner un billet',
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      color: axis.ink,
-                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(color: axis.ink),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
@@ -533,11 +539,7 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                                 label: 'billets scannés',
                               ),
                             ),
-                            Container(
-                              width: 1,
-                              height: 36,
-                              color: axis.border,
-                            ),
+                            Container(width: 1, height: 36, color: axis.border),
                             Expanded(
                               child: _DayStatCell(
                                 value: summary != null
@@ -546,11 +548,7 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                                 label: 'billets vendus',
                               ),
                             ),
-                            Container(
-                              width: 1,
-                              height: 36,
-                              color: axis.border,
-                            ),
+                            Container(width: 1, height: 36, color: axis.border),
                             Expanded(
                               child: _DayStatCell(
                                 value: summary != null
@@ -638,23 +636,47 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                       ),
                     ),
                     for (final parcel in _parcels)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: (parcel['photos'] as List? ?? const []).isEmpty
-                            ? const Icon(Icons.inventory_2_outlined)
-                            : Image.network(
-                                '${(parcel['photos'] as List).first}',
-                                width: 48,
-                                height: 48,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.inventory_2_outlined),
-                              ),
-                        title: Text('${parcel['tracking_number']}'),
-                        subtitle: Text(
-                          '${parcel['route']} · ${parcel['status']}',
+                      if (parcel['paid'] == false)
+                        // Colis non payé : ni numéro ni photo ; on reprend l'encaissement.
+                        ListTile(
+                          key: Key('parcel-resume-${parcel['id']}'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.hourglass_top_outlined),
+                          title: const Text('Paiement en attente'),
+                          subtitle: Text('${parcel['route']}'),
+                          trailing: const Text('Continuer'),
+                          onTap: () async {
+                            await context.push(
+                              '/staff/colis',
+                              extra: {
+                                'resumeParcelId': (parcel['id'] as num).toInt(),
+                                'resumeAmount': parcel['amount'] is num
+                                    ? parcel['amount'] as num
+                                    : num.tryParse('${parcel['amount']}'),
+                              },
+                            );
+                            await _fetchParcels();
+                          },
+                        )
+                      else
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading:
+                              (parcel['photos'] as List? ?? const []).isEmpty
+                              ? const Icon(Icons.inventory_2_outlined)
+                              : Image.network(
+                                  '${(parcel['photos'] as List).first}',
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const Icon(Icons.inventory_2_outlined),
+                                ),
+                          title: Text('${parcel['tracking_number']}'),
+                          subtitle: Text(
+                            '${parcel['route']} · ${parcel['status']}',
+                          ),
                         ),
-                      ),
                   ],
                 ),
               ),
@@ -691,10 +713,7 @@ class _ActiveTripCard extends StatelessWidget {
     final onDark = theme.colorScheme.onPrimary;
 
     if (loading) {
-      return const SkeletonBox(
-        height: 108,
-        borderRadius: AxisRadius.lg,
-      );
+      return const SkeletonBox(height: 108, borderRadius: AxisRadius.lg);
     }
 
     final currentTrip = trip;
@@ -919,20 +938,21 @@ class _DayStatCell extends StatelessWidget {
   }
 }
 
-
 /// Nom du titre « Bonjour, … » : prénom et nom s'ils existent, sinon l'identifiant sans son préfixe technique.
 String staffGreetingName(User? user) {
-  final name = [user?.firstName ?? '', user?.lastName ?? '']
-      .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .join(' ');
+  final name = [
+    user?.firstName ?? '',
+    user?.lastName ?? '',
+  ].map((part) => part.trim()).where((part) => part.isNotEmpty).join(' ');
   if (name.isNotEmpty) return name;
   var login = (user?.username ?? '').trim();
   // Personnel invité : l'identifiant est l'e-mail ; seule la partie avant « @ » est lisible.
   if (login.contains('@')) login = login.split('@').first;
   // Préfixes techniques des comptes (« play-controleur », « controleur-… ») : on garde la partie lisible.
   for (final prefix in const ['play-', 'test-']) {
-    if (login.toLowerCase().startsWith(prefix)) login = login.substring(prefix.length);
+    if (login.toLowerCase().startsWith(prefix)) {
+      login = login.substring(prefix.length);
+    }
   }
   login = login.replaceAll(RegExp(r'[-_.]+'), ' ').trim();
   if (login.isEmpty) return 'Contrôleur';

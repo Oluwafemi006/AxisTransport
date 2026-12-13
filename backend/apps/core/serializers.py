@@ -568,6 +568,18 @@ def online_payment_label(mode):
     return FEDAPAY_MODE_LABELS.get((mode or "").strip().lower(), "Paiement en ligne")
 
 
+def masked_phone(digits):
+    """« 2290197022606 » → « 01 97 •• •• 06 » : début et fin lisibles, milieu masqué. Vide si absent."""
+    digits = "".join(ch for ch in str(digits or "") if ch.isdigit())
+    if digits.startswith("229") and len(digits) > 10:
+        digits = digits[3:]
+    if len(digits) < 6:
+        return ""
+    pairs = [digits[k:k + 2] for k in range(0, len(digits), 2)]
+    keep = 2 if len(pairs) >= 5 else 1
+    return " ".join(pairs[:keep] + ["••"] * (len(pairs) - keep - 1) + pairs[-1:])
+
+
 def ticket_print_info(ticket):
     """
     Données imprimées sur le billet, toutes lues sur le serveur ; les apps et le site ne calculent rien.
@@ -622,8 +634,29 @@ def ticket_print_info(ticket):
         "price_excl_tax": int(ticket.price_excl_tax) if show_taxes else None,
         "tax_lines": ticket.tax_lines if show_taxes else [],
         "agency": agency,
+        # Téléphone du client, masqué au milieu : le billet circule (lien WhatsApp, impression).
+        "phone_display": masked_phone(ticket_whatsapp_number(ticket)),
         "conditions": "",
     }
+
+
+def ticket_is_unpaid(ticket):
+    """Billet jamais payé : réservé, expiré, ou annulé sans paiement réussi."""
+    if ticket.status in {Ticket.Status.HELD, Ticket.Status.EXPIRED}:
+        return True
+    return ticket.status == Ticket.Status.CANCELLED and not ticket.transactions.filter(status="SUCCEEDED").exists()
+
+
+# Champs qui permettent de présenter ou de retrouver un billet : jamais envoyés avant le paiement.
+UNPAID_TICKET_HIDDEN = {"reference": "", "qr_token": "", "public_url": ""}
+
+
+def hide_unpaid_ticket(ticket, data):
+    if ticket_is_unpaid(ticket):
+        for key, value in UNPAID_TICKET_HIDDEN.items():
+            if key in data:
+                data[key] = value
+    return data
 
 
 class TicketSerializer(serializers.ModelSerializer):
@@ -702,6 +735,9 @@ class TicketSerializer(serializers.ModelSerializer):
         from .ticket_reports import report_state
 
         return report_state(obj)
+
+    def to_representation(self, instance):
+        return hide_unpaid_ticket(instance, super().to_representation(instance))
 
     def get_public_url(self, obj):
         return public_ticket_url(obj)
@@ -924,6 +960,14 @@ class ParcelSerializer(serializers.ModelSerializer):
     def get_paid(self, obj):
         return obj.transactions.filter(status="SUCCEEDED").exists()
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Pas de numéro ni de photo tant que le colis n'est pas payé (règle de l'agence).
+        if not data.get("paid"):
+            data["tracking_number"] = ""
+            data["photo_urls"] = []
+        return data
+
     def validate(self, attrs):
         instance = self.instance or Parcel()
         for key, value in attrs.items():
@@ -1111,6 +1155,9 @@ class PublicTicketDetailSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        return hide_unpaid_ticket(instance, super().to_representation(instance))
 
     def get_print_info(self, obj):
         return ticket_print_info(obj)
