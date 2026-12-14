@@ -516,3 +516,11 @@ test("IFU facultatif pour la facture normalisée : vente du personnel et réserv
     assert.match(source, /IFU[^"<]*facultatif/);
   }
 });
+
+test("point du car : billets du départ, scannés et non scannés, sur le tableau de bord", () => {
+  const admin = readFileSync(path.join(here, "../src/components/admin-portal.tsx"), "utf8");
+  assert.match(admin, /<BusCount rows=\{data\.trips\}/);
+  assert.match(admin, /Math\.max\(0, row\.sold - row\.checked\)/);
+  const report = readFileSync(path.join(here, "../src/components/admin-report.tsx"), "utf8");
+  assert.match(report, /"Billets payés"/);
+});
