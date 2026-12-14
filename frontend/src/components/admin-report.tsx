@@ -39,8 +39,9 @@ function dayLabel(key: string) {
 // Les cartes principales, partagées par l'accueil (aujourd'hui, cumul) et le bilan (période).
 export function HeadlineCards({ data }: { data: Headline }) {
   const cards: Array<[string, string, string?]> = [
-    ["Billets vendus", String(data.tickets_sold)],
-    ["Billets scannés", String(data.tickets_scanned)],
+    // Comptés par jour de paiement et de scan, tous départs confondus (le point d'un car : « Point du car »).
+    ["Billets payés", String(data.tickets_sold), "dans la période, tous départs confondus"],
+    ["Billets scannés", String(data.tickets_scanned), "dans la période, tous départs confondus"],
     ["Colis suivis", String(data.parcels.tracked), `${data.parcels.cancelled} annulé${data.parcels.cancelled > 1 ? "s" : ""}`],
     [GROSS_REVENUE_LABEL, money(data.gross_revenue), `${data.tickets_refunded} billet${data.tickets_refunded > 1 ? "s" : ""} remboursé${data.tickets_refunded > 1 ? "s" : ""}`],
   ];

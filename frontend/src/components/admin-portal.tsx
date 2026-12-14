@@ -201,6 +201,34 @@ function BusPositions() {
   );
 }
 
+// Point du car : pour chaque départ du jour, ses billets (quel que soit le jour d'achat ou le vendeur) et ses scans.
+// C'est ce chiffre qu'on compare au nombre de passagers montés ; les écarts se voient dans le Manifeste.
+function BusCount({ rows, onManifest }: { rows: Array<{ id: number; label: string; sold: number; checked: number; capacity: number | null }>; onManifest: () => void }) {
+  if (!rows?.length) return null;
+  return (
+    <section className="card mb-5">
+      <SectionHeading eyebrow="Départs du jour, tous jours d’achat et tous vendeurs confondus" title="Point du car" />
+      <div className="table-scroll">
+        <table className="staff-table min-w-[520px]">
+          <thead><tr><th>Départ</th><th>Billets du car</th><th>Scannés</th><th>Non scannés</th></tr></thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td className="strong">{row.label}</td>
+                <td>{row.capacity ? `${row.sold} / ${row.capacity}` : row.sold}</td>
+                <td>{row.checked}</td>
+                <td>{Math.max(0, row.sold - row.checked)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-sm text-slate-600">Un passager monté sans billet dans la plateforme n’apparaît nulle part : comparez avec le point du groupe. La liste nominative est dans le Manifeste.</p>
+      <button type="button" className="secondary-button mt-2" onClick={onManifest}>Ouvrir le Manifeste</button>
+    </section>
+  );
+}
+
 function DashboardPanel({ data, trips, onReport, onGo }: { data: Dashboard | null; trips: Trip[]; onReport: () => void; onGo: (tab: AdminTab) => void }) {
   if (!data) return null;
   // Les départs d'un itinéraire désactivé ne sont pas listés ici ; ils restent visibles dans « Trajets & planning ».
@@ -211,6 +239,7 @@ function DashboardPanel({ data, trips, onReport, onGo }: { data: Dashboard | nul
   return (
     <>
       <SectionHeading eyebrow="Heure du Bénin, de minuit à minuit" title={`Aujourd'hui (${formatDayKey(data.today.date, { weekday: "long", day: "numeric", month: "long" })})`} />
+      <BusCount rows={data.trips} onManifest={() => onGo("manifeste")} />
       <HeadlineCards data={data.today} />
       <p className="mt-4"><button type="button" className="secondary-button" onClick={onReport}>Voir le bilan global</button></p>
       {data.to_handle && <ToHandle block={data.to_handle} onGo={onGo} />}
