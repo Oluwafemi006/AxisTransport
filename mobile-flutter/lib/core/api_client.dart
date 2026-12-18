@@ -721,6 +721,17 @@ class ApiClient {
     );
   }
 
+  /// Clients passés par l'agence (recherche par nom ou numéro).
+  Future<Map<String, dynamic>> staffClients(String query) => _request<Map<String, dynamic>>(
+        '/staff/clients/',
+        queryParameters: {'q': query},
+        auth: true,
+      );
+
+  /// Fiche d'un client : billets et colis.
+  Future<Map<String, dynamic>> staffClient(String phone) =>
+      _request<Map<String, dynamic>>('/staff/clients/$phone/', auth: true);
+
   Future<Map<String, dynamic>> saleOptions() {
     // « all=1 » : tous les départs à venir ; l'écran fait choisir départ, arrivée puis date.
     return _request<Map<String, dynamic>>(

@@ -2,6 +2,7 @@
 
 import { SelectField } from "./select-field";
 import { useEffect, useState } from "react";
+import { takeClientPrefill } from "@/lib/client-prefill";
 
 import { apiFetch, apiList, money } from "@/lib/api";
 import { parcelFormError, reservePaymentTab, sendPaymentTab, type ParcelDraft } from "@/lib/portal-rules";
@@ -42,6 +43,11 @@ export function ParcelRegister() {
   const [places, setPlaces] = useState<Location[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [draft, setDraft] = useState<ParcelDraft>(emptyDraft);
+  // Client choisi dans « Clients » : expéditeur déjà rempli.
+  useEffect(() => {
+    const client = takeClientPrefill();
+    if (client) setDraft((current) => ({ ...current, sender_name: client.name, sender_phone: client.phone }));
+  }, []);
   // Prix de base de l'agence (/admin), proposé dans le champ prix ; l'agent le change si besoin.
   const [basePrice, setBasePrice] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);

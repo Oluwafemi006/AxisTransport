@@ -7,6 +7,8 @@ import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
 import { AgentsDayPoints, SoldToday } from "./sold-today";
+import { ClientsPanel } from "./clients";
+import { takeClientPrefill } from "@/lib/client-prefill";
 import { LoginCard } from "./login-card";
 import { CloseIcon } from "./icons";
 import { SessionExpiredDialog } from "./session-expired";
@@ -30,7 +32,7 @@ import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentT
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
-type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "manifeste" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe";
+type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "manifeste" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe" | "clients";
 type Dashboard = {
   today: Headline & { date: string };
   tickets: { sold: number; online: number; counter: number; checked: number; refunded: number; cancelled_or_refunded: number };
@@ -59,7 +61,7 @@ const nextParcelStatus: Record<string, string> = {
 };
 
 const tabs: Array<[AdminTab, string]> = [
-  ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["manifeste", "Manifeste"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
+  ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["clients", "Clients"], ["manifeste", "Manifeste"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
   ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["caisse", "Clôture de caisse"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
 ];
 
@@ -72,7 +74,7 @@ function failure(reason: unknown, fallback: string): NoticeState {
 // « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
 function visibleTabs(user: User | null): Array<[AdminTab, string]> {
   if (!user || user.role === "ADMIN") return tabs;
-  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "manifeste"]);
+  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "clients", "manifeste"]);
   return tabs.filter(([key]) => key !== "equipe" && open.has(key));
 }
 
@@ -159,6 +161,7 @@ export function AdminPortal() {
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
+          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={() => setTab("colis")} />}
           {tab === "manifeste" && <ManifestPanel />}
           {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
@@ -939,6 +942,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const count = seatIds.length || ticketCount;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  // Client choisi dans « Clients » : nom et numéro déjà remplis.
+  useEffect(() => {
+    const client = takeClientPrefill();
+    if (client) { setName(client.name); setPhone(client.phone); }
+  }, []);
   const [emergency, setEmergency] = useState("");
   // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
   const [invoiceIfu, setInvoiceIfu] = useState("");
