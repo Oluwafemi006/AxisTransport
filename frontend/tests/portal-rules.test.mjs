@@ -14,7 +14,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
 const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
-  segmentPriceLines, tomorrowAlert, parcelNumber,
+  segmentPriceLines, tomorrowAlert, parcelNumber, parcelLink, parcelWhatsappHref,
 } = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
@@ -523,4 +523,12 @@ test("point du car : billets du départ, scannés et non scannés, sur le tablea
   assert.match(admin, /Math\.max\(0, row\.sold - row\.checked\)/);
   const report = readFileSync(path.join(here, "../src/components/admin-report.tsx"), "utf8");
   assert.match(report, /"Billets payés"/);
+});
+
+test("colis : lien partageable et message WhatsApp", () => {
+  const link = parcelLink("https://exemple.test", "AX-COL-TEST1");
+  assert.equal(link, "https://exemple.test/c/AX-COL-TEST1");
+  const href = parcelWhatsappHref({ tracking_number: "AX-COL-TEST1", sender_name: "TEST Awa", sender_phone: "+229 01 66 00 00 00" }, link);
+  assert.match(href, /^https:\/\/wa\.me\/2290166000000\?text=/);
+  assert.match(decodeURIComponent(href), /TEST Awa.*AX-COL-TEST1.*\/c\/AX-COL-TEST1/);
 });

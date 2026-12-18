@@ -580,3 +580,16 @@ export const UNPAID_PARCEL_LABEL = "Colis non payé (numéro après paiement)";
 export function parcelNumber(trackingNumber: string | null | undefined): string {
   return trackingNumber || UNPAID_PARCEL_LABEL;
 }
+
+// ─── Lien partageable d'un colis payé ────────────────────────────────────────
+// Même principe que le billet (/t/…) : une page publique, ouverte par le client ou un collègue.
+export function parcelLink(origin: string, trackingNumber: string) {
+  return `${origin}/c/${encodeURIComponent(trackingNumber)}`;
+}
+
+export function parcelWhatsappHref(parcel: { tracking_number: string; sender_name?: string; sender_phone?: string }, link: string) {
+  const name = parcel.sender_name ? ` ${parcel.sender_name}` : "";
+  const text = `Bonjour${name}, voici le suivi de votre colis AXIS Transport ${parcel.tracking_number} : ${link}`;
+  const base = whatsappHref(parcel.sender_phone) ?? "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(text)}`;
+}

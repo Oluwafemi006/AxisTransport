@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { useEffect, useState } from "react";
 import { EmptyState, Loading, Notice, SectionHeading, StatusBadge, ticketTone } from "./ui";
 import { apiFetch, formatDate, money } from "@/lib/api";
@@ -131,7 +132,7 @@ function ClientFileCard({ phone, onBack, onSell, onParcel }: { phone: string; on
                       <td>{p.route}</td>
                       <td>{p.recipient_name}</td>
                       <td>{p.status_display}</td>
-                      <td className="font-mono text-xs">{p.tracking_number}</td>
+                      <td className="font-mono text-xs">{p.tracking_number}<div className="mt-1"><ParcelShare parcel={{ tracking_number: p.tracking_number, sender_name: data.name, sender_phone: `+229${data.phone}` }} /></div></td>
                     </tr>
                   ))}
                 </tbody>
