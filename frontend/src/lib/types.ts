@@ -239,6 +239,8 @@ export interface ParcelHistory {
 export interface Parcel {
   id: number;
   tracking_number: string;
+  kind?: "SHIPMENT" | "EXCESS_BAGGAGE";
+  kind_display?: string;
   sender_name: string;
   sender_phone: string;
   recipient_name: string;
@@ -267,6 +269,8 @@ export interface DeskParcel {
   origin: string;
   destination: string;
   sender_name: string;
+  kind?: "SHIPMENT" | "EXCESS_BAGGAGE";
+  kind_display?: string;
   sender_phone: string;
   recipient_name: string;
   recipient_phone: string;

@@ -87,18 +87,25 @@ export function ParcelRegister() {
   const cashMethod = methods.find((method) => !isOnlineMethod(method)) ?? null;
 
   const set = (key: keyof ParcelDraft) => (value: string) => setDraft({ ...draft, [key]: value });
+  // Colis envoyé, ou excédent de bagage d'un voyageur (prix toujours saisi par l'agent).
+  const [excess, setExcess] = useState(false);
+  function chooseKind(value: boolean) {
+    setExcess(value);
+    setDraft((current) => ({ ...current, amount: value ? "" : basePrice, recipient_name: "", recipient_phone: "" }));
+  }
 
   // Un seul clic : le colis est enregistré puis encaissé. Mobile Money : l'onglet de paiement est ouvert dès le
   // clic (un navigateur bloque une ouverture faite après la réponse du serveur). Espèces : l'agent atteste les avoir reçues.
   async function registerAndPay(method: PaymentMethod) {
     if (busy) return;
-    const problem = parcelFormError(draft, photos.length);
+    const problem = parcelFormError(draft, photos.length, excess);
     if (problem) { feedback.failure(null, problem); return; }
     const online = isOnlineMethod(method);
     if (!online && !window.confirm(`Espèces reçues ? Confirmez avoir reçu ${money(draft.amount.replace(/[\s\u202f\u00a0]/g, ""))} de l’expéditeur.`)) return;
     const tab = online ? reservePaymentTab() : null;
     const body = new FormData();
     Object.entries(draft).forEach(([key, value]) => body.append(key, value.trim()));
+    body.append("kind", excess ? "EXCESS_BAGGAGE" : "SHIPMENT");
     setBusy(true);
     let parcel: Created | null = null;
     try {
@@ -146,7 +153,7 @@ export function ParcelRegister() {
     finally { setBusy(false); }
   }
 
-  function restart() { setDraft({ ...emptyDraft, amount: basePrice }); setPhotos([]); setCreated(null); setReceipt(null); setPaymentUrl(null); }
+  function restart() { setDraft({ ...emptyDraft, amount: basePrice }); setExcess(false); setPhotos([]); setCreated(null); setReceipt(null); setPaymentUrl(null); }
 
   const field = (key: keyof ParcelDraft, label: string, type = "text") => (
     <label className="block"><span className="field-label">{label}</span>
@@ -167,6 +174,11 @@ export function ParcelRegister() {
       <SectionHeading eyebrow="Colis déposé au guichet" title="Enregistrer un colis" />
       {!created ? (
         <form onSubmit={(event) => event.preventDefault()} className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-wrap gap-2 sm:col-span-2" role="group" aria-label="Type de colis">
+            <button type="button" className={excess ? "secondary-button" : "primary-button"} aria-pressed={!excess} onClick={() => chooseKind(false)}>Colis envoyé</button>
+            <button type="button" className={excess ? "primary-button" : "secondary-button"} aria-pressed={excess} onClick={() => chooseKind(true)}>Excédent de bagage</button>
+          </div>
+          {excess && <p className="text-sm text-slate-600 sm:col-span-2">Bagage d’un voyageur au-delà de la norme : il voyage avec. Saisissez le prix à payer.</p>}
           {/* Deux boutons : la caméra du téléphone, ou une image déjà prise (ordinateur, galerie). Les photos s'ajoutent (3 au plus). */}
           <div className="block sm:col-span-2">
             <span className="field-label">Photos du colis (1 à 3)</span>
@@ -191,16 +203,16 @@ export function ParcelRegister() {
               </div>
             ) : <span className="mt-1 block text-xs text-slate-500">Prenez ou choisissez au moins une photo.</span>}
           </div>
-          {field("sender_name", "Nom de l’expéditeur")}
-          {field("sender_phone", "Téléphone de l’expéditeur", "tel")}
-          {field("recipient_name", "Nom du destinataire")}
-          {field("recipient_phone", "Téléphone du destinataire", "tel")}
+          {field("sender_name", excess ? "Nom du voyageur" : "Nom de l’expéditeur")}
+          {field("sender_phone", excess ? "Téléphone du voyageur" : "Téléphone de l’expéditeur", "tel")}
+          {!excess && field("recipient_name", "Nom du destinataire")}
+          {!excess && field("recipient_phone", "Téléphone du destinataire", "tel")}
           {city("origin", "Ville de départ", draft.destination)}
           {city("destination", "Ville d’arrivée", draft.origin)}
           <label className="block sm:col-span-2"><span className="field-label">Description du colis</span>
             <input className="field" value={draft.description} onChange={(e) => set("description")(e.target.value)} placeholder="Ex. : carton de vêtements, 8 kg" />
           </label>
-          <label className="block sm:col-span-2"><span className="field-label">Prix du colis (FCFA)</span>
+          <label className="block sm:col-span-2"><span className="field-label">{excess ? "Prix de l’excédent (FCFA)" : "Prix du colis (FCFA)"}</span>
             <input className="field" inputMode="numeric" value={draft.amount} onChange={(e) => set("amount")(e.target.value)} placeholder="Ex. 1500" />
           </label>
           <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">

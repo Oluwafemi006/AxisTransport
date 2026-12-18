@@ -412,6 +412,20 @@ class StaffSaleSegmentTests(SegmentsTestCase):
                 self.assertEqual(self.post_parcel(amount=bad).status_code, 400, bad)
         self.assertEqual(Parcel.objects.count(), 3)
 
+    def test_excess_baggage_is_recorded_with_the_price_typed_by_the_agent(self):
+        from apps.core.models import Parcel
+
+        with mock.patch("apps.core.views.upload_parcel_photo", return_value=("https://test.invalid/a.jpg", "TEST")):
+            # Sans prix : refusé (le prix d'un excédent est toujours saisi par l'agent).
+            self.assertEqual(self.post_parcel(kind="EXCESS_BAGGAGE").status_code, 400)
+            response = self.post_parcel(kind="EXCESS_BAGGAGE", amount="3000", recipient_name="", recipient_phone="")
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(self.post_parcel(kind="AUTRE").status_code, 400)
+        parcel = Parcel.objects.get()
+        self.assertEqual((parcel.kind, parcel.amount), ("EXCESS_BAGGAGE", 3000))
+        # Le voyageur garde son bagage : il en est aussi le destinataire.
+        self.assertEqual((parcel.recipient_name, parcel.recipient_phone), ("TEST exp", "90000000"))
+
     def test_parcel_needs_a_photo(self):
         self.assertEqual(self.post_parcel(photos=0).status_code, 400)
 

@@ -963,6 +963,7 @@ class ParcelSerializer(serializers.ModelSerializer):
     trip_detail = TripSerializer(source="trip", read_only=True)
     customer_detail = UserSerializer(source="customer", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
+    kind_display = serializers.CharField(source="get_kind_display", read_only=True)
     status_history = ParcelStatusHistorySerializer(many=True, read_only=True)
     paid = serializers.SerializerMethodField()
     photo_urls = serializers.SerializerMethodField()

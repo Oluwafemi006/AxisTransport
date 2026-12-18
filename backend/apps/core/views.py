@@ -3108,11 +3108,19 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         photos = request.FILES.getlist("photos")
         if not 1 <= len(photos) <= 3:
             raise ValidationError({"photos": "Ajoutez 1 à 3 photos du colis."})
-        serializer = ParcelSerializer(
-            data={key: request.data.get(key) for key in (
-                "sender_name", "sender_phone", "recipient_name", "recipient_phone", "origin", "destination", "description"
-            )}
-        )
+        kind = str(request.data.get("kind") or Parcel.Kind.SHIPMENT)
+        if kind not in Parcel.Kind.values:
+            raise ValidationError({"kind": "Type de colis inconnu."})
+        data = {key: request.data.get(key) for key in (
+            "sender_name", "sender_phone", "recipient_name", "recipient_phone", "origin", "destination", "description"
+        )}
+        excess = kind == Parcel.Kind.EXCESS_BAGGAGE
+        if excess:
+            # Excédent de bagage : le voyageur garde son bagage, il en est aussi le destinataire.
+            data["recipient_name"], data["recipient_phone"] = data["sender_name"], data["sender_phone"]
+            if request.data.get("amount") in (None, ""):
+                raise ValidationError({"amount": "Saisissez le prix de l'excédent de bagage."})
+        serializer = ParcelSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         # Prix fixé par la personne qui enregistre (hausse ou baisse) ; absent : prix de base de l'agence.
         typed_amount = request.data.get("amount")
@@ -3133,7 +3141,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             # Prix de base réglé par l'admin ; sans réglage, l'agence le fixe ensuite.
             base = SystemSetting.objects.filter(key="parcel_base_price_fcfa").first()
             amount = typed_amount if typed_amount is not None else (base.value if base else None)
-            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip)
+            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip, kind=kind)
             ParcelPhoto.objects.bulk_create(
                 ParcelPhoto(parcel=parcel, url=url, public_id=public_id) for url, public_id in stored
             )

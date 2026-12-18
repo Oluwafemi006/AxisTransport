@@ -398,6 +398,11 @@ test("colis au guichet : champs, villes distinctes, 1 à 3 photos", async () => 
   assert.equal(rules.parcelFormError({ ...ok, description: " " }, 1), "Décrivez le colis (contenu, poids estimé).");
   assert.equal(rules.parcelFormError(ok, 1), null);
   assert.equal(rules.parcelFormError({ ...ok, amount: "1 500" }, 1), null);
+  // Excédent de bagage : pas de destinataire, mais le prix reste obligatoire.
+  const excess = { ...ok, recipient_name: "", recipient_phone: "" };
+  assert.equal(rules.parcelFormError(excess, 1, true), null);
+  assert.match(rules.parcelFormError({ ...excess, amount: "" }, 1, true), /prix/);
+  assert.match(rules.parcelFormError(excess, 1), /destinataire/);
   for (const amount of ["", "0", "-5", "abc", "1,5"]) assert.match(rules.parcelFormError({ ...ok, amount }, 1), /prix du colis/, amount);
   assert.equal(rules.parcelFormError({ ...ok, sender_phone: "" }, 1), "Indiquez le nom et le téléphone de l’expéditeur.");
   assert.equal(rules.parcelFormError({ ...ok, destination: "1" }, 1), "Le départ et la destination du colis doivent être différents.");

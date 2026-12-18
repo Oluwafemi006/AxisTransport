@@ -111,6 +111,7 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone={tones[parcel.state]}>{parcel.state_label}</StatusBadge>
         <StatusBadge tone={parcel.paid ? "green" : "red"}>{parcel.paid ? "Payé" : "Non payé"}</StatusBadge>
+        {parcel.kind === "EXCESS_BAGGAGE" && <StatusBadge tone="amber">Excédent de bagage</StatusBadge>}
       </div>
       <p className="mt-2 text-base font-bold">{parcel.origin} → {parcel.destination}</p>
       <p className="break-all text-slate-500">{parcelNumber(parcel.tracking_number)} · {parcel.amount === null ? "Prix à fixer" : money(parcel.amount)}</p>
