@@ -597,7 +597,7 @@ class TicketPrintInfo {
     this.phoneDisplay = '',
   });
 
-  /// Téléphone du client, masqué au milieu par le serveur ; vide si absent.
+  /// Téléphone du client, complet, fourni par le serveur ; vide si absent.
   final String phoneDisplay;
   final bool paid;
   final String sale;
