@@ -192,7 +192,8 @@ class SeatMap extends StatelessWidget {
             width: 16,
             height: 16,
             decoration: BoxDecoration(
-              color: tokens.disabled,
+              color: _takenBg,
+              border: Border.all(color: _takenFg),
               borderRadius: BorderRadius.circular(AxisRadius.legendDot),
             ),
           ),
@@ -278,8 +279,10 @@ class SeatMap extends StatelessWidget {
         List<BoxShadow>? shadows;
 
         if (isTaken) {
-          bg = tokens.disabled;
-          fg = tokens.textMuted;
+          // Occupé : rouge, pour ne pas le confondre avec une place libre (retour de l'équipe).
+          bg = _takenBg;
+          fg = _takenFg;
+          border = Border.all(color: _takenFg, width: 1);
         } else if (isSelected) {
           bg = tokens.accent;
           fg = theme.colorScheme.primary;
@@ -335,3 +338,6 @@ class SeatMap extends StatelessWidget {
   }
 }
 
+/// Place occupée : fond rouge clair, texte rouge foncé (même code couleur que le site).
+const _takenBg = Color(0xFFFEE2E2);
+const _takenFg = Color(0xFFB91C1C);

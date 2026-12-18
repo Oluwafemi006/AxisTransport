@@ -168,8 +168,8 @@ export function BusSeatMap({
               style={{
                 width: "14px",
                 height: "14px",
-                background: "var(--bg)",
-                border: "1px solid var(--line)",
+                background: "#FEE2E2",
+                border: "1px solid #DC2626",
                 borderRadius: "4px",
                 display: "inline-block",
               }}
@@ -212,21 +212,23 @@ export function BusSeatMap({
             ? "2px solid var(--blue)"
             : held
             ? "1px solid #D97706"
-            : "1px solid var(--line)",
+            : free
+            ? "1px solid var(--line)"
+            : "1px solid #DC2626", // occupé : rouge, pour ne pas le confondre avec une place libre
           background: chosen
             ? "var(--blue)"
             : free
             ? "#fff"
             : held
             ? "#FEF3C7"
-            : "var(--bg)",
+            : "#FEE2E2",
           color: chosen
             ? "#fff"
             : free
             ? "var(--ink)"
             : held
             ? "#92400E"
-            : "var(--mute)",
+            : "#B91C1C",
           cursor: !free ? "not-allowed" : canSelect ? "pointer" : "not-allowed",
           display: "flex",
           alignItems: "center",
