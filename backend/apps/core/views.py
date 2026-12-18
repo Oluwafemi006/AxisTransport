@@ -149,6 +149,8 @@ from .services import (
     segment_catalog,
     cancel_held_booking,
     generate_alternating_trips,
+    realign_after_rest,
+    realign_following_trips,
     generate_trips_from_schedule,
     generate_trip_seats,
     hash_guest_token,
@@ -1268,12 +1270,45 @@ class TripViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
-        old_vehicle = serializer.instance.vehicle
+        # Car d'avant lu en base : l'instance peut déjà porter le nouveau car à ce stade.
+        old_vehicle_id = Trip.objects.filter(pk=serializer.instance.pk).values_list("vehicle_id", flat=True).first()
         trip = serializer.save()
-        if trip.vehicle != old_vehicle and trip.vehicle.seat_labels:
-            if not trip.seats.filter(status__in=[Seat.Status.BOOKED, Seat.Status.HELD]).exists():
+        if trip.vehicle_id != old_vehicle_id and trip.vehicle.seat_labels:
+            if not trip.seats.filter(status__in=[Seat.Status.PAID, Seat.Status.HELD]).exists():
                 trip.seats.all().delete()
                 generate_trip_seats(trip)
+        self.realignment = None
+        # Sens alterné : sur demande, les jours suivants repartent de l'arrivée de ce départ.
+        if str(self.request.data.get("realign_following", "")).lower() in {"true", "1"} and trip.status != Trip.Status.CANCELLED:
+            self.realignment = realign_following_trips(
+                vehicle=trip.vehicle, after=trip.departure_at, origin=trip.route.destination
+            )
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        if getattr(self, "realignment", None) is not None:
+            response.data["realignment"] = self._realignment_payload(*self.realignment)
+        return response
+
+    @staticmethod
+    def _realignment_payload(changed, to_check):
+        def describe(trip):
+            return {"id": trip.id, "departure_at": trip.departure_at, "route": str(trip.route)}
+
+        return {"changed": [describe(t) for t in changed], "to_check": [describe(t) for t in to_check]}
+
+    @action(detail=True, methods=["post"], url_path="rest")
+    def rest(self, request, pk=None):
+        """Jour de repos du car : le départ est annulé et les jours suivants repartent d'où le car se trouve."""
+        trip = self.get_object()
+        if trip.status in {Trip.Status.IN_PROGRESS, Trip.Status.COMPLETED}:
+            raise ValidationError({"status": "Ce départ a déjà roulé : il ne peut pas devenir un jour de repos."})
+        trip.status = Trip.Status.CANCELLED
+        trip.save(update_fields=["status", "updated_at"])
+        changed, to_check = realign_after_rest(trip)
+        data = TripSerializer(trip, context={"request": request}).data
+        data["realignment"] = self._realignment_payload(changed, to_check)
+        return Response(data)
 
 
 class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
@@ -3172,36 +3207,53 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             raise service_validation_error(exc)
         return Response({"id": ticket.pk, "reference": ticket.reference, "status": ticket.status, "status_display": ticket.get_status_display()})
 
-    @action(detail=False, methods=["get"])
-    def summary(self, request):
-        """Activité du jour de l'agent connecté (ou du jour ?date=AAAA-MM-JJ) : calculée ici, jamais dans l'application."""
-        today = requested_day(request)
+    @staticmethod
+    def _day_point(user, today):
+        """Point d'un agent pour un jour (heure du Bénin) : mêmes chiffres pour lui et pour l'administrateur."""
         sold = Transaction.objects.filter(
-            ticket__booking__sold_by=request.user, status=Transaction.Status.SUCCEEDED, created_at__date=today
+            ticket__booking__sold_by=user, status=Transaction.Status.SUCCEEDED, created_at__date=today
         ).select_related("payment_method")
         mobile_money = sum(
             (payment.amount for payment in sold if payment.payment_method.code.upper() in ONLINE_PROVIDERS), Decimal("0")
         )
-        # Mêmes espèces que la clôture de caisse, pour la journée (heure du Bénin).
-        cash = cash_closing.cash_breakdown(request.user, *cash_closing.day_bounds(today))
-        return Response(
-            {
-                "scanned_tickets": TicketControl.objects.filter(
-                    controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
-                ).count(),
-                "sold_tickets": sold.values("ticket").distinct().count(),
-                # Colis distincts : la ligne « Payé » de l'historique ne compte pas une seconde fois.
-                "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
-                    changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
-                ), prefix="parcel__").values("parcel").distinct().count(),
-                "cash_fcfa": cash["total_fcfa"],
-                "ticket_cash_fcfa": cash["tickets_fcfa"],
-                "report_cash_fcfa": cash["reports_fcfa"],
-                "parcel_cash_fcfa": cash["parcels_fcfa"],
-                "mobile_money_fcfa": int(mobile_money),
-                "date": today.isoformat(),
-            }
-        )
+        # Mêmes espèces que la clôture de caisse, pour la journée.
+        cash = cash_closing.cash_breakdown(user, *cash_closing.day_bounds(today))
+        return {
+            "scanned_tickets": TicketControl.objects.filter(
+                controller=user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
+            ).count(),
+            "sold_tickets": sold.values("ticket").distinct().count(),
+            # Colis distincts : la ligne « Payé » de l'historique ne compte pas une seconde fois.
+            "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
+                changed_by=user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
+            ), prefix="parcel__").values("parcel").distinct().count(),
+            "cash_fcfa": cash["total_fcfa"],
+            "ticket_cash_fcfa": cash["tickets_fcfa"],
+            "report_cash_fcfa": cash["reports_fcfa"],
+            "parcel_cash_fcfa": cash["parcels_fcfa"],
+            "mobile_money_fcfa": int(mobile_money),
+            "date": today.isoformat(),
+        }
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """Activité du jour de l'agent connecté (ou du jour ?date=AAAA-MM-JJ) : calculée ici, jamais dans l'application."""
+        return Response(self._day_point(request.user, requested_day(request)))
+
+    @action(detail=False, methods=["get"])
+    def points(self, request):
+        """Point de tous les agents pour un jour (?date=AAAA-MM-JJ), administrateur seulement."""
+        if getattr(request.user, "role", None) != User.Role.ADMIN:
+            raise PermissionDenied("Réservé à l'administrateur.")
+        today = requested_day(request)
+        rows = []
+        staff = User.objects.exclude(role=User.Role.CLIENT).order_by("username")
+        for user in staff:
+            point = self._day_point(user, today)
+            if any(point[key] for key in ("sold_tickets", "parcels", "cash_fcfa", "mobile_money_fcfa", "scanned_tickets")):
+                name = (user.get_full_name() or "").strip()
+                rows.append({"agent": user.pk, "agent_name": name or user.username, "role": user.role, **point})
+        return Response({"date": today.isoformat(), "agents": rows})
 
     @action(detail=False, methods=["post"])
     def sell(self, request):

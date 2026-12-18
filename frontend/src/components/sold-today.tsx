@@ -153,3 +153,50 @@ export function SoldToday({ refreshKey = 0 }: { refreshKey?: number }) {
     </section>
   );
 }
+
+type AgentPoint = DaySummary & { agent: number; agent_name: string; role: string };
+
+// Point journalier de tous les agents (administrateur) : chiffres du serveur, un jour au choix.
+export function AgentsDayPoints() {
+  const [day, setDay] = useState(() => beninDateKey());
+  const [rows, setRows] = useState<AgentPoint[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try { setRows((await apiFetch<{ agents: AgentPoint[] }>(`/staff/sales/points/${dayQuery(day)}`)).agents); setFailed(false); }
+    catch { setFailed(true); }
+  }, [day]);
+  useEffect(() => { void load(); }, [load]);
+  const total = (key: keyof DaySummary) => (rows ?? []).reduce((sum, row) => sum + Number(row[key] || 0), 0);
+  return (
+    <section className="card mb-5">
+      <SectionHeading eyebrow={`Point ${dayLabel(day)}`} title="Point des agents" />
+      <DayPicker day={day} onChange={(value) => { setRows(null); setDay(value); }} />
+      {failed ? <Notice notice={{ text: "Le point des agents n’a pas pu être chargé. Réessayez.", tone: "error" }} /> : rows === null ? <Loading /> : rows.length === 0 ? (
+        <p className="text-sm text-slate-600">Aucune vente, aucun colis ni contrôle ce jour-là.</p>
+      ) : (
+        <div className="table-scroll">
+          <table className="staff-table min-w-[640px]">
+            <thead><tr><th>Agent</th><th>Billets</th><th>Colis</th><th>Espèces à remettre</th><th>Mobile Money</th><th>Scannés</th></tr></thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.agent}>
+                  <td className="strong">{row.agent_name}</td>
+                  <td>{row.sold_tickets}</td>
+                  <td>{row.parcels}</td>
+                  <td>{money(row.cash_fcfa)}</td>
+                  <td>{money(row.mobile_money_fcfa)}</td>
+                  <td>{row.scanned_tickets}</td>
+                </tr>
+              ))}
+              <tr className="font-bold">
+                <td>Total</td><td>{total("sold_tickets")}</td><td>{total("parcels")}</td>
+                <td>{money(total("cash_fcfa"))}</td><td>{money(total("mobile_money_fcfa"))}</td><td>{total("scanned_tickets")}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button className="secondary-button mt-3" onClick={() => void load()}>Actualiser</button>
+    </section>
+  );
+}

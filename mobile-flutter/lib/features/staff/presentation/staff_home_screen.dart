@@ -486,6 +486,13 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                   ),
                   const SizedBox(height: AxisSpacing.sm),
                   _SecondaryActionTile(
+                    icon: Icons.people_alt_outlined,
+                    title: 'Clients',
+                    subtitle: 'Retrouver un ancien client, lui vendre un billet',
+                    onTap: () => context.push('/staff/clients'),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
                     icon: Icons.transfer_within_a_station,
                     title: 'Montées à confirmer',
                     subtitle: 'Places réservées en cours de ligne',

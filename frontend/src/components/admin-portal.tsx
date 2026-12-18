@@ -6,7 +6,9 @@ import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
-import { SoldToday } from "./sold-today";
+import { AgentsDayPoints, SoldToday } from "./sold-today";
+import { ClientsPanel } from "./clients";
+import { takeClientPrefill } from "@/lib/client-prefill";
 import { LoginCard } from "./login-card";
 import { CloseIcon } from "./icons";
 import { SessionExpiredDialog } from "./session-expired";
@@ -30,7 +32,7 @@ import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentT
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
-type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "manifeste" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe";
+type AdminTab = "dashboard" | "bilan" | "planning" | "guichet" | "manifeste" | "billets" | "points" | "colis" | "locations" | "flotte" | "tarifs" | "villes" | "troncons" | "agence" | "caisse" | "paiements" | "equipe" | "clients";
 type Dashboard = {
   today: Headline & { date: string };
   tickets: { sold: number; online: number; counter: number; checked: number; refunded: number; cancelled_or_refunded: number };
@@ -59,7 +61,7 @@ const nextParcelStatus: Record<string, string> = {
 };
 
 const tabs: Array<[AdminTab, string]> = [
-  ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["manifeste", "Manifeste"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
+  ["dashboard", "Tableau de bord"], ["bilan", "Bilan global"], ["planning", "Trajets & planning"], ["guichet", "Vente au guichet"], ["clients", "Clients"], ["manifeste", "Manifeste"], ["billets", "Billets"], ["points", "Points d’embarquement"], ["colis", "Colis"], ["locations", "Locations"],
   ["flotte", "Flotte"], ["tarifs", "Tarifs & règles"], ["villes", "Villes & ligne"], ["troncons", "Tarifs par tronçon"], ["agence", "Agence et taxes"], ["caisse", "Clôture de caisse"], ["paiements", "Incidents de paiement"], ["equipe", "Équipe & rôles"],
 ];
 
@@ -72,7 +74,7 @@ function failure(reason: unknown, fallback: string): NoticeState {
 // « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
 function visibleTabs(user: User | null): Array<[AdminTab, string]> {
   if (!user || user.role === "ADMIN") return tabs;
-  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "manifeste"]);
+  const open = new Set<string>([...(user.grants?.tabs ?? []), "guichet", "clients", "manifeste"]);
   return tabs.filter(([key]) => key !== "equipe" && open.has(key));
 }
 
@@ -159,6 +161,7 @@ export function AdminPortal() {
           {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
+          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={() => setTab("colis")} />}
           {tab === "manifeste" && <ManifestPanel />}
           {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
@@ -166,7 +169,7 @@ export function AdminPortal() {
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
           {tab === "locations" && <><RentalPanel /><RentalZonesPanel /></>}
           {tab === "flotte" && <FleetPanel locations={locations} vehicles={vehicles} onChanged={load} />}
-          {tab === "caisse" && <CashClosing />}
+          {tab === "caisse" && <><AgentsDayPoints /><CashClosing /></>}
           {tab === "tarifs" && <PricingPanel routes={routes} fares={fares} flags={flags} payments={payments} settings={settings} onChanged={load} />}
           {tab === "villes" && <LinePanel locations={locations} onChanged={load} />}
           {tab === "troncons" && <SegmentFarePanel />}
@@ -399,10 +402,13 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
     note: "",
   };
   const [tripForm, setTripForm] = useState(emptyTripForm);
+  // Sens alterné : après un changement, les jours suivants du car repartent d'où il arrive (case cochée par défaut).
+  const [realignFollowing, setRealignFollowing] = useState(true);
 
   function resetTripForm() {
     setEditingTripId(null);
     setTripForm(emptyTripForm);
+    setRealignFollowing(true);
   }
 
   function startEditTrip(trip: Trip) {
@@ -447,7 +453,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
     setBusy(true);
     try {
       if (editingTripId) {
-        await apiFetch<Trip>(`/trips/${editingTripId}/`, {
+        const updated = await apiFetch<Trip & { realignment?: Realignment }>(`/trips/${editingTripId}/`, {
           method: "PATCH",
           body: JSON.stringify({
             route: Number(tripForm.route),
@@ -456,10 +462,11 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
             arrival_at,
             status: tripForm.status,
             note: tripForm.note,
+            realign_following: realignFollowing,
           }),
         });
         resetTripForm();
-        feedback.success("Trajet mis à jour avec succès.");
+        feedback.success(`Trajet mis à jour.${realignmentText(updated.realignment)}`);
       } else {
         await apiFetch<Trip>("/trips/", {
           method: "POST",
@@ -503,6 +510,17 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       feedback.failure(reason, "Le planning n’a pas été créé.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function rest(trip: Trip) {
+    if (!window.confirm(`Le car se repose le ${formatDate(trip.departure_at)} ?\n\nCe départ sera annulé et les jours suivants repartiront de la ville où se trouve le car.`)) return;
+    try {
+      const result = await apiFetch<Trip & { realignment?: Realignment }>(`/trips/${trip.id}/rest/`, { method: "POST" });
+      feedback.success(`Jour de repos enregistré.${realignmentText(result.realignment)}`);
+      await onChanged();
+    } catch (reason) {
+      feedback.failure(reason, "Le jour de repos n’a pas été enregistré.");
     }
   }
 
@@ -694,6 +712,11 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
                           Modifier
                         </button>
                         {trip.status !== "CANCELLED" && (
+                          <button onClick={() => void rest(trip)} className="text-button mr-2">
+                            Repos
+                          </button>
+                        )}
+                        {trip.status !== "CANCELLED" && (
                           <button onClick={() => void cancel(trip)} className="text-button danger">
                             Annuler
                           </button>
@@ -786,6 +809,16 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
                   ["CANCELLED", "Annulé"],
                 ]}
               />
+            )}
+
+            {editingTripId && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={realignFollowing} onChange={(e) => setRealignFollowing(e.target.checked)} />
+                <span>
+                  Recaler les jours suivants de ce car (sens alterné)
+                  <span className="block text-xs text-slate-500">Les départs suivants repartent de la ville d'arrivée. Un départ qui a déjà des ventes n'est jamais changé : il est signalé. Chaque jour reste modifiable à la main.</span>
+                </span>
+              </label>
             )}
 
             <Input
@@ -909,6 +942,11 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const count = seatIds.length || ticketCount;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  // Client choisi dans « Clients » : nom et numéro déjà remplis.
+  useEffect(() => {
+    const client = takeClientPrefill();
+    if (client) { setName(client.name); setPhone(client.phone); }
+  }, []);
   const [emergency, setEmergency] = useState("");
   // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
   const [invoiceIfu, setInvoiceIfu] = useState("");
@@ -3451,4 +3489,16 @@ function Select({ label, value, onChange, options, required = true }: { label: s
       </SelectField>
     </label>
   );
+}
+
+type Realignment = { changed: Array<{ id: number; departure_at: string; route: string }>; to_check: Array<{ id: number; departure_at: string; route: string }> };
+
+/** Résumé du recalage des jours suivants (sens alterné), affiché après l'enregistrement. */
+function realignmentText(realignment?: Realignment) {
+  if (!realignment) return "";
+  const changed = realignment.changed.length ? ` ${realignment.changed.length} départ(s) suivant(s) recalé(s).` : " Jours suivants déjà dans le bon sens.";
+  const toCheck = realignment.to_check.length
+    ? ` À vérifier (déjà des ventes, laissés tels quels) : ${realignment.to_check.map((item) => `${formatDate(item.departure_at)} ${item.route}`).join(", ")}.`
+    : "";
+  return changed + toCheck;
 }

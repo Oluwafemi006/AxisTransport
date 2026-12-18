@@ -23,6 +23,7 @@ import '../../core/widgets/segmented_toggle.dart';
 import '../../core/widgets/skeleton_box.dart';
 import '../../shared/payment_link.dart';
 import '../staff/presentation/staff_home_screen.dart';
+import '../clients/clients_screen.dart';
 import 'sale_controller.dart';
 import 'sale_models.dart';
 
@@ -53,6 +54,16 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     WidgetsBinding.instance.addObserver(this);
     _sale.addListener(_refresh);
     Future.microtask(_loadInitialSale);
+    Future.microtask(_applyClientPrefill);
+  }
+
+  /// Client choisi dans « Clients » : nom et numéro déjà remplis.
+  void _applyClientPrefill() {
+    if (!mounted) return;
+    final client = ref.read(clientPrefillProvider.notifier).take();
+    if (client == null) return;
+    _name.text = client.name;
+    _phone.text = client.phone;
   }
 
   Future<void> _loadInitialSale() async {
@@ -339,6 +350,10 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Écran gardé en mémoire par la navigation : un client choisi plus tard remplit aussi le formulaire.
+    ref.listen(clientPrefillProvider, (previous, next) {
+      if (next != null) _applyClientPrefill();
+    });
     final theme = Theme.of(context);
     final role = ref.watch(sessionProvider).user?.role;
     if (!sellerRoles.contains(role)) {

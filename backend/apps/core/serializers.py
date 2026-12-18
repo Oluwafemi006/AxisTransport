@@ -568,6 +568,16 @@ def online_payment_label(mode):
     return FEDAPAY_MODE_LABELS.get((mode or "").strip().lower(), "Paiement en ligne")
 
 
+def full_phone(digits):
+    """« 2290197022606 » → « 01 97 02 26 06 » : numéro complet, par paires (décision d'Eddy, 18/12/2026). Vide si absent."""
+    digits = "".join(ch for ch in str(digits or "") if ch.isdigit())
+    if digits.startswith("229") and len(digits) > 10:
+        digits = digits[3:]
+    if len(digits) < 6:
+        return ""
+    return " ".join(digits[k:k + 2] for k in range(0, len(digits), 2))
+
+
 def masked_phone(digits):
     """« 2290197022606 » → « 01 97 •• •• 06 » : début et fin lisibles, milieu masqué. Vide si absent."""
     digits = "".join(ch for ch in str(digits or "") if ch.isdigit())
@@ -640,8 +650,8 @@ def ticket_print_info(ticket):
         "price_excl_tax": int(ticket.price_excl_tax) if show_taxes else None,
         "tax_lines": ticket.tax_lines if show_taxes else [],
         "agency": agency,
-        # Téléphone du client, masqué au milieu : le billet circule (lien WhatsApp, impression).
-        "phone_display": masked_phone(ticket_whatsapp_number(ticket)),
+        # Téléphone du client, en entier (décision d'Eddy) : visible aussi sur le lien public du billet.
+        "phone_display": full_phone(ticket_whatsapp_number(ticket)),
         # Facture normalisée DGI : seulement si elle est confirmée ; sinon rien (jamais de faux code).
         "normalized_invoice": _normalized_invoice_block(ticket),
         "conditions": "",
