@@ -16,6 +16,8 @@ SURFACES À VENIR (non implémentées ici) :
 from types import SimpleNamespace
 import hmac
 
+from django.http import Http404
+from django.utils import timezone
 from django.db import models
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
@@ -343,17 +345,34 @@ class ClientTicketViewSet(viewsets.GenericViewSet):
             "status_history", "controls"
         ).filter(customer=self.request.user)
 
+    def _visible(self):
+        """
+        Billets encore visibles par le client : jusqu'à la fin de leur validité (voyage d'origine + 14 jours,
+        décision d'Eddy du 18/12/2026), même déjà scannés ; ensuite ils disparaissent de son espace.
+        L'historique complet reste au personnel (fiche client).
+        """
+        from datetime import timedelta
+
+        from .ticket_reports import valid_until, validity_days
+
+        today = timezone.localdate()
+        # Tri grossier en base : un billet dont le départ actuel est plus vieux que la validité est forcément expiré.
+        recent = self.get_queryset().filter(trip__departure_at__date__gte=today - timedelta(days=validity_days()))
+        return [ticket for ticket in recent if valid_until(ticket) >= today]
+
     def list(self, request):
-        queryset = self.get_queryset()
-        serializer = self.get_serializer(queryset, many=True)
-        return Response({"count": queryset.count(), "results": serializer.data})
+        tickets = self._visible()
+        serializer = self.get_serializer(tickets, many=True)
+        return Response({"count": len(tickets), "results": serializer.data})
 
     def retrieve(self, request, pk=None):
         """
-        Retourne un billet uniquement s'il appartient au client connecté.
+        Retourne un billet uniquement s'il appartient au client connecté et qu'il est encore visible.
         Un client ne peut PAS accéder au billet d'un autre client via son ID.
         """
-        ticket = get_object_or_404(self.get_queryset(), pk=pk)
+        ticket = next((t for t in self._visible() if str(t.pk) == str(pk)), None)
+        if ticket is None:
+            raise Http404
         return Response(self.get_serializer(ticket).data)
 
     def create(self, request):
