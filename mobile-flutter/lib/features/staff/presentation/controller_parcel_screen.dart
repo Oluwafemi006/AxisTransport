@@ -24,6 +24,7 @@ import '../../../core/widgets/axis_text_field.dart';
 import '../../../core/widgets/photo_slots.dart';
 import '../../../core/widgets/segmented_toggle.dart';
 import '../../../shared/payment_link.dart';
+import '../../clients/clients_screen.dart';
 
 /// Exécutée hors de l'écran : réduit chaque photo pour rester léger en 3G.
 List<List<int>> compressParcelPhotos(List<List<int>> photos) {
@@ -133,6 +134,12 @@ class _ControllerParcelScreenState
   @override
   void initState() {
     super.initState();
+    // Client choisi dans « Clients » : expéditeur déjà rempli.
+    final client = ref.read(clientPrefillProvider.notifier).take();
+    if (client != null) {
+      _senderName.text = client.name;
+      _senderPhone.text = client.phone;
+    }
     if (widget.resumeParcelId != null) {
       // Reprise : pas de numéro tant que le colis n'est pas payé (le serveur ne l'envoie pas).
       _savedTrackingNumber = '';
