@@ -108,7 +108,10 @@ export function ManifestPanel() {
                   <li key={row.reference} className="manifest-row">
                     <span className="manifest-seat" aria-label={`Passager n° ${row.order}`}>{row.order}</span>
                     <span className="min-w-0">
-                      <span className="block break-words font-bold">{row.name} <span className="font-semibold text-slate-500">· Siège {row.seat || "—"}</span></span>
+                      <span className="block break-words font-bold">{row.paid && row.reference ? (
+                        // Billet payé : un clic ouvre le billet (aucun billet n'existe avant le paiement).
+                        <a className="underline" href={`/t/${encodeURIComponent(row.reference)}`} target="_blank" rel="noreferrer">{row.name}</a>
+                      ) : row.name} <span className="font-semibold text-slate-500">· Siège {row.seat || "—"}</span></span>
                       <span className="block text-sm">{row.from}{row.boarding ? ` (${row.boarding})` : ""} → {row.to}{row.alighting ? ` (${row.alighting})` : ""}</span>
                       <span className="block text-xs text-slate-500">{row.phone ? <a className="underline" href={`tel:${row.phone}`}>{row.phone}</a> : "Sans téléphone"} · {row.channel}{row.sold_by ? ` · ${row.sold_by}` : ""}</span>
                     </span>
