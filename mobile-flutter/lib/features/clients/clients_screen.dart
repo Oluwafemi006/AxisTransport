@@ -166,8 +166,21 @@ class ClientFileScreen extends ConsumerWidget {
                 label: const Text('Vendre un billet'),
                 onPressed: () {
                   ref.read(clientPrefillProvider.notifier).choose(name, phone);
+                  // Routeur lu avant de fermer la fiche : son contexte n'existe plus ensuite.
+                  final router = GoRouter.of(context);
                   Navigator.of(context).popUntil((route) => route.isFirst);
-                  context.go('/vendre');
+                  router.go('/vendre');
+                },
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Enregistrer un colis'),
+                onPressed: () {
+                  ref.read(clientPrefillProvider.notifier).choose(name, phone);
+                  final router = GoRouter.of(context);
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  router.push('/staff/colis');
                 },
               ),
               const SizedBox(height: 8),

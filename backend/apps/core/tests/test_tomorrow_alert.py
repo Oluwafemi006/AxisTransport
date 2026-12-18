@@ -34,7 +34,7 @@ class TomorrowAlertTests(APITestCase):
         return self.client.get(TOMORROW).json()
 
     def test_no_departure_then_one(self):
-        self.assertEqual(self.read(), {"date": self.day.isoformat(), "departures": 0, "without_seats": 0, "planned": False})
+        self.assertEqual(self.read(), {"date": self.day.isoformat(), "departures": 0, "without_seats": 0, "planned": False, "duplicates": []})
         self.plan()
         self.assertTrue(self.read()["planned"])
         generate_trip_seats(self.trip())
@@ -58,10 +58,22 @@ class TomorrowAlertTests(APITestCase):
             info = self.read()
         self.assertEqual((info["date"], info["departures"]), ("2026-12-02", 1))
 
-    def test_admin_only(self):
-        for user in (self.c["client"], self.c["controller"], None):
+    def test_staff_only(self):
+        # Le guichet et le contrôleur lisent aussi l'alerte (décision du 18/12/2026) ; un client, non.
+        self.client.force_authenticate(self.c["controller"])
+        self.assertEqual(self.client.get(TOMORROW).status_code, 200)
+        for user in (self.c["client"], None):
             self.client.force_authenticate(user)
             self.assertIn(self.client.get(TOMORROW).status_code, (401, 403))
+
+    def test_same_bus_twice_the_same_day_is_reported(self):
+        self.trip(7)
+        self.trip(12)
+        self.trip(7, day=self.day + timedelta(days=1))
+        rows = self.read()["duplicates"]
+        self.assertEqual([(row["date"], row["count"]) for row in rows], [(self.day.isoformat(), 2)])
+        Trip.objects.filter(departure_at__hour__gte=11).update(status=Trip.Status.CANCELLED)
+        self.assertEqual(self.read()["duplicates"], [])
 
     # ── Bouton « Générer » ──
     def generate(self):

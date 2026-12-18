@@ -28,7 +28,7 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, issuedTicketsText, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, duplicatesAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -887,20 +887,32 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 }
 
 // Départs de demain, comptés par le serveur ; relus à chaque rechargement des départs. Un échec de lecture s'affiche aussi.
-function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
+export function TomorrowAlert({ refresh, staff = false }: { refresh: Trip[]; staff?: boolean }) {
   const [text, setText] = useState("");
+  const [doubles, setDoubles] = useState("");
   useEffect(() => {
     let current = true;
     const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
-      .then((info) => { if (current) setText(tomorrowAlert(info, refresh.map((trip) => trip.departure_at))); })
+      .then((info) => {
+        if (!current) return;
+        const alert = tomorrowAlert(info, refresh.map((trip) => trip.departure_at));
+        // Le guichet ne gère pas le planning : il prévient l'administrateur.
+        setText(staff && alert ? `${alert.split(" : ")[0]} : prévenez l’administrateur.` : alert);
+        setDoubles(staff ? "" : duplicatesAlert(info));
+      })
       .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
     read();
     // Portail laissé ouvert : la date change à minuit.
     const timer = window.setInterval(read, 10 * 60 * 1000);
     return () => { current = false; window.clearInterval(timer); };
   }, [refresh]);
-  if (!text) return null;
-  return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
+  if (!text && !doubles) return null;
+  return (
+    <>
+      {text && <Notice notice={{ text, tone: "error" }} className="mb-5" />}
+      {doubles && <Notice notice={{ text: doubles, tone: "error" }} className="mb-5" />}
+    </>
+  );
 }
 
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).

@@ -2,7 +2,7 @@
 
 import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { useCallback, useEffect, useState } from "react";
-import { CounterPanel } from "./admin-portal";
+import { CounterPanel, TomorrowAlert } from "./admin-portal";
 import { TicketFinder } from "./ticket-finder";
 import { CounterRentals } from "./counter-rentals";
 import { BoardingsToConfirm } from "./boardings";
@@ -92,6 +92,7 @@ function CounterPages({ onChanged, canAdmin = false }: { onChanged: () => Promis
     return (
       <>
         <StaffTitle eyebrow="Guichet" title="Que voulez-vous faire ?" />
+        <TomorrowAlert refresh={[]} staff />
         {pendingSale && (
           <div className="notice mb-4 flex flex-wrap items-center gap-3">
             <span className="min-w-0 flex-1">Une vente Mobile Money attend la confirmation du paiement.</span>

@@ -529,7 +529,15 @@ export function parcelFormError(draft: ParcelDraft, photoCount: number): string 
 }
 
 // /admin : départs de demain, comptés par le serveur (annulés exclus).
-export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean };
+export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean; duplicates?: Array<{ date: string; vehicle: string; count: number }> };
+
+// Un même car avec plusieurs départs le même jour (souvent le planning hebdomadaire resté actif).
+export function duplicatesAlert(info: TomorrowDepartures) {
+  const rows = info.duplicates ?? [];
+  if (!rows.length) return "";
+  const list = rows.map((row) => `${formatDayKey(row.date, { weekday: "short", day: "numeric", month: "short" })} (${row.vehicle}, ${row.count} départs)`).join(", ");
+  return `Départs en double pour un même car : ${list}. Annulez celui qui est en trop dans « Trajets & planning », s'il n'a aucun billet.`;
+}
 
 // `departures` : heures de tous les départs connus. Avant le tout premier voyage, l'absence de départ est normale.
 export function tomorrowAlert(info: TomorrowDepartures, departures: string[] = []) {
