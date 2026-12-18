@@ -1664,7 +1664,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
             <tbody>
               {shown.map((parcel) => (
                 <tr key={parcel.id}>
-                  <td className="strong">{parcelNumber(parcel.tracking_number)}</td>
+                  <td className="strong">{parcelNumber(parcel.tracking_number)}{parcel.kind === "EXCESS_BAGGAGE" && <span className="block text-xs font-bold text-amber-700">Excédent de bagage</span>}</td>
                   <td>
                     <span className="flex gap-1">
                       {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-10 w-10 rounded object-cover" /></a>)}

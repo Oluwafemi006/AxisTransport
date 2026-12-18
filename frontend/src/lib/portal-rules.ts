@@ -515,9 +515,10 @@ export const CONTACT_AGENCY_MESSAGE = "Contactez l’agence.";
 // `amount` : prix fixé par la personne qui enregistre (prérempli avec le prix de base de /admin).
 export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string; amount: string };
 
-export function parcelFormError(draft: ParcelDraft, photoCount: number): string | null {
-  if (!draft.sender_name.trim() || !draft.sender_phone.trim()) return "Indiquez le nom et le téléphone de l’expéditeur.";
-  if (!draft.recipient_name.trim() || !draft.recipient_phone.trim()) return "Indiquez le nom et le téléphone du destinataire.";
+// `excess` : excédent de bagage d'un voyageur (pas de destinataire : il garde son bagage ; prix saisi par l'agent).
+export function parcelFormError(draft: ParcelDraft, photoCount: number, excess = false): string | null {
+  if (!draft.sender_name.trim() || !draft.sender_phone.trim()) return excess ? "Indiquez le nom et le téléphone du voyageur." : "Indiquez le nom et le téléphone de l’expéditeur.";
+  if (!excess && (!draft.recipient_name.trim() || !draft.recipient_phone.trim())) return "Indiquez le nom et le téléphone du destinataire.";
   if (!draft.origin || !draft.destination) return "Choisissez la ville de départ et la ville d’arrivée.";
   if (draft.origin === draft.destination) return "Le départ et la destination du colis doivent être différents.";
   // Exigée par le serveur : sans elle, l'enregistrement était refusé après l'envoi des photos.

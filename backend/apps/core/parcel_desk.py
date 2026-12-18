@@ -111,6 +111,8 @@ def describe(parcel):
         "tracking_number": parcel_payments.visible_number(parcel),
         "origin": parcel.origin.name,
         "destination": parcel.destination.name,
+        "kind": parcel.kind,
+        "kind_display": parcel.get_kind_display(),
         "sender_name": parcel.sender_name,
         "sender_phone": parcel.sender_phone,
         "recipient_name": parcel.recipient_name,
