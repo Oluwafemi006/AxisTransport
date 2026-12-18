@@ -8,6 +8,7 @@ import { CounterRentals } from "./counter-rentals";
 import { BoardingsToConfirm } from "./boardings";
 import { ParcelRegister } from "./parcel-register";
 import { DaySummaryCard, SoldToday } from "./sold-today";
+import { ClientsPanel } from "./clients";
 import { LoginCard } from "./login-card";
 import { SessionExpiredDialog } from "./session-expired";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/session";
@@ -74,9 +75,9 @@ export function CounterPortal() {
   );
 }
 
-const COUNTER_PAGES = ["vente", "colis", "manifeste", "billet", "colis-enregistres", "jour", "location"] as const;
+const COUNTER_PAGES = ["clients", "vente", "colis", "manifeste", "billet", "colis-enregistres", "jour", "location"] as const;
 const COUNTER_TITLES: Record<(typeof COUNTER_PAGES)[number], string> = {
-  vente: "Vendre un billet", colis: "Enregistrer un colis", manifeste: "Manifeste", billet: "Retrouver un billet",
+  clients: "Clients", vente: "Vendre un billet", colis: "Enregistrer un colis", manifeste: "Manifeste", billet: "Retrouver un billet",
   "colis-enregistres": "Colis enregistrés", jour: "Ventes du jour", location: "Location",
 };
 
@@ -100,6 +101,7 @@ function CounterPages({ onChanged, canAdmin = false }: { onChanged: () => Promis
         <StaffActions actions={[
           { key: "vente", main: true, title: "Vendre un billet", text: "Trajet, départ, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
           { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
+          { key: "clients", main: true, title: "Clients", text: "Retrouver un ancien client par nom ou numéro, lui vendre un billet.", icon: <TicketIcon size={30} />, onOpen: () => go("clients") },
           { key: "manifeste", title: "Manifeste", text: "Passagers de chaque départ, montées, places libres.", icon: <BusIcon />, onOpen: () => go("manifeste") },
           { key: "recherche", title: "Rechercher un colis", text: "Où en est un colis : arrivé, retiré…", icon: <PackageIcon />, onOpen: () => undefined, href: `${prefix}/guichet/colis` },
           { key: "billet", title: "Retrouver un billet", text: "Par référence ou téléphone.", icon: <TicketIcon />, onOpen: () => go("billet") },
@@ -117,6 +119,7 @@ function CounterPages({ onChanged, canAdmin = false }: { onChanged: () => Promis
       <StaffBack onBack={() => go("")} />
       {(page === "vente" || page === "jour" || page === "manifeste") && <StaffTitle eyebrow="Guichet" title={COUNTER_TITLES[page]} />}
       {page === "vente" && <CounterPanel onChanged={onChanged} space="guichet" onHome={() => go("")} />}
+      {page === "clients" && <ClientsPanel onSell={() => go("vente")} onParcel={() => go("colis")} />}
       {page === "colis" && <ParcelRegister />}
       {page === "billet" && <TicketFinder />}
       {page === "colis-enregistres" && <ParcelPrices />}
