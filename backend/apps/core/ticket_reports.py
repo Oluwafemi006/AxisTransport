@@ -8,6 +8,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import payments
@@ -361,6 +362,36 @@ def sync_missed_notifications(user):
                 f"Vous pouvez le reporter ({state['fee_fcfa']} FCFA) jusqu'au {valid_until(ticket):%d/%m/%Y}."
             )},
         )
+
+
+# Texte provisoire, repris des mots d'Eddy (18/12/2026) ; le texte définitif sera donné plus tard.
+FIRST_TRIP_THANKS_TEXT = (
+    "Merci d'être passé dans notre agence pour votre transport. "
+    "Nous espérons que vous avez passé un très bon voyage."
+)
+
+
+def sync_thanks_notification(user):
+    """
+    Remerciement après le premier voyage, une seule fois par client : le billet a été scanné et la journée
+    du voyage est finie (ou le contrôleur a terminé le voyage). Créé quand le client ouvre son espace.
+    """
+    if ClientNotification.objects.filter(user=user, kind=ClientNotification.Kind.FIRST_TRIP_THANKS).exists():
+        return
+    today = timezone.localdate()
+    ticket = (
+        Ticket.objects.filter(customer=user, status__in=[Ticket.Status.CHECKED, Ticket.Status.COMPLETED])
+        .filter(Q(trip__departure_at__date__lt=today) | Q(trip__status=Trip.Status.COMPLETED))
+        .select_related("trip")
+        .order_by("trip__departure_at")
+        .first()
+    )
+    if ticket is None:
+        return
+    ClientNotification.objects.get_or_create(
+        kind=ClientNotification.Kind.FIRST_TRIP_THANKS, ticket=ticket, trip=ticket.trip,
+        defaults={"user": user, "text": FIRST_TRIP_THANKS_TEXT},
+    )
 
 
 # ─── Changement de date gratuit, avant le départ (décision d'Eddy du 13/12/2026) ─────────────────────

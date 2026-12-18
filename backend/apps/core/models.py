@@ -1624,6 +1624,7 @@ class ClientNotification(models.Model):
 
     class Kind(models.TextChoices):
         TICKET_MISSED = "TICKET_MISSED", "Voyage raté"
+        FIRST_TRIP_THANKS = "FIRST_TRIP_THANKS", "Merci après le premier voyage"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="client_notifications")
     kind = models.CharField(max_length=24, choices=Kind.choices)
