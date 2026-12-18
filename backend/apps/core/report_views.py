@@ -14,7 +14,7 @@ from .payments import STAFF_RETURN_SPACES
 from .permissions import IsClient, IsControllerOrAdmin, IsOperationsStaff
 from .sales_rules import sale_channel
 from .ticket_reports import (
-    STAFF_CHANNELS, change_date, change_options, report_options, report_payload, start_report, sync_missed_notifications,
+    STAFF_CHANNELS, change_date, change_options, report_options, report_payload, start_report, sync_missed_notifications, sync_thanks_notification,
     verify_report,
 )
 from .views import service_validation_error
@@ -149,6 +149,7 @@ class ClientNotificationViewSet(viewsets.GenericViewSet):
 
     def list(self, request):
         sync_missed_notifications(request.user)
+        sync_thanks_notification(request.user)
         rows = ClientNotification.objects.filter(user=request.user)[:50]
         return Response([
             {"id": row.pk, "kind": row.kind, "ticket": row.ticket_id, "text": row.text,
