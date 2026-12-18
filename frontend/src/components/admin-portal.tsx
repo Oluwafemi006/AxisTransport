@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { ManifestPanel } from "./manifest";
 import { SelectField } from "./select-field";
 import { DateField } from "./date-field";
@@ -1676,7 +1677,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
             <tbody>
               {shown.map((parcel) => (
                 <tr key={parcel.id}>
-                  <td className="strong">{parcelNumber(parcel.tracking_number)}</td>
+                  <td className="strong">{parcelNumber(parcel.tracking_number)}<div className="mt-1"><ParcelShare parcel={parcel} /></div></td>
                   <td>
                     <span className="flex gap-1">
                       {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-10 w-10 rounded object-cover" /></a>)}

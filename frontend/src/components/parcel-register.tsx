@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { SelectField } from "./select-field";
 import { useEffect, useState } from "react";
 import { takeClientPrefill } from "@/lib/client-prefill";
@@ -212,7 +213,7 @@ export function ParcelRegister() {
         <div className="space-y-3">
           {/* Numéro de suivi : seulement après un paiement confirmé (règle de l'agence, appliquée par le serveur). */}
           {receipt?.paid && receipt.tracking_number
-            ? <p className="text-lg font-extrabold break-all">{receipt.tracking_number}</p>
+            ? <><p className="text-lg font-extrabold break-all">{receipt.tracking_number}</p><ParcelShare parcel={{ tracking_number: receipt.tracking_number }} /></>
             : <p className="notice notice-info" role="status">Paiement en attente : le numéro de suivi s’affiche après le paiement.</p>}
           <p className="text-sm">Prix : <b>{created.amount !== null && created.amount !== "" ? money(created.amount) : "À renseigner par l’agence"}</b></p>
           {!receipt?.paid && (

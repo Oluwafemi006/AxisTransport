@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { LoginCard } from "./login-card";
@@ -116,6 +117,7 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
       <dl className="mt-2 grid gap-1 break-words sm:grid-cols-2">
         <div><dt className="field-label">Expéditeur</dt><dd>{parcel.sender_name} · {parcel.sender_phone}</dd></div>
         <div><dt className="field-label">Destinataire</dt><dd>{parcel.recipient_name} · {parcel.recipient_phone}</dd></div>
+        {parcel.paid && <div className="sm:col-span-2"><ParcelShare parcel={parcel} /></div>}
         <div><dt className="field-label">Contenu</dt><dd>{parcel.description}</dd></div>
         <div><dt className="field-label">Car</dt><dd>{parcel.trip ? `${parcel.trip.bus} · ${parcel.trip.label} · ${formatDate(parcel.trip.departure_at)}` : "Aucun départ choisi"}</dd></div>
       </dl>
