@@ -14,7 +14,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
 const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
-  segmentPriceLines, tomorrowAlert, parcelNumber,
+  segmentPriceLines, tomorrowAlert, duplicatesAlert, parcelNumber,
 } = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
@@ -416,6 +416,12 @@ test("prix d'un trajet : deux lignes pour une montée en cours de ligne, prix vi
   const full = { ...base, intermediate: false, price_fcfa: 6500, same_day_price_fcfa: 7000 };
   assert.deepEqual(segmentPriceLines(full, money), ["Réservation avant le jour du voyage : 6500 FCFA", "Le jour du voyage : 7000 FCFA"]);
   assert.deepEqual(segmentPriceLines({ ...full, online_boarding: false, price_fcfa: 3500 }, money), ["3500 FCFA"]);
+});
+
+test("alerte de /admin : départs en double pour un même car", () => {
+  const base = { date: "2026-12-18", departures: 1, without_seats: 0, planned: false };
+  assert.equal(duplicatesAlert(base), "");
+  assert.match(duplicatesAlert({ ...base, duplicates: [{ date: "2026-12-20", vehicle: "Yutong", count: 2 }] }), /double.*Yutong, 2 départs.*Annulez/);
 });
 
 test("alerte de /admin : aucun départ demain, départ sans siège, rien à signaler", () => {

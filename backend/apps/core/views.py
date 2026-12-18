@@ -1322,6 +1322,8 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             if self.request.query_params.get("all") == "true":
                 return [IsOperationsStaff()]
             return [AllowAny()]
+        if self.action == "tomorrow":
+            return [IsOperationsStaff()]  # alerte lue aussi par le guichet et le contrôleur
         return [admin_or("planning")()]
 
     @action(detail=False, methods=["post"], url_path="generate-trips")
@@ -1349,11 +1351,27 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
         planned = WeeklySchedule.objects.filter(
             day_of_week=day.weekday(), is_active=True, route__isnull=False, departure_time__isnull=False
         ).exists()
+        # Doublons : un même car avec plusieurs départs le même jour, sur les 4 semaines à venir.
+        upcoming = (
+            Trip.objects.filter(departure_at__gte=timezone.now(), departure_at__date__lte=day + timedelta(days=27))
+            .exclude(status=Trip.Status.CANCELLED)
+            .select_related("vehicle")
+        )
+        per_day = {}
+        for trip in upcoming:
+            key = (timezone.localdate(trip.departure_at), trip.vehicle_id)
+            per_day.setdefault(key, []).append(trip)
+        duplicates = [
+            {"date": date.isoformat(), "vehicle": rows[0].vehicle.name, "count": len(rows)}
+            for (date, _), rows in sorted(per_day.items(), key=lambda item: item[0][0])
+            if len(rows) > 1
+        ]
         return Response({
             "date": day.isoformat(),
             "departures": trips.count(),
             "without_seats": trips.filter(seats__isnull=True).count(),
             "planned": planned,
+            "duplicates": duplicates,
         })
 
 
