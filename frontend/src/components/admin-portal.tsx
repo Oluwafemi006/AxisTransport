@@ -6,7 +6,7 @@ import { DateField } from "./date-field";
 import { PasswordInput } from "./password-input";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
-import { SoldToday } from "./sold-today";
+import { AgentsDayPoints, SoldToday } from "./sold-today";
 import { LoginCard } from "./login-card";
 import { CloseIcon } from "./icons";
 import { SessionExpiredDialog } from "./session-expired";
@@ -166,7 +166,7 @@ export function AdminPortal() {
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
           {tab === "locations" && <><RentalPanel /><RentalZonesPanel /></>}
           {tab === "flotte" && <FleetPanel locations={locations} vehicles={vehicles} onChanged={load} />}
-          {tab === "caisse" && <CashClosing />}
+          {tab === "caisse" && <><AgentsDayPoints /><CashClosing /></>}
           {tab === "tarifs" && <PricingPanel routes={routes} fares={fares} flags={flags} payments={payments} settings={settings} onChanged={load} />}
           {tab === "villes" && <LinePanel locations={locations} onChanged={load} />}
           {tab === "troncons" && <SegmentFarePanel />}
