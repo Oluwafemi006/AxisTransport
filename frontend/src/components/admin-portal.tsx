@@ -399,10 +399,13 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
     note: "",
   };
   const [tripForm, setTripForm] = useState(emptyTripForm);
+  // Sens alterné : après un changement, les jours suivants du car repartent d'où il arrive (case cochée par défaut).
+  const [realignFollowing, setRealignFollowing] = useState(true);
 
   function resetTripForm() {
     setEditingTripId(null);
     setTripForm(emptyTripForm);
+    setRealignFollowing(true);
   }
 
   function startEditTrip(trip: Trip) {
@@ -447,7 +450,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
     setBusy(true);
     try {
       if (editingTripId) {
-        await apiFetch<Trip>(`/trips/${editingTripId}/`, {
+        const updated = await apiFetch<Trip & { realignment?: Realignment }>(`/trips/${editingTripId}/`, {
           method: "PATCH",
           body: JSON.stringify({
             route: Number(tripForm.route),
@@ -456,10 +459,11 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
             arrival_at,
             status: tripForm.status,
             note: tripForm.note,
+            realign_following: realignFollowing,
           }),
         });
         resetTripForm();
-        feedback.success("Trajet mis à jour avec succès.");
+        feedback.success(`Trajet mis à jour.${realignmentText(updated.realignment)}`);
       } else {
         await apiFetch<Trip>("/trips/", {
           method: "POST",
@@ -503,6 +507,17 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
       feedback.failure(reason, "Le planning n’a pas été créé.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function rest(trip: Trip) {
+    if (!window.confirm(`Le car se repose le ${formatDate(trip.departure_at)} ?\n\nCe départ sera annulé et les jours suivants repartiront de la ville où se trouve le car.`)) return;
+    try {
+      const result = await apiFetch<Trip & { realignment?: Realignment }>(`/trips/${trip.id}/rest/`, { method: "POST" });
+      feedback.success(`Jour de repos enregistré.${realignmentText(result.realignment)}`);
+      await onChanged();
+    } catch (reason) {
+      feedback.failure(reason, "Le jour de repos n’a pas été enregistré.");
     }
   }
 
@@ -694,6 +709,11 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
                           Modifier
                         </button>
                         {trip.status !== "CANCELLED" && (
+                          <button onClick={() => void rest(trip)} className="text-button mr-2">
+                            Repos
+                          </button>
+                        )}
+                        {trip.status !== "CANCELLED" && (
                           <button onClick={() => void cancel(trip)} className="text-button danger">
                             Annuler
                           </button>
@@ -786,6 +806,16 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
                   ["CANCELLED", "Annulé"],
                 ]}
               />
+            )}
+
+            {editingTripId && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={realignFollowing} onChange={(e) => setRealignFollowing(e.target.checked)} />
+                <span>
+                  Recaler les jours suivants de ce car (sens alterné)
+                  <span className="block text-xs text-slate-500">Les départs suivants repartent de la ville d'arrivée. Un départ qui a déjà des ventes n'est jamais changé : il est signalé. Chaque jour reste modifiable à la main.</span>
+                </span>
+              </label>
             )}
 
             <Input
@@ -3451,4 +3481,16 @@ function Select({ label, value, onChange, options, required = true }: { label: s
       </SelectField>
     </label>
   );
+}
+
+type Realignment = { changed: Array<{ id: number; departure_at: string; route: string }>; to_check: Array<{ id: number; departure_at: string; route: string }> };
+
+/** Résumé du recalage des jours suivants (sens alterné), affiché après l'enregistrement. */
+function realignmentText(realignment?: Realignment) {
+  if (!realignment) return "";
+  const changed = realignment.changed.length ? ` ${realignment.changed.length} départ(s) suivant(s) recalé(s).` : " Jours suivants déjà dans le bon sens.";
+  const toCheck = realignment.to_check.length
+    ? ` À vérifier (déjà des ventes, laissés tels quels) : ${realignment.to_check.map((item) => `${formatDate(item.departure_at)} ${item.route}`).join(", ")}.`
+    : "";
+  return changed + toCheck;
 }

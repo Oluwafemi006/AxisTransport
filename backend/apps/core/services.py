@@ -207,6 +207,55 @@ def generate_alternating_trips(*, route, vehicle, start_date, days, departure_ti
     return created, skipped
 
 
+def trip_has_sales(trip):
+    """Départ qui porte déjà une réservation ou un siège pris : on ne change jamais son sens tout seul."""
+    return trip.bookings.exists() or trip.seats.exclude(status=Seat.Status.AVAILABLE).exists()
+
+
+@transaction.atomic
+def realign_following_trips(*, vehicle, after, origin):
+    """
+    Sens alterné recalé après un changement (nouveau sens, jour de repos) : le car repart d'où il est arrivé.
+    Parcourt les départs à venir de ce car après `after`, dans l'ordre ; chacun doit partir de `origin`,
+    puis le suivant part de son arrivée. Un départ dans le mauvais sens est retourné sur le parcours
+    inverse, sauf s'il a déjà des ventes : il est laissé tel quel et signalé (la chaîne continue depuis son
+    arrivée réelle). Renvoie (départs retournés, départs à vérifier).
+    """
+    following = (
+        Trip.objects.select_for_update()
+        .filter(vehicle=vehicle, departure_at__gt=after, departure_at__gte=timezone.now())
+        .exclude(status=Trip.Status.CANCELLED)
+        .select_related("route")
+        .order_by("departure_at")
+    )
+    changed, to_check = [], []
+    for trip in following:
+        if trip.route.origin_id != origin.id:
+            reverse = Route.objects.filter(origin=trip.route.destination, destination=trip.route.origin).first()
+            if reverse is not None and reverse.origin_id == origin.id and not trip_has_sales(trip):
+                trip.route = reverse
+                trip.save(update_fields=["route", "updated_at"])
+                changed.append(trip)
+            else:
+                to_check.append(trip)
+        origin = trip.route.destination
+    return changed, to_check
+
+
+def realign_after_rest(trip):
+    """Jour de repos : le car reste où il était ; les départs suivants repartent de l'arrivée du dernier départ maintenu."""
+    previous = (
+        Trip.objects.filter(vehicle=trip.vehicle, departure_at__lt=trip.departure_at)
+        .exclude(status=Trip.Status.CANCELLED)
+        .select_related("route__destination")
+        .order_by("-departure_at")
+        .first()
+    )
+    if previous is None:
+        return [], []
+    return realign_following_trips(vehicle=trip.vehicle, after=trip.departure_at, origin=previous.route.destination)
+
+
 @transaction.atomic
 def generate_trips_from_schedule(*, start_date=None, weeks=4, vehicle_override=None):
     """

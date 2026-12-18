@@ -149,6 +149,8 @@ from .services import (
     segment_catalog,
     cancel_held_booking,
     generate_alternating_trips,
+    realign_after_rest,
+    realign_following_trips,
     generate_trips_from_schedule,
     generate_trip_seats,
     hash_guest_token,
@@ -1268,12 +1270,45 @@ class TripViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
-        old_vehicle = serializer.instance.vehicle
+        # Car d'avant lu en base : l'instance peut déjà porter le nouveau car à ce stade.
+        old_vehicle_id = Trip.objects.filter(pk=serializer.instance.pk).values_list("vehicle_id", flat=True).first()
         trip = serializer.save()
-        if trip.vehicle != old_vehicle and trip.vehicle.seat_labels:
-            if not trip.seats.filter(status__in=[Seat.Status.BOOKED, Seat.Status.HELD]).exists():
+        if trip.vehicle_id != old_vehicle_id and trip.vehicle.seat_labels:
+            if not trip.seats.filter(status__in=[Seat.Status.PAID, Seat.Status.HELD]).exists():
                 trip.seats.all().delete()
                 generate_trip_seats(trip)
+        self.realignment = None
+        # Sens alterné : sur demande, les jours suivants repartent de l'arrivée de ce départ.
+        if str(self.request.data.get("realign_following", "")).lower() in {"true", "1"} and trip.status != Trip.Status.CANCELLED:
+            self.realignment = realign_following_trips(
+                vehicle=trip.vehicle, after=trip.departure_at, origin=trip.route.destination
+            )
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        if getattr(self, "realignment", None) is not None:
+            response.data["realignment"] = self._realignment_payload(*self.realignment)
+        return response
+
+    @staticmethod
+    def _realignment_payload(changed, to_check):
+        def describe(trip):
+            return {"id": trip.id, "departure_at": trip.departure_at, "route": str(trip.route)}
+
+        return {"changed": [describe(t) for t in changed], "to_check": [describe(t) for t in to_check]}
+
+    @action(detail=True, methods=["post"], url_path="rest")
+    def rest(self, request, pk=None):
+        """Jour de repos du car : le départ est annulé et les jours suivants repartent d'où le car se trouve."""
+        trip = self.get_object()
+        if trip.status in {Trip.Status.IN_PROGRESS, Trip.Status.COMPLETED}:
+            raise ValidationError({"status": "Ce départ a déjà roulé : il ne peut pas devenir un jour de repos."})
+        trip.status = Trip.Status.CANCELLED
+        trip.save(update_fields=["status", "updated_at"])
+        changed, to_check = realign_after_rest(trip)
+        data = TripSerializer(trip, context={"request": request}).data
+        data["realignment"] = self._realignment_payload(changed, to_check)
+        return Response(data)
 
 
 class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
