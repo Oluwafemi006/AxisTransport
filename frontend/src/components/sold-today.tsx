@@ -196,7 +196,23 @@ export function AgentsDayPoints() {
           </table>
         </div>
       )}
-      <button className="secondary-button mt-3" onClick={() => void load()}>Actualiser</button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="secondary-button" onClick={() => void load()}>Actualiser</button>
+        {rows && rows.length > 0 && <button className="secondary-button" onClick={() => downloadPoints(day, rows)}>Télécharger (tableur)</button>}
+      </div>
     </section>
   );
+}
+
+// Fichier CSV du point (ouvert par Excel ou Google Sheets), à envoyer chaque soir.
+function downloadPoints(day: string, rows: AgentPoint[]) {
+  const header = ["Agent", "Billets", "Colis", "Espèces à remettre (FCFA)", "Mobile Money (FCFA)", "Scannés"];
+  const lines = rows.map((row) => [row.agent_name, row.sold_tickets, row.parcels, row.cash_fcfa, row.mobile_money_fcfa, row.scanned_tickets]);
+  const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+  const csv = "\ufeff" + [header, ...lines].map((line) => line.map(cell).join(";")).join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  link.download = `point-agents-${day}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
