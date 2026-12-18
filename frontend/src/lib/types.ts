@@ -445,7 +445,7 @@ export interface NormalizedInvoiceBlock {
 
 export interface TicketPrintInfo {
   title: string;
-  /** Téléphone du client, masqué au milieu par le serveur ; vide si absent. */
+  /** Téléphone du client, complet, fourni par le serveur ; vide si absent. */
   phone_display?: string;
   /** Facture normalisée DGI : présente seulement si la DGI l'a confirmée (jamais de faux code). */
   normalized_invoice?: NormalizedInvoiceBlock | null;

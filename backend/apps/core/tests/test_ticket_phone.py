@@ -4,7 +4,7 @@ from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
 from apps.core.models import Ticket
-from apps.core.serializers import masked_phone
+from apps.core.serializers import full_phone, masked_phone
 
 from .factories import build_operational_context
 
@@ -17,7 +17,7 @@ class MaskedPhoneTests(SimpleTestCase):
 
 
 class TicketPhoneTests(APITestCase):
-    def test_issued_ticket_shows_the_masked_phone_never_the_full_number(self):
+    def test_issued_ticket_shows_the_full_phone(self):
         cache.clear()
         context = build_operational_context()
         trip = context["trip"]
@@ -27,5 +27,4 @@ class TicketPhoneTests(APITestCase):
         )
         response = self.client.get(f"/api/v1/client/tickets/public/{ticket.reference}/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["print_info"]["phone_display"], "01 97 •• •• 06")
-        self.assertNotIn("0197022606", response.content.decode())
+        self.assertEqual(response.json()["print_info"]["phone_display"], "01 97 02 26 06")

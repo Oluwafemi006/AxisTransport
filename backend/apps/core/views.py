@@ -3207,36 +3207,53 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             raise service_validation_error(exc)
         return Response({"id": ticket.pk, "reference": ticket.reference, "status": ticket.status, "status_display": ticket.get_status_display()})
 
-    @action(detail=False, methods=["get"])
-    def summary(self, request):
-        """Activité du jour de l'agent connecté (ou du jour ?date=AAAA-MM-JJ) : calculée ici, jamais dans l'application."""
-        today = requested_day(request)
+    @staticmethod
+    def _day_point(user, today):
+        """Point d'un agent pour un jour (heure du Bénin) : mêmes chiffres pour lui et pour l'administrateur."""
         sold = Transaction.objects.filter(
-            ticket__booking__sold_by=request.user, status=Transaction.Status.SUCCEEDED, created_at__date=today
+            ticket__booking__sold_by=user, status=Transaction.Status.SUCCEEDED, created_at__date=today
         ).select_related("payment_method")
         mobile_money = sum(
             (payment.amount for payment in sold if payment.payment_method.code.upper() in ONLINE_PROVIDERS), Decimal("0")
         )
-        # Mêmes espèces que la clôture de caisse, pour la journée (heure du Bénin).
-        cash = cash_closing.cash_breakdown(request.user, *cash_closing.day_bounds(today))
-        return Response(
-            {
-                "scanned_tickets": TicketControl.objects.filter(
-                    controller=request.user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
-                ).count(),
-                "sold_tickets": sold.values("ticket").distinct().count(),
-                # Colis distincts : la ligne « Payé » de l'historique ne compte pas une seconde fois.
-                "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
-                    changed_by=request.user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
-                ), prefix="parcel__").values("parcel").distinct().count(),
-                "cash_fcfa": cash["total_fcfa"],
-                "ticket_cash_fcfa": cash["tickets_fcfa"],
-                "report_cash_fcfa": cash["reports_fcfa"],
-                "parcel_cash_fcfa": cash["parcels_fcfa"],
-                "mobile_money_fcfa": int(mobile_money),
-                "date": today.isoformat(),
-            }
-        )
+        # Mêmes espèces que la clôture de caisse, pour la journée.
+        cash = cash_closing.cash_breakdown(user, *cash_closing.day_bounds(today))
+        return {
+            "scanned_tickets": TicketControl.objects.filter(
+                controller=user, controlled_at__date=today, result=TicketControl.Result.ACCEPTED
+            ).count(),
+            "sold_tickets": sold.values("ticket").distinct().count(),
+            # Colis distincts : la ligne « Payé » de l'historique ne compte pas une seconde fois.
+            "parcels": parcel_payments.only_paid(ParcelStatusHistory.objects.filter(
+                changed_by=user, changed_at__date=today, to_status=Parcel.Status.REGISTERED
+            ), prefix="parcel__").values("parcel").distinct().count(),
+            "cash_fcfa": cash["total_fcfa"],
+            "ticket_cash_fcfa": cash["tickets_fcfa"],
+            "report_cash_fcfa": cash["reports_fcfa"],
+            "parcel_cash_fcfa": cash["parcels_fcfa"],
+            "mobile_money_fcfa": int(mobile_money),
+            "date": today.isoformat(),
+        }
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """Activité du jour de l'agent connecté (ou du jour ?date=AAAA-MM-JJ) : calculée ici, jamais dans l'application."""
+        return Response(self._day_point(request.user, requested_day(request)))
+
+    @action(detail=False, methods=["get"])
+    def points(self, request):
+        """Point de tous les agents pour un jour (?date=AAAA-MM-JJ), administrateur seulement."""
+        if getattr(request.user, "role", None) != User.Role.ADMIN:
+            raise PermissionDenied("Réservé à l'administrateur.")
+        today = requested_day(request)
+        rows = []
+        staff = User.objects.exclude(role=User.Role.CLIENT).order_by("username")
+        for user in staff:
+            point = self._day_point(user, today)
+            if any(point[key] for key in ("sold_tickets", "parcels", "cash_fcfa", "mobile_money_fcfa", "scanned_tickets")):
+                name = (user.get_full_name() or "").strip()
+                rows.append({"agent": user.pk, "agent_name": name or user.username, "role": user.role, **point})
+        return Response({"date": today.isoformat(), "agents": rows})
 
     @action(detail=False, methods=["post"])
     def sell(self, request):

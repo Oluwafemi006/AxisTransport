@@ -49,3 +49,14 @@ class StaffHistoryTests(APITestCase):
         self.client.force_authenticate(other)
         self.assertEqual(self.client.get(SOLD, {"date": self.day.isoformat()}).json(), [])
         self.assertEqual(self.client.get(SUMMARY, {"date": self.day.isoformat()}).json()["sold_tickets"], 0)
+
+    def test_admin_sees_every_agents_point_for_a_day(self):
+        self.client.force_authenticate(self.ctx["admin"])
+        data = self.client.get("/api/v1/staff/sales/points/", {"date": self.day.isoformat()}).json()
+        self.assertEqual([row["agent_name"] for row in data["agents"]], ["guichet-historique-test"])
+        self.assertEqual(data["agents"][0]["sold_tickets"], 1)
+        self.assertGreater(data["agents"][0]["cash_fcfa"], 0)
+
+    def test_an_agent_cannot_see_everyones_point(self):
+        response = self.client.get("/api/v1/staff/sales/points/", {"date": self.day.isoformat()})
+        self.assertEqual(response.status_code, 403)
