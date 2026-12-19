@@ -515,21 +515,31 @@ export const CONTACT_AGENCY_MESSAGE = "Contactez l’agence.";
 // `amount` : prix fixé par la personne qui enregistre (prérempli avec le prix de base de /admin).
 export type ParcelDraft = { sender_name: string; sender_phone: string; recipient_name: string; recipient_phone: string; origin: string; destination: string; description: string; amount: string };
 
-export function parcelFormError(draft: ParcelDraft, photoCount: number): string | null {
-  if (!draft.sender_name.trim() || !draft.sender_phone.trim()) return "Indiquez le nom et le téléphone de l’expéditeur.";
-  if (!draft.recipient_name.trim() || !draft.recipient_phone.trim()) return "Indiquez le nom et le téléphone du destinataire.";
+// `excess` : excédent de bagage d'un voyageur (pas de destinataire : il garde son bagage ; prix saisi par l'agent).
+export function parcelFormError(draft: ParcelDraft, photoCount: number, excess = false): string | null {
+  if (!draft.sender_name.trim() || !draft.sender_phone.trim()) return excess ? "Indiquez le nom et le téléphone du voyageur." : "Indiquez le nom et le téléphone de l’expéditeur.";
+  if (!excess && (!draft.recipient_name.trim() || !draft.recipient_phone.trim())) return "Indiquez le nom et le téléphone du destinataire.";
   if (!draft.origin || !draft.destination) return "Choisissez la ville de départ et la ville d’arrivée.";
   if (draft.origin === draft.destination) return "Le départ et la destination du colis doivent être différents.";
   // Exigée par le serveur : sans elle, l'enregistrement était refusé après l'envoi des photos.
   if (!draft.description.trim()) return "Décrivez le colis (contenu, poids estimé).";
   const amount = draft.amount.replace(/[\s\u202f\u00a0]/g, "");
   if (!/^\d+$/.test(amount) || Number(amount) <= 0) return "Indiquez le prix du colis : un nombre entier de francs CFA, supérieur à zéro.";
-  if (photoCount < 1 || photoCount > 3) return "Ajoutez 1 à 3 photos du colis.";
+  // Photo facultative pour un excédent de bagage, obligatoire pour un colis envoyé.
+  if ((photoCount < 1 && !excess) || photoCount > 3) return excess ? "3 photos au plus." : "Ajoutez 1 à 3 photos du colis.";
   return null;
 }
 
 // /admin : départs de demain, comptés par le serveur (annulés exclus).
-export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean };
+export type TomorrowDepartures = { date: string; departures: number; without_seats: number; planned: boolean; duplicates?: Array<{ date: string; vehicle: string; count: number }> };
+
+// Un même car avec plusieurs départs le même jour (souvent le planning hebdomadaire resté actif).
+export function duplicatesAlert(info: TomorrowDepartures) {
+  const rows = info.duplicates ?? [];
+  if (!rows.length) return "";
+  const list = rows.map((row) => `${formatDayKey(row.date, { weekday: "short", day: "numeric", month: "short" })} (${row.vehicle}, ${row.count} départs)`).join(", ");
+  return `Départs en double pour un même car : ${list}. Annulez celui qui est en trop dans « Trajets & planning », s'il n'a aucun billet.`;
+}
 
 // `departures` : heures de tous les départs connus. Avant le tout premier voyage, l'absence de départ est normale.
 export function tomorrowAlert(info: TomorrowDepartures, departures: string[] = []) {
@@ -579,4 +589,17 @@ export function sendPaymentTab(tab: PaymentTab | null, url: string | null | unde
 export const UNPAID_PARCEL_LABEL = "Colis non payé (numéro après paiement)";
 export function parcelNumber(trackingNumber: string | null | undefined): string {
   return trackingNumber || UNPAID_PARCEL_LABEL;
+}
+
+// ─── Lien partageable d'un colis payé ────────────────────────────────────────
+// Même principe que le billet (/t/…) : une page publique, ouverte par le client ou un collègue.
+export function parcelLink(origin: string, trackingNumber: string) {
+  return `${origin}/c/${encodeURIComponent(trackingNumber)}`;
+}
+
+export function parcelWhatsappHref(parcel: { tracking_number: string; sender_name?: string; sender_phone?: string }, link: string) {
+  const name = parcel.sender_name ? ` ${parcel.sender_name}` : "";
+  const text = `Bonjour${name}, voici le suivi de votre colis AXIS Transport ${parcel.tracking_number} : ${link}`;
+  const base = whatsappHref(parcel.sender_phone) ?? "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(text)}`;
 }

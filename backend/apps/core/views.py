@@ -13,7 +13,7 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Count, ProtectedError, Q, Sum
+from django.db.models import Count, Prefetch, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -72,7 +72,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
-from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
+from .sales_rules import SaleRefused, check_emergency_contact, check_terms, sells_front_seats, record_terms, sale_fare
 from .grants import admin_or
 from .permissions import (
     IsAxisAdmin,
@@ -134,7 +134,7 @@ from .payments import (
     settle_ticket_payment,
     verify_fedapay_signature,
 )
-from .photo_storage import VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
+from .photo_storage import STAFF_FOLDER, VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
 from .rental_admin import manage_rental
 from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
@@ -378,11 +378,18 @@ class MeView(APIView):
 
     PROFILE_FIELDS = {"first_name": "prénom", "last_name": "nom", "phone": "téléphone", "email": "e-mail"}
 
+    # Personnel : prénom et nom seulement (décision d'Eddy, 19/12/2026). Téléphone et e-mail servent au compte : admin.
+    STAFF_PROFILE_FIELDS = {"first_name", "last_name"}
+
     def patch(self, request):
-        """Le client corrige lui-même son prénom, son nom, son téléphone ou son e-mail ; chaque changement est journalisé."""
+        """
+        Le client corrige son prénom, son nom, son téléphone ou son e-mail ; un membre de l'agence, son prénom et
+        son nom. Chaque changement est journalisé.
+        """
         user = request.user
-        if user.role != User.Role.CLIENT:
-            raise PermissionDenied("Vos informations se modifient par un administrateur.")
+        staff = user.role != User.Role.CLIENT
+        if staff and set(request.data) - self.STAFF_PROFILE_FIELDS:
+            raise PermissionDenied("Le téléphone et l'e-mail se modifient par un administrateur.")
         if not request.data or set(request.data) - set(self.PROFILE_FIELDS):
             raise ValidationError({"detail": "Seuls le prénom, le nom, le téléphone et l'e-mail peuvent être modifiés ici."})
         data = {key: str(request.data.get(key) or "").strip() for key in request.data}
@@ -413,9 +420,38 @@ class MeView(APIView):
         changed = [label for key, label in self.PROFILE_FIELDS.items() if before[key] != getattr(user, key)]
         if changed:
             AccountChange.objects.create(
-                target=user, actor=user, action=AccountChange.Action.UPDATED, detail=f"par le client : {', '.join(changed)}",
+                target=user, actor=user, action=AccountChange.Action.UPDATED, detail=f"par {'le membre lui-même' if staff else 'le client'} : {', '.join(changed)}",
             )
         return Response(UserSerializer(user).data)
+
+
+class StaffPhotoView(APIView):
+    """Photo de profil d'un membre de l'agence : il l'ajoute, la remplace ou la retire lui-même."""
+
+    permission_classes = [IsOperationsStaff]
+
+    def _save(self, user, url, public_id):
+        user.photo_url, user.photo_public_id = url, public_id
+        user.save(update_fields=["photo_url", "photo_public_id"])
+        AccountChange.objects.create(
+            target=user, actor=user, action=AccountChange.Action.UPDATED,
+            detail=f"par le membre lui-même : photo {'modifiée' if url else 'retirée'}",
+        )
+        return Response(UserSerializer(user).data)
+
+    def post(self, request):
+        upload = request.FILES.get("photo")
+        if upload is None:
+            raise ValidationError({"photo": "Choisissez une photo (JPG, PNG ou WebP, 5 Mo maximum)."})
+        try:
+            # Même contrôle et même réduction que les photos de véhicule.
+            url, public_id = upload_photo(prepare_vehicle_photo(upload), folder=STAFF_FOLDER)
+        except DjangoValidationError as exc:
+            raise ValidationError({"photo": exc.messages})
+        return self._save(request.user, url, public_id)
+
+    def delete(self, request):
+        return self._save(request.user, "", "")
 
 
 def phone_digits_valid(phone):
@@ -1322,6 +1358,8 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
             if self.request.query_params.get("all") == "true":
                 return [IsOperationsStaff()]
             return [AllowAny()]
+        if self.action == "tomorrow":
+            return [IsOperationsStaff()]  # alerte lue aussi par le guichet et le contrôleur
         return [admin_or("planning")()]
 
     @action(detail=False, methods=["post"], url_path="generate-trips")
@@ -1349,11 +1387,27 @@ class WeeklyScheduleViewSet(PublicReadAdminWriteMixin, viewsets.ModelViewSet):
         planned = WeeklySchedule.objects.filter(
             day_of_week=day.weekday(), is_active=True, route__isnull=False, departure_time__isnull=False
         ).exists()
+        # Doublons : un même car avec plusieurs départs le même jour, sur les 4 semaines à venir.
+        upcoming = (
+            Trip.objects.filter(departure_at__gte=timezone.now(), departure_at__date__lte=day + timedelta(days=27))
+            .exclude(status=Trip.Status.CANCELLED)
+            .select_related("vehicle")
+        )
+        per_day = {}
+        for trip in upcoming:
+            key = (timezone.localdate(trip.departure_at), trip.vehicle_id)
+            per_day.setdefault(key, []).append(trip)
+        duplicates = [
+            {"date": date.isoformat(), "vehicle": rows[0].vehicle.name, "count": len(rows)}
+            for (date, _), rows in sorted(per_day.items(), key=lambda item: item[0][0])
+            if len(rows) > 1
+        ]
         return Response({
             "date": day.isoformat(),
             "departures": trips.count(),
             "without_seats": trips.filter(seats__isnull=True).count(),
             "planned": planned,
+            "duplicates": duplicates,
         })
 
 
@@ -2008,7 +2062,7 @@ class TicketViewSet(viewsets.ModelViewSet):
         _grants.require_action(request.user, "scanner")
         token_or_reference = request.data.get("qr_token") or request.data.get("reference")
         if request.data.get("reference") and not request.data.get("qr_token"):
-            matched_ticket = Ticket.objects.filter(reference=request.data["reference"]).only("qr_token").first()
+            matched_ticket = Ticket.objects.filter(reference__iexact=str(request.data["reference"]).strip()).only("qr_token").first()
             if not matched_ticket:
                 raise ValidationError({"reference": "Ticket introuvable."})
             token_or_reference = matched_ticket.qr_token
@@ -2136,7 +2190,7 @@ class BookingViewSet(viewsets.ModelViewSet):
                 alighting_point=a_point,
                 # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
                 public_sale=not (request.user.is_authenticated and request.user.is_axis_staff),
-                controller_sale=is_controller(request.user),
+                controller_sale=sells_front_seats(request.user),
                 emergency_contact=check_emergency_contact(
                     data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
                 ),
@@ -2251,10 +2305,11 @@ class ParcelViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         # Le client ne crée jamais de colis : l'agence (guichet ou admin) l'enregistre.
-        if self.action in {"create", "update", "partial_update", "destroy", "transition", "counter_search", "counter_step"}:
+        if self.action in {"create", "update", "partial_update", "destroy", "transition", "counter_step"}:
             return [IsCounterOrAdmin()]
         # Encaissement et ticket : personnel (agence ou embarquement) seulement, jamais le client.
-        if self.action in {"pay", "verify", "parcel_receipt"}:
+        # Recherche : tout le personnel (décision d'Eddy, 18/12/2026) ; noter une étape reste au guichet et à l'admin.
+        if self.action in {"pay", "verify", "parcel_receipt", "counter_search"}:
             return [IsOperationsStaff()]
         return [IsClientCounterOrAdmin()]
 
@@ -2831,13 +2886,23 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
 
         from .services import validate_ticket
         from .models import TicketControl
+
+        # Référence saisie ou collée à la main (« AX-… ») : l'application la propose, comme le site.
+        method = TicketControl.Method.QR
+        if str(qr_token).strip().upper().startswith("AX-"):
+            method = TicketControl.Method.MANUAL
+            qr_token = (
+                Ticket.objects.filter(reference__iexact=str(qr_token).strip()).values_list("qr_token", flat=True).first()
+            )
+            if qr_token is None:
+                return Response({"error": "Billet introuvable : vérifiez le code saisi."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             # actor = controller (request.user)
             ticket, control = validate_ticket(
                 qr_token=qr_token,
                 controller=request.user,
                 expected_trip=expected_trip,
-                method=TicketControl.Method.QR,
+                method=method,
             )
         except DjangoValidationError as exc:
             # Retourne un 400 clair pour que l'app mobile lise l'erreur (Billet déjà scanné, etc.)
@@ -3032,7 +3097,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=["get"], url_path="parcels")
     def parcels(self, request):
         """Colis enregistrés par cet agent, les plus récents d'abord ; avec ?date=AAAA-MM-JJ, ceux de ce jour-là."""
-        history = ParcelStatusHistory.objects.filter(changed_by=request.user, to_status=Parcel.Status.REGISTERED)
+        history = ParcelStatusHistory.objects.filter(
+            changed_by=self._point_agent(request), to_status=Parcel.Status.REGISTERED
+        )
         if request.query_params.get("date"):
             history = history.filter(changed_at__date=requested_day(request))
         ids = history.values("parcel_id")
@@ -3083,18 +3150,27 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=["post"], url_path="parcel")
     def parcel(self, request):
-        """Colis enregistré par un agent, avec 1 à 3 photos obligatoires."""
+        """Colis enregistré par un agent : 1 à 3 photos, facultatives pour un excédent de bagage."""
         from . import grants as _grants
 
         _grants.require_action(request.user, "colis_enregistrer")
         photos = request.FILES.getlist("photos")
-        if not 1 <= len(photos) <= 3:
-            raise ValidationError({"photos": "Ajoutez 1 à 3 photos du colis."})
-        serializer = ParcelSerializer(
-            data={key: request.data.get(key) for key in (
-                "sender_name", "sender_phone", "recipient_name", "recipient_phone", "origin", "destination", "description"
-            )}
-        )
+        kind = str(request.data.get("kind") or Parcel.Kind.SHIPMENT)
+        if kind not in Parcel.Kind.values:
+            raise ValidationError({"kind": "Type de colis inconnu."})
+        data = {key: request.data.get(key) for key in (
+            "sender_name", "sender_phone", "recipient_name", "recipient_phone", "origin", "destination", "description"
+        )}
+        excess = kind == Parcel.Kind.EXCESS_BAGGAGE
+        # Photo facultative pour un excédent de bagage (décision d'Eddy, 19/12/2026), obligatoire pour un colis envoyé.
+        if len(photos) > 3 or (not photos and not excess):
+            raise ValidationError({"photos": "3 photos au plus." if excess else "Ajoutez 1 à 3 photos du colis."})
+        if excess:
+            # Excédent de bagage : le voyageur garde son bagage, il en est aussi le destinataire.
+            data["recipient_name"], data["recipient_phone"] = data["sender_name"], data["sender_phone"]
+            if request.data.get("amount") in (None, ""):
+                raise ValidationError({"amount": "Saisissez le prix de l'excédent de bagage."})
+        serializer = ParcelSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         # Prix fixé par la personne qui enregistre (hausse ou baisse) ; absent : prix de base de l'agence.
         typed_amount = request.data.get("amount")
@@ -3115,7 +3191,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             # Prix de base réglé par l'admin ; sans réglage, l'agence le fixe ensuite.
             base = SystemSetting.objects.filter(key="parcel_base_price_fcfa").first()
             amount = typed_amount if typed_amount is not None else (base.value if base else None)
-            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip)
+            parcel = serializer.save(channel=Ticket.Channel.COUNTER, amount=amount, trip=trip, kind=kind)
             ParcelPhoto.objects.bulk_create(
                 ParcelPhoto(parcel=parcel, url=url, public_id=public_id) for url, public_id in stored
             )
@@ -3165,8 +3241,15 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             .select_related("seat", "trip", "origin", "destination", "trip__route__origin", "trip__route__destination", "booking__sold_by")
             .order_by("-booking__created_at", "-pk")
         )
-        if request.user.role != User.Role.ADMIN:
-            tickets = tickets.filter(booking__sold_by=request.user)
+        # L'agent : ses ventes. L'administrateur : toutes, ou celles d'un seul agent avec « ?agent=<id> ».
+        if request.user.role != User.Role.ADMIN or request.query_params.get("agent"):
+            tickets = tickets.filter(booking__sold_by=self._point_agent(request))
+        tickets = tickets.prefetch_related(
+            Prefetch(
+                "transactions", to_attr="paid_with",
+                queryset=Transaction.objects.filter(status=Transaction.Status.SUCCEEDED).select_related("payment_method"),
+            )
+        )
         rows = []
         for ticket in tickets[:300]:
             origin = ticket.origin or ticket.trip.route.origin
@@ -3184,6 +3267,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                 "amount_fcfa": int(ticket.amount),
                 "status": ticket.status,
                 "status_display": ticket.get_status_display(),
+                "payment": ", ".join(dict.fromkeys(row.payment_method.label for row in ticket.paid_with)),
                 "sold_at": ticket.booking.created_at,
                 "sold_by_name": (seller.get_full_name() or seller.username) if seller else "",
                 "public_url": public_ticket_url(ticket),
@@ -3206,6 +3290,17 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         except DjangoValidationError as exc:
             raise service_validation_error(exc)
         return Response({"id": ticket.pk, "reference": ticket.reference, "status": ticket.status, "status_display": ticket.get_status_display()})
+
+    @staticmethod
+    def _point_agent(request):
+        """L'agent dont on regarde la journée : soi-même ; l'administrateur peut en choisir un (« ?agent=<id> »)."""
+        agent = request.query_params.get("agent")
+        if not agent or request.user.role != User.Role.ADMIN:
+            return request.user
+        found = User.objects.exclude(role=User.Role.CLIENT).filter(pk=agent).first() if str(agent).isdigit() else None
+        if found is None:
+            raise ValidationError({"agent": "Agent inconnu."})
+        return found
 
     @staticmethod
     def _day_point(user, today):
@@ -3321,7 +3416,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         idempotency_key=key,
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
-                        controller_sale=is_controller(request.user),
+                        controller_sale=sells_front_seats(request.user),
                         # Agence : siège occupé seulement sur le tronçon vendu (place libérée en route revendable).
                         share_seats=True,
                         emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),

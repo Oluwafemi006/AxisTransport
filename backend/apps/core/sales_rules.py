@@ -158,19 +158,22 @@ def ordinary_remaining(trip, seats=None, *, ignoring=()):
     return max(0, min(free, limit - (len(ordinary) - free)))
 
 
-def is_controller(user):
-    from .models import User
-
-    return bool(user and getattr(user, "is_authenticated", False) and user.role == User.Role.CONTROLLER)
+def sells_front_seats(user):
+    """Places de devant : tout membre de l'agence les vend (décision d'Eddy, 19/12/2026), jamais un client."""
+    return bool(user and getattr(user, "is_authenticated", False) and user.is_axis_staff)
 
 
 def check_seats(trip, seats, chosen_ids, unassigned, *, controller=False):
-    """Refuse une place du contrôleur à tout autre vendeur, et toute vente au-delà des places vendables."""
+    """Refuse une place de l'agence à un client, et toute vente au-delà des places ouvertes à tous."""
     reserved = controller_seat_ids(trip, seats)
     if not controller and reserved & set(chosen_ids):
         raise SaleRefused("seat_reserved", "Ce siège n'est pas disponible. Choisissez une autre place.")
     ordinary = len([pk for pk in chosen_ids if pk not in reserved]) + unassigned
     if ordinary > ordinary_remaining(trip, seats):
+        front = [seat.number for seat in seats if seat.pk in reserved and seat.status == "AVAILABLE"]
+        if controller and front:
+            # Jamais attribuées toutes seules : l'agent choisit, pour savoir qu'il prend une place de devant.
+            raise SaleRefused("trip_full", f"Il ne reste que les places de l'agence : choisissez sur le plan ({', '.join(sorted(front, key=lambda n: (len(n), n)))}).")
         raise SaleRefused("trip_full", FULL_MESSAGE)
     return reserved
 

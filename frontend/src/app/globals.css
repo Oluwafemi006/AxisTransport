@@ -649,6 +649,16 @@ footer {
     color: var(--mute);
   }
 
+  .staff-photo { float: left; width: 34px; height: 34px; margin-right: 8px; border-radius: 999px; object-fit: cover; }
+
+  /* Nom cliquable : ouvre « Mon profil ». */
+  .staff-user > button {
+    display: block;
+    margin-left: auto;
+    padding: 4px 0;
+    text-align: right;
+  }
+
   .staff-user b {
     display: block;
     font-size: 14px;
@@ -1199,4 +1209,33 @@ footer {
   .manifest-sheet td:nth-child(-n + 2) { width: 42px; text-align: center; }
   .manifest-sheet tbody tr:nth-child(even) td { background: #f3f4f4; }
   .manifest-sheet tr { break-inside: avoid; }
+}
+
+/* Espaces du personnel sur téléphone : chaque ligne de tableau devient une fiche (titre à gauche, valeur à droite),
+   avec ses boutons à portée du pouce. Les titres viennent de `data-label` (lib/use-table-labels.ts). */
+.staff-menu { display: none; }
+@media (max-width: 760px) {
+  .staff-menu { display: block; padding-top: 8px; padding-bottom: 10px; border-top: 1px solid var(--line); }
+  .staff-menu .select-field { width: 100%; }
+  .staff .staff-tabs { display: none; }
+
+  .staff .table-scroll { overflow-x: visible; }
+  .staff table.staff-table { display: block; min-width: 0 !important; }
+  .staff .staff-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .staff .staff-table tbody { display: grid; gap: 12px; }
+  .staff .staff-table tr { display: block; min-width: 0; padding: 4px 12px; border: 1px solid var(--line); border-radius: 12px; }
+  .staff .staff-table td {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap;
+    min-width: 0; padding: 8px 0; text-align: right; white-space: normal; overflow-wrap: anywhere;
+  }
+  .staff .staff-table tr > td:first-child { border-top: 0; }
+  .staff .staff-table td::before {
+    content: attr(data-label); flex: 0 0 auto; max-width: 45%; text-align: left;
+    font-size: 12px; font-weight: 700; color: var(--mute); overflow-wrap: normal;
+  }
+  .staff .staff-table td[data-label=""]::before { content: none; }
+  .staff .staff-table td:empty, .staff .staff-table td[data-blank] { display: none; }
+  .staff .staff-table td .field, .staff .staff-table td .select-field { flex: 1 1 140px; min-width: 0; }
+  /* Boutons assez grands pour le doigt. */
+  .staff .staff-table td .text-button { min-height: 44px; padding: 10px 12px; }
 }

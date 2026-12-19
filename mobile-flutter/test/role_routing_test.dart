@@ -199,6 +199,8 @@ void main() {
       api.role = null;
       // Libellé « Déconnexion » en bas du menu du profil (lot profil et paramètres).
       await tester.scrollUntilVisible(find.text('Déconnexion'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(find.text('Déconnexion'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Déconnexion'));
       await tester.pumpAndSettle();
       expect(find.text('Scanner'), findsNothing);

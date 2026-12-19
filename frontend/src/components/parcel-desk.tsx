@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { LoginCard } from "./login-card";
@@ -50,7 +51,8 @@ export function ParcelDesk() {
   );
 }
 
-function ParcelSearch() {
+// `canStep` : noter chargé, arrivé ou remis (guichet et admin) ; le contrôleur consulte et partage.
+export function ParcelSearch({ canStep = true }: { canStep?: boolean }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<DeskParcel[] | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -76,7 +78,7 @@ function ParcelSearch() {
       <Notice notice={notice} className="mt-3" />
       {rows !== null && (rows.length === 0 ? <EmptyState title="Aucun colis" text="Vérifiez le code, le téléphone ou le nom." /> : (
         <ul className="mt-4 space-y-4">
-          {rows.map((row) => <ParcelCard key={row.id} parcel={row} onChange={(next) => setRows((list) => (list ?? []).map((item) => (item.id === next.id ? next : item)))} />)}
+          {rows.map((row) => <ParcelCard key={row.id} parcel={row} canStep={canStep} onChange={(next) => setRows((list) => (list ?? []).map((item) => (item.id === next.id ? next : item)))} />)}
         </ul>
       ))}
       {rows !== null && rows.length >= 20 && <p className="mt-3 text-sm text-slate-500">20 colis les plus récents affichés. Précisez la recherche.</p>}
@@ -84,7 +86,7 @@ function ParcelSearch() {
   );
 }
 
-function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next: DeskParcel) => void }) {
+function ParcelCard({ parcel, canStep, onChange }: { parcel: DeskParcel; canStep: boolean; onChange: (next: DeskParcel) => void }) {
   const [trip, setTrip] = useState(String(parcel.trip?.id ?? ""));
   const [identity, setIdentity] = useState("");
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -110,12 +112,14 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone={tones[parcel.state]}>{parcel.state_label}</StatusBadge>
         <StatusBadge tone={parcel.paid ? "green" : "red"}>{parcel.paid ? "Payé" : "Non payé"}</StatusBadge>
+        {parcel.kind === "EXCESS_BAGGAGE" && <StatusBadge tone="amber">Excédent de bagage</StatusBadge>}
       </div>
       <p className="mt-2 text-base font-bold">{parcel.origin} → {parcel.destination}</p>
       <p className="break-all text-slate-500">{parcelNumber(parcel.tracking_number)} · {parcel.amount === null ? "Prix à fixer" : money(parcel.amount)}</p>
       <dl className="mt-2 grid gap-1 break-words sm:grid-cols-2">
         <div><dt className="field-label">Expéditeur</dt><dd>{parcel.sender_name} · {parcel.sender_phone}</dd></div>
         <div><dt className="field-label">Destinataire</dt><dd>{parcel.recipient_name} · {parcel.recipient_phone}</dd></div>
+        {parcel.paid && <div className="sm:col-span-2"><ParcelShare parcel={parcel} /></div>}
         <div><dt className="field-label">Contenu</dt><dd>{parcel.description}</dd></div>
         <div><dt className="field-label">Car</dt><dd>{parcel.trip ? `${parcel.trip.bus} · ${parcel.trip.label} · ${formatDate(parcel.trip.departure_at)}` : "Aucun départ choisi"}</dd></div>
       </dl>
@@ -124,8 +128,8 @@ function ParcelCard({ parcel, onChange }: { parcel: DeskParcel; onChange: (next:
           <ul className="mt-1 space-y-1">{parcel.history.map((row, index) => <li key={index}>{row.label} · {formatDate(row.at)}{row.by ? ` · ${row.by}` : ""}</li>)}</ul>
         </details>
       )}
-      {parcel.action === "load" && parcel.trips.length === 0 && <p className="mt-3 text-slate-500">Aucun départ ne dessert ce colis pour l’instant.</p>}
-      {parcel.action && (parcel.action !== "load" || parcel.trips.length > 0) && (
+      {canStep && parcel.action === "load" && parcel.trips.length === 0 && <p className="mt-3 text-slate-500">Aucun départ ne dessert ce colis pour l’instant.</p>}
+      {canStep && parcel.action && (parcel.action !== "load" || parcel.trips.length > 0) && (
         <form onSubmit={step} className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
           {parcel.action === "load" && (
             <SelectField className="field" aria-label="Départ du colis" value={trip} onChange={(e) => setTrip(e.target.value)}>

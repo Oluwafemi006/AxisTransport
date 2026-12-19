@@ -31,3 +31,19 @@ class ScanRefusedToClientsTests(APITestCase):
         self.client.force_authenticate(self.context["controller"])
         response = self.client.post("/api/v1/staff/tickets/validate/", {"qr_token": str(self.ticket.qr_token)}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
+
+    def test_controller_types_the_code_of_a_lost_ticket(self):
+        # Code tapé ou collé (« AX-… »), même en minuscules : même vérification que le QR code.
+        self.client.force_authenticate(self.context["controller"])
+        for url, key in (("/api/v1/staff/tickets/validate/", "qr_token"), ("/api/v1/tickets/validate-qr/", "reference")):
+            Ticket.objects.filter(pk=self.ticket.pk).update(status=Ticket.Status.ISSUED)
+            TicketControl.objects.all().delete()
+            body = {key: f" {self.ticket.reference.lower()} ", "method": "MANUAL"}
+            response = self.client.post(url, body, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(TicketControl.objects.get().method, TicketControl.Method.MANUAL)
+            # Une seule fois, et un code inventé est refusé.
+            self.assertEqual(self.client.post(url, body, format="json").status_code, 400)
+            self.assertEqual(self.client.post(url, {key: "AX-20990101-FAUX0000"}, format="json").status_code, 400)
+        answer = self.client.post("/api/v1/staff/tickets/validate/", {"qr_token": "AX-FAUX"}, format="json")
+        self.assertIn("introuvable", answer.json()["error"])

@@ -19,8 +19,10 @@ const _client = User(
 
 class _Session extends SessionNotifier {
   int restored = 0;
+  _Session([this.user = _client]);
+  final User user;
   @override
-  SessionState build() => const SessionState(user: _client, ready: true);
+  SessionState build() => SessionState(user: user, ready: true);
   @override
   Future<void> restore() async => restored++;
 }
@@ -51,6 +53,24 @@ void main() {
     await tester.pumpAndSettle();
     return (api, session);
   }
+
+  testWidgets('personnel : prénom et nom seulement, ni téléphone ni e-mail envoyés', (tester) async {
+    final api = _Api();
+    final session = _Session(const User(
+      id: 10, username: 'TEST.agent', firstName: 'Awa', lastName: 'TEST', phone: '', role: 'COUNTER', email: '',
+    ));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api), sessionProvider.overrideWith(() => session)],
+      child: MaterialApp(theme: AxisTheme.light(), home: const EditProfileScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile-phone')), findsNothing);
+    expect(find.byKey(const Key('profile-email')), findsNothing);
+    await tester.enterText(find.byKey(const Key('profile-last-name')), 'TEST Nouveau');
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+    expect(api.sent, {'first_name': 'Awa', 'last_name': 'TEST Nouveau'});
+  });
 
   testWidgets('le formulaire est prérempli ; un numéro vide n’est pas envoyé', (tester) async {
     final (api, _) = await open(tester);

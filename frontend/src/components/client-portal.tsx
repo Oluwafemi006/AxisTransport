@@ -1817,20 +1817,27 @@ function Tickets({
 }
 
 // Le client ne crée jamais de colis : l'agence l'enregistre et remet un code de suivi.
-function Parcels() {
-  const [code, setCode] = useState("");
+// `initialCode` : lien partagé d'un colis (/c/<code>), le suivi s'affiche tout de suite.
+export function Parcels({ initialCode = "" }: { initialCode?: string }) {
+  const [code, setCode] = useState(initialCode);
   const [result, setResult] = useState<ParcelTracking | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function track(event: FormEvent) {
-    event.preventDefault();
+  async function lookUp(value: string) {
     setMessage(""); setResult(null); setBusy(true);
     try {
-      setResult(await apiFetch<ParcelTracking>(`/client/parcels/track/?code=${encodeURIComponent(code.trim())}`, {}, false));
+      setResult(await apiFetch<ParcelTracking>(`/client/parcels/track/?code=${encodeURIComponent(value.trim())}`, {}, false));
     } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Suivi indisponible."); }
     finally { setBusy(false); }
   }
+
+  async function track(event: FormEvent) {
+    event.preventDefault();
+    await lookUp(code);
+  }
+
+  useEffect(() => { if (initialCode) void lookUp(initialCode); }, [initialCode]);
 
   return (
     <div className="card" style={{ maxWidth: '640px' }}>

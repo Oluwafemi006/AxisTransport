@@ -17,7 +17,7 @@ from .models import (
     ClientNotification, PaymentAttempt, PaymentIncident, PaymentMethod, Seat, Ticket, TicketControl, TicketDateChange, TicketReport,
     TicketStatusHistory, Trip, User,
 )
-from .sales_rules import SaleRefused, _setting, check_seats, is_travel_day, online_cutoff
+from .sales_rules import SaleRefused, _setting, check_seats, is_travel_day, online_cutoff, sells_front_seats
 from .services import configured_hold_duration, release_expired_holds, select_automatic_seats
 
 MISSED_MESSAGE = "Voyage raté, report à faire"
@@ -124,11 +124,11 @@ def report_options(ticket, user):
         if not _trip_open_to(trip, user):
             continue
         seats = list(trip.seats.all())
-        reserved = controller_seat_ids(trip, seats) if user.role == User.Role.CONTROLLER else set()
+        reserved = controller_seat_ids(trip, seats) if sells_front_seats(user) else set()
         rows.append({
             "trip": trip.pk, "departure_at": timezone.localtime(trip.departure_at),
             "available_seats": ordinary_remaining(trip, seats),
-            # Places d'imprévus : seul le contrôleur les voit, et il décide seul.
+            # Places de l'agence (devant) : tout membre de l'agence peut les attribuer, jamais un client.
             "controller_seats": [
                 {"id": s.pk, "number": s.number} for s in seats if s.pk in reserved and s.status == Seat.Status.AVAILABLE
             ],
@@ -210,7 +210,7 @@ def start_report(ticket, *, user, trip_id, payment_method, channel, seat_id=None
                 raise ValidationError("Ce départ n'est pas possible pour ce report.")
             if locked.reports.filter(status=TicketReport.Status.PENDING).exists():
                 raise SaleRefused("report_pending", "Un report est déjà en attente de paiement pour ce billet.")
-            seat = _pick_seat(locked, trip, seat_id, controller=user.role == User.Role.CONTROLLER)
+            seat = _pick_seat(locked, trip, seat_id, controller=sells_front_seats(user))
             expires = timezone.now() + configured_hold_duration()
             seat.status, seat.hold_expires_at = Seat.Status.HELD, expires
             seat.save(update_fields=["status", "hold_expires_at", "updated_at"])
@@ -277,7 +277,7 @@ def _recover_seat(report, ticket):
     trip = Trip.objects.select_for_update().get(pk=report.new_trip_id)
     if trip.status not in {Trip.Status.SCHEDULED, Trip.Status.BOARDING} or trip.departure_at <= timezone.now():
         return False
-    controller = report.actor.role == User.Role.CONTROLLER
+    controller = sells_front_seats(report.actor)
     for seat_id in (report.seat_id, None):
         try:
             report.seat = _pick_seat(ticket, trip, seat_id, controller=controller)
@@ -455,7 +455,7 @@ def change_date(ticket, *, user, trip_id, seat_id=None, channel=""):
         trip = Trip.objects.select_for_update().filter(pk=trip_id).first() if str(trip_id or "").isdigit() else None
         if trip is None or not _change_trips(locked).filter(pk=trip.pk).exists():
             raise ValidationError("Choisissez un départ du même trajet, avant la fin de validité du billet.")
-        seat = _pick_seat(locked, trip, seat_id, controller=user.role == User.Role.CONTROLLER)
+        seat = _pick_seat(locked, trip, seat_id, controller=sells_front_seats(user))
         old_trip, old_seat = locked.trip, locked.seat
         TicketDateChange.objects.create(
             ticket=locked, actor=user, channel=channel[:16], old_trip=old_trip, new_trip=trip,

@@ -1,4 +1,5 @@
 from datetime import datetime, time, timedelta
+from unittest import mock
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -21,6 +22,12 @@ from apps.core.services import (
 
 class HomepageBannerAndNextAvailableTests(APITestCase):
     def setUp(self):
+        # Heure figée à 10 h (Bénin) : les départs de 22 h ou 23 h 45 « aujourd'hui » restent à venir,
+        # quelle que soit l'heure à laquelle la suite tourne (elle échouait le soir).
+        fixed = timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
+        patcher = mock.patch("django.utils.timezone.now", return_value=fixed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         # Villes
         self.parakou = Location.objects.create(name="Parakou TEST", active=True)
         self.save = Location.objects.create(name="Savè TEST", active=True)

@@ -13,19 +13,25 @@ from rest_framework.views import APIView
 from .models import AgencyProfile, Seat, Ticket, Trip
 from .permissions import IsOperationsStaff
 from .sales_rules import controller_seat_ids, ordinary_remaining
+from .serializers import ticket_whatsapp_number
 
 # Billets qui occupent une place : payés, émis, contrôlés, voyage terminé, ou réservés en attente de paiement.
 ON_BOARD = (Ticket.Status.HELD, Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED)
 UPCOMING_DAYS = 14
+# Voyages récents : retrouver un billet resté non contrôlé (demande d'un contrôleur, 19/12/2026).
+PAST_DAYS = 14
 
 
 def manifest_trips():
-    """Départs du jour (même partis) et des 14 jours suivants, non annulés."""
+    """Départs non annulés des 14 jours passés, du jour et des 14 jours suivants."""
     today = timezone.localdate()
     return (
         Trip.objects.select_related("route__origin", "route__destination", "vehicle")
         .exclude(status=Trip.Status.CANCELLED)
-        .filter(departure_at__date__gte=today, departure_at__date__lte=today + timedelta(days=UPCOMING_DAYS))
+        .filter(
+            departure_at__date__gte=today - timedelta(days=PAST_DAYS),
+            departure_at__date__lte=today + timedelta(days=UPCOMING_DAYS),
+        )
         .order_by("departure_at")
     )
 
@@ -38,7 +44,7 @@ def build_manifest(trip):
     tickets = list(
         trip.tickets.filter(status__in=ON_BOARD)
         .filter(~Q(status=Ticket.Status.HELD) | Q(reservation_expires_at__gt=timezone.now()))
-        .select_related("seat", "origin", "destination", "booking__sold_by")
+        .select_related("seat", "origin", "destination", "booking__sold_by", "booking__customer", "customer")
         # Numéro du manifeste = ordre de réservation : le premier client qui a réservé est le n° 1, quel que soit son siège.
         .order_by("created_at", "pk")
     )
@@ -64,6 +70,7 @@ def build_manifest(trip):
             "controller_seat": ticket.seat_id in reserved,
             "name": ticket.passenger_name,
             "phone": ticket.passenger_phone,
+            "whatsapp_number": ticket_whatsapp_number(ticket),
             "reference": ticket.reference,
             "from": origin.name,
             "to": destination.name,
@@ -129,5 +136,5 @@ class StaffManifestView(APIView):
             raise ValidationError({"trip": "Départ inconnu."})
         trip = manifest_trips().filter(pk=trip_id).first()
         if trip is None:
-            raise ValidationError({"trip": "Départ inconnu ou hors des 14 prochains jours."})
+            raise ValidationError({"trip": "Départ inconnu ou trop éloigné : le manifeste couvre 14 jours avant et après aujourd'hui."})
         return Response(build_manifest(trip))

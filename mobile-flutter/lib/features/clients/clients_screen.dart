@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/session.dart';
+import '../../shared/parcel_link.dart';
 
 /// Client choisi dans « Clients » : nom et numéro remplissent la vente suivante, puis s'effacent.
 class ClientPrefill extends Notifier<({String name, String phone})?> {
@@ -89,6 +90,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
             padding: const EdgeInsets.all(16),
             child: TextField(
               controller: _query,
+              autofocus: true,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Nom ou numéro de téléphone',
@@ -166,8 +168,21 @@ class ClientFileScreen extends ConsumerWidget {
                 label: const Text('Vendre un billet'),
                 onPressed: () {
                   ref.read(clientPrefillProvider.notifier).choose(name, phone);
+                  // Routeur lu avant de fermer la fiche : son contexte n'existe plus ensuite.
+                  final router = GoRouter.of(context);
                   Navigator.of(context).popUntil((route) => route.isFirst);
-                  context.go('/vendre');
+                  router.go('/vendre');
+                },
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Enregistrer un colis'),
+                onPressed: () {
+                  ref.read(clientPrefillProvider.notifier).choose(name, phone);
+                  final router = GoRouter.of(context);
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  router.push('/staff/colis');
                 },
               ),
               const SizedBox(height: 8),
@@ -191,8 +206,14 @@ class ClientFileScreen extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('${p['route']}'),
-                  subtitle: Text('Pour ${p['recipient_name']} · ${p['tracking_number']}'),
-                  trailing: Text('${p['status_display']}'),
+                  subtitle: Text(
+                    '${p['tracking_number']} · ${p['status_display']}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Partager le colis',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => shareParcel('${p['tracking_number']}'),
+                  ),
                 ),
             ],
           );

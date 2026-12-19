@@ -9,6 +9,8 @@ export interface User {
   phone: string;
   role: Role;
   role_display: string;
+  // Photo de profil (personnel), facultative.
+  photo_url?: string;
   is_active?: boolean;
   // Mot de passe provisoire saisi par un administrateur : à remplacer avant tout le reste.
   must_change_password?: boolean;
@@ -109,6 +111,8 @@ export interface Trip {
   status_display: string;
   note: string;
   available_seats: number;
+  // Places réellement vendues ou retenues (les places de l'agence sans billet ne comptent pas).
+  taken_seats?: number;
   current_fare: Fare | null;
   // Achat en ligne possible pour le trajet demandé, décidé par le serveur.
   online_sale?: { allowed: boolean; code: string | null; message: string; notice: string } | null;
@@ -136,6 +140,8 @@ export interface Seat {
   column: number | null;
   status: "AVAILABLE" | "HELD" | "PAID";
   status_display: string;
+  // Place de devant encore libre, vendue seulement par l'agence (envoyé au personnel uniquement).
+  agency_reserved?: boolean;
   hold_expires_at: string | null;
 }
 
@@ -239,6 +245,8 @@ export interface ParcelHistory {
 export interface Parcel {
   id: number;
   tracking_number: string;
+  kind?: "SHIPMENT" | "EXCESS_BAGGAGE";
+  kind_display?: string;
   sender_name: string;
   sender_phone: string;
   recipient_name: string;
@@ -267,6 +275,8 @@ export interface DeskParcel {
   origin: string;
   destination: string;
   sender_name: string;
+  kind?: "SHIPMENT" | "EXCESS_BAGGAGE";
+  kind_display?: string;
   sender_phone: string;
   recipient_name: string;
   recipient_phone: string;
@@ -567,6 +577,8 @@ export interface SoldTicket {
   status_display: string;
   sold_at: string;
   sold_by_name: string;
+  // Moyen de paiement réellement encaissé (« Espèces », Mobile Money…).
+  payment?: string;
   public_url: string;
   // Annulation d'une vente faite par erreur proposée (le serveur redécide).
   can_void?: boolean;

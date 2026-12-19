@@ -1,5 +1,6 @@
 "use client";
 
+import { ParcelShare } from "./parcel-share";
 import { ManifestPanel } from "./manifest";
 import { SelectField } from "./select-field";
 import { DateField } from "./date-field";
@@ -8,7 +9,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
 import { AgentsDayPoints, SoldToday } from "./sold-today";
 import { ClientsPanel } from "./clients";
-import { takeClientPrefill } from "@/lib/client-prefill";
+import { CLIENT_PREFILL, takeClientPrefill } from "@/lib/client-prefill";
 import { LoginCard } from "./login-card";
 import { CloseIcon } from "./icons";
 import { SessionExpiredDialog } from "./session-expired";
@@ -28,7 +29,7 @@ import { BusSeatMap } from "./bus-seat-map";
 import { apiFetch, apiList, clearTokens, formatDate, getAccessToken, money } from "@/lib/api";
 import { unregisterLegacyServiceWorkers } from "@/lib/pwa";
 import { SALE_RESULT_KEY, clearPendingSale, issuedTicketsText, loadPendingSale, parseSaleResult, savePendingSale, type StaffSpace } from "@/lib/staff-sale";
-import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
+import { PHONE_COUNTRY_CODES, parcelNumber, internationalNumber, reservePaymentTab, sendPaymentTab, actionErrorText, beninDateKey, formatDayKey, holdMinutesConfigured, offlinePaymentConfigured, periodParams, todayPeriod, type ListPeriod, soldTicketWhatsappHref, tomorrowAlert, duplicatesAlert, upcomingSellableTrips, whatsappHref, type SegmentDirection, type SegmentOffer, type TomorrowDepartures, rateInput, wholeNumberInput } from "@/lib/portal-rules";
 
 import type { AgencyProfile, AgencySettingChange, BoardingPoint, Booking, FareRule, FeatureFlag, LineState, LineStopRow, Location, ManualTicketChange, BusPosition, Tax, Parcel, PaymentIncident, PaymentMethod, RentalBooking, Route, SegmentFare, SegmentFareChange, Seat, SystemSetting, Ticket, Trip, User, Vehicle, WeeklySchedule } from "@/lib/types";
 
@@ -70,6 +71,11 @@ function failure(reason: unknown, fallback: string): NoticeState {
   return { text: actionErrorText(reason, fallback), tone: "error" };
 }
 
+// Le formulaire ouvert par « Modifier » est souvent plus bas : sans cela, rien ne semble se passer sur téléphone.
+function showForm(id: string) {
+  window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
 // Onglets visibles : tout pour l'admin ; pour un agent, ceux ouverts par l'admin, plus la vente et le manifeste.
 // « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
 function visibleTabs(user: User | null): Array<[AdminTab, string]> {
@@ -81,6 +87,8 @@ function visibleTabs(user: User | null): Array<[AdminTab, string]> {
 export function AdminPortal() {
   const [me, setMe] = useState<User | null>(null);
   const [tab, setTab] = useState<AdminTab>("dashboard");
+  // Fiche client : « Enregistrer un colis » seulement si l'onglet Colis est ouvert à cet agent.
+  const openParcels = visibleTabs(me).some(([key]) => key === "colis") ? () => setTab("colis") : undefined;
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -158,12 +166,12 @@ export function AdminPortal() {
       {dashboard && <TomorrowAlert refresh={trips} />}
       {!dashboard ? <Loading /> : (
         <>
-          {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
+          {tab === "dashboard" && <><ClientsPanel compact onSell={() => setTab("guichet")} onParcel={openParcels} /><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
-          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={() => setTab("colis")} />}
-          {tab === "manifeste" && <ManifestPanel />}
-          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
+          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={openParcels} />}
+          {tab === "manifeste" && <ManifestPanel canCheck={me?.role !== "COUNTER"} />}
+          {tab === "guichet" && <><ClientsPanel compact onSell={() => document.getElementById("vente-guichet")?.scrollIntoView({ behavior: "smooth" })} onParcel={openParcels} /><div id="vente-guichet" /><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
           {tab === "points" && <BoardingPointsPanel locations={locations} onChanged={load} />}
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
@@ -258,7 +266,7 @@ function DashboardPanel({ data, trips, onReport, onGo }: { data: Dashboard | nul
                     <tr key={trip.id}>
                       <td className="strong">{trip.route_detail.label}</td>
                       <td>{formatDate(trip.departure_at)}</td>
-                      <td>{trip.vehicle_detail.capacity ? `${trip.vehicle_detail.capacity - trip.available_seats} / ${trip.vehicle_detail.capacity}` : "Capacité requise"}</td>
+                      <td>{trip.vehicle_detail.capacity ? `${trip.taken_seats ?? 0} / ${trip.vehicle_detail.capacity}` : "Capacité requise"}</td>
                       <td><StatusBadge tone={tripTone(trip.status)}>{trip.status_display}</StatusBadge></td>
                     </tr>
                   ))}
@@ -336,6 +344,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   function openEditSchedule(sched: WeeklySchedule) {
     setEditingSchedule(sched);
+    showForm("form-horaire");
     setScheduleForm({
       is_active: sched.is_active,
       route: sched.route ? String(sched.route) : "",
@@ -413,6 +422,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   function startEditTrip(trip: Trip) {
     setEditingTripId(trip.id);
+    showForm("form-trajet");
     const depDate = trip.departure_at.slice(0, 10);
     const depTime = trip.departure_at.slice(11, 16);
     const arrTime = trip.arrival_at ? trip.arrival_at.slice(11, 16) : "";
@@ -605,7 +615,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
         {/* Modal/Formulaire d'édition d'un jour du planning de base */}
         {editingSchedule && (
-          <div className="mt-5 rounded-lg border border-[var(--brand)] bg-sky-50/30 p-4">
+          <div id="form-horaire" className="mt-5 scroll-mt-40 rounded-lg border border-[var(--brand)] bg-sky-50/30 p-4">
             <div className="mb-3 flex items-center justify-between">
               <h4 className="font-semibold text-slate-800">
                 Modifier l’horaire du {editingSchedule.day_of_week_display}
@@ -735,7 +745,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
           )}
         </section>
 
-        <section className="card">
+        <section id="form-trajet" className="card scroll-mt-40">
           <div className="flex items-center justify-between">
             <SectionHeading
               eyebrow={editingTripId ? "Ajustement ponctuel" : "Horaire administrable"}
@@ -887,20 +897,32 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 }
 
 // Départs de demain, comptés par le serveur ; relus à chaque rechargement des départs. Un échec de lecture s'affiche aussi.
-function TomorrowAlert({ refresh }: { refresh: Trip[] }) {
+export function TomorrowAlert({ refresh, staff = false }: { refresh: Trip[]; staff?: boolean }) {
   const [text, setText] = useState("");
+  const [doubles, setDoubles] = useState("");
   useEffect(() => {
     let current = true;
     const read = () => void apiFetch<TomorrowDepartures>("/weekly-schedules/tomorrow/")
-      .then((info) => { if (current) setText(tomorrowAlert(info, refresh.map((trip) => trip.departure_at))); })
+      .then((info) => {
+        if (!current) return;
+        const alert = tomorrowAlert(info, refresh.map((trip) => trip.departure_at));
+        // Le guichet ne gère pas le planning : il prévient l'administrateur.
+        setText(staff && alert ? `${alert.split(" : ")[0]} : prévenez l’administrateur.` : alert);
+        setDoubles(staff ? "" : duplicatesAlert(info));
+      })
       .catch(() => { if (current) setText("Les départs de demain n’ont pas pu être vérifiés. Rechargez la page."); });
     read();
     // Portail laissé ouvert : la date change à minuit.
     const timer = window.setInterval(read, 10 * 60 * 1000);
     return () => { current = false; window.clearInterval(timer); };
   }, [refresh]);
-  if (!text) return null;
-  return <Notice notice={{ text, tone: "error" }} className="mb-5" />;
+  if (!text && !doubles) return null;
+  return (
+    <>
+      {text && <Notice notice={{ text, tone: "error" }} className="mb-5" />}
+      {doubles && <Notice notice={{ text: doubles, tone: "error" }} className="mb-5" />}
+    </>
+  );
 }
 
 // Vente au guichet (/guichet et onglet admin) : même chemin serveur que l'app du personnel (/staff/sales/).
@@ -944,8 +966,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [phone, setPhone] = useState("");
   // Client choisi dans « Clients » : nom et numéro déjà remplis.
   useEffect(() => {
-    const client = takeClientPrefill();
-    if (client) { setName(client.name); setPhone(client.phone); }
+    const fill = () => {
+      const client = takeClientPrefill();
+      if (client) { setName(client.name); setPhone(client.phone); }
+    };
+    fill();
+    window.addEventListener(CLIENT_PREFILL, fill);
+    return () => window.removeEventListener(CLIENT_PREFILL, fill);
   }, []);
   const [emergency, setEmergency] = useState("");
   // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).
@@ -1257,7 +1284,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       </section>
 
       {/* Étapes affichées l'une après l'autre : le formulaire apparaît une fois le trajet choisi. */}
-      <section ref={saleForm} className={`card min-w-0 scroll-mt-4 ${pair ? "" : "hidden"}`}>
+      <section ref={saleForm} className={`card min-w-0 scroll-mt-40 ${pair ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Vente" title="Vendre un billet" />
         {!pair ? <p className="text-sm text-slate-500">Choisissez d’abord un trajet ci-dessus.</p> : (
           <form onSubmit={sell} className="space-y-4">
@@ -1266,7 +1293,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir la date</option>
-                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places libérées en route seulement"}</option>)}
+                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places de l’agence ou libérées en route seulement"}</option>)}
               </SelectField>
             </label>
             {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}
@@ -1664,7 +1691,7 @@ function ParcelPanel({ parcels, trips, onChanged }: { parcels: Parcel[]; trips: 
             <tbody>
               {shown.map((parcel) => (
                 <tr key={parcel.id}>
-                  <td className="strong">{parcelNumber(parcel.tracking_number)}</td>
+                  <td className="strong">{parcelNumber(parcel.tracking_number)}{parcel.kind === "EXCESS_BAGGAGE" && <span className="block text-xs font-bold text-amber-700">Excédent de bagage</span>}<div className="mt-1"><ParcelShare parcel={parcel} /></div></td>
                   <td>
                     <span className="flex gap-1">
                       {(parcel.photo_urls || []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Colis ${parcelNumber(parcel.tracking_number)}`} className="h-10 w-10 rounded object-cover" /></a>)}
@@ -2024,8 +2051,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
         <div className="mt-5 space-y-3">
           <Input label="Immatriculation" value={form.registration_number} onChange={(value) => setForm({ ...form, registration_number: value })} required={false} />
           <Input label="Capacité" type="number" value={form.capacity} onChange={(value) => setForm({ ...form, capacity: value })} required={false} />
-          {vehicle.category === "BUS" && <Input label="Premiers sièges réservés au contrôleur" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
-          {vehicle.category === "BUS" && <Input label="Places vendables hors sièges du contrôleur (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Premiers sièges vendus seulement par l’agence" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Places ouvertes à tous, hors sièges de l’agence (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
           <Select label="Agence de base" value={form.base_location} onChange={(value) => setForm({ ...form, base_location: value })} options={locations.map((l) => [String(l.id), l.name])} required={false} />
           <Select label="État" value={form.state} onChange={(value) => setForm({ ...form, state: value as Vehicle["state"] })} options={[["ACTIVE", "Actif"], ["MAINTENANCE", "Maintenance"], ["UNAVAILABLE", "Indisponible"]]} />
           {vehicle.category === "BUS" && (
@@ -3153,6 +3180,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
 
   function openEdit(user: User) {
     setEditTarget(user);
+    showForm("form-membre");
     setEditForm({ first_name: user.first_name || "", last_name: user.last_name || "", phone: user.phone || "", email: user.email || "" });
   }
 
@@ -3342,7 +3370,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
       </div>
       <div className="min-w-0 space-y-5 self-start">
         {editTarget && (
-          <form onSubmit={submitEdit} className="card space-y-4">
+          <form id="form-membre" onSubmit={submitEdit} className="card scroll-mt-40 space-y-4">
             <SectionHeading eyebrow="Coordonnées" title={`Modifier ${editTarget.username}`} />
             <Input label="Prénom" value={editForm.first_name} onChange={(value) => setEditForm({ ...editForm, first_name: value })} required={false} />
             <Input label="Nom" value={editForm.last_name} onChange={(value) => setEditForm({ ...editForm, last_name: value })} required={false} />

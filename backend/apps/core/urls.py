@@ -10,6 +10,7 @@ from .views import (
     FeatureFlagViewSet,
     LocationViewSet,
     MeView,
+    StaffPhotoView,
     RegisterView,
     ParcelViewSet,
     PaymentIncidentViewSet,
@@ -70,6 +71,7 @@ router.register("transactions", TransactionViewSet)
 urlpatterns = [
     path("health/", health),
     path("auth/me/", MeView.as_view()),
+    path("auth/me/photo/", StaffPhotoView.as_view()),
     path("auth/register/", RegisterView.as_view()),
     path("dashboard/", DashboardView.as_view()),
     path("dashboard/report/", DashboardReportView.as_view()),

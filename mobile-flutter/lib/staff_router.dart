@@ -7,9 +7,11 @@ import 'features/sales/sell_ticket_screen.dart';
 import 'features/sold/sold_today_screen.dart';
 import 'features/staff/presentation/controller_parcel_screen.dart';
 import 'features/staff/presentation/controller_scanner_screen.dart';
+import 'features/staff/presentation/manifest_screen.dart';
 import 'features/staff/presentation/staff_home_screen.dart';
 import 'features/staff/presentation/staff_profile_screen.dart';
 import 'features/clients/clients_screen.dart';
+import 'features/parcels/staff_parcel_search_screen.dart';
 
 /// Navigation du personnel (COUNTER, CONTROLLER, ADMIN) : Accueil, Scanner, Vendre, Vendus, Profil.
 /// Elle n'est construite que pour un compte du personnel ; un client n'y a jamais accès.
@@ -26,6 +28,14 @@ GoRouter buildStaffRouter() => GoRouter(
               path: '/',
               builder: (context, state) => const StaffHomeScreen(),
               routes: [
+                GoRoute(
+                  path: 'staff/manifeste',
+                  builder: (context, state) => const ManifestScreen(),
+                ),
+                GoRoute(
+                  path: 'staff/recherche-colis',
+                  builder: (context, state) => const StaffParcelSearchScreen(),
+                ),
                 GoRoute(
                   path: 'staff/clients',
                   builder: (context, state) => const ClientsScreen(),

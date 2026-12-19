@@ -11,6 +11,7 @@ import '../../../core/widgets/route_stops_bar.dart';
 import '../../../core/widgets/skeleton_box.dart';
 import '../../sales/sale_models.dart';
 import '../../../core/models.dart';
+import '../../../shared/parcel_link.dart';
 
 /// Incrémenté après une vente ou un scan : l'accueil recharge alors ses compteurs.
 class StaffActivity extends Notifier<int> {
@@ -403,6 +404,18 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                   ),
                   const SizedBox(height: AxisSpacing.sm),
 
+                  // Ancien client : sa fiche, son historique, puis vente ou colis prérempli.
+                  TextField(
+                    key: const Key('home-client-search'),
+                    readOnly: true,
+                    onTap: () => context.push('/staff/clients'),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Rechercher un client : nom ou numéro',
+                    ),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+
                   // Tuile principale : Scanner un billet
                   Material(
                     color: axis.accent,
@@ -490,6 +503,20 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                     title: 'Clients',
                     subtitle: 'Retrouver un ancien client, lui vendre un billet',
                     onTap: () => context.push('/staff/clients'),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
+                    icon: Icons.fact_check_outlined,
+                    title: 'Manifeste',
+                    subtitle: 'Passagers, billets et codes de chaque départ',
+                    onTap: () => context.push('/staff/manifeste'),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
+                    icon: Icons.manage_search,
+                    title: 'Rechercher un colis',
+                    subtitle: 'Par code, téléphone ou nom ; partager son suivi',
+                    onTap: () => context.push('/staff/recherche-colis'),
                   ),
                   const SizedBox(height: AxisSpacing.sm),
                   _SecondaryActionTile(
@@ -682,6 +709,12 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                           title: Text('${parcel['tracking_number']}'),
                           subtitle: Text(
                             '${parcel['route']} · ${parcel['status']}',
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Partager le colis',
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: () =>
+                                shareParcel('${parcel['tracking_number']}'),
                           ),
                         ),
                   ],

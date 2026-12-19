@@ -14,6 +14,7 @@ UPLOAD_TIMEOUT_SECONDS = 30
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 PARCEL_FOLDER = "axis/colis"
 VEHICLE_FOLDER = "axis/vehicules"
+STAFF_FOLDER = "axis/equipe"
 # Photos de véhicule : formats acceptés (type réel lu par Pillow) et plus grand côté après réduction.
 VEHICLE_FORMATS = {"JPEG", "PNG", "WEBP"}
 VEHICLE_MAX_SIDE_PX = 1600

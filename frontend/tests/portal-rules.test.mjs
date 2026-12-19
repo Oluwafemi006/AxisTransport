@@ -14,7 +14,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const compiled = path.join(mkdtempSync(path.join(tmpdir(), "axis-portal-rules-")), "portal-rules.mjs");
 writeFileSync(compiled, outputText);
 const { internationalNumber, PHONE_COUNTRY_CODES, staffSpaceHome, beninDateTimeToIso, rentalPeriodError, rentalDays, rentalFormulas, rentalDailyRate, rentalStatusTone, offlinePaymentConfigured, placeChoices, segmentDepartureLabel, segmentSearchDate, searchError, holdMinutesConfigured, counterTripLabel, actionErrorText, nextPagePath, isSegmentFareMissing, SEGMENT_FARE_MISSING_MESSAGE, writeKey, shareInFlight,
-  segmentPriceLines, tomorrowAlert, parcelNumber,
+  segmentPriceLines, tomorrowAlert, duplicatesAlert, parcelNumber, parcelLink, parcelWhatsappHref,
 } = await import(pathToFileURL(compiled).href);
 
 const places = [{ id: 1, name: "Cotonou" }, { id: 2, name: "Parakou" }];
@@ -398,6 +398,13 @@ test("colis au guichet : champs, villes distinctes, 1 à 3 photos", async () => 
   assert.equal(rules.parcelFormError({ ...ok, description: " " }, 1), "Décrivez le colis (contenu, poids estimé).");
   assert.equal(rules.parcelFormError(ok, 1), null);
   assert.equal(rules.parcelFormError({ ...ok, amount: "1 500" }, 1), null);
+  // Excédent de bagage : pas de destinataire, mais le prix reste obligatoire.
+  const excess = { ...ok, recipient_name: "", recipient_phone: "" };
+  assert.equal(rules.parcelFormError(excess, 1, true), null);
+  assert.equal(rules.parcelFormError(excess, 0, true), null);
+  assert.match(rules.parcelFormError(ok, 0), /photos/);
+  assert.match(rules.parcelFormError({ ...excess, amount: "" }, 1, true), /prix/);
+  assert.match(rules.parcelFormError(excess, 1), /destinataire/);
   for (const amount of ["", "0", "-5", "abc", "1,5"]) assert.match(rules.parcelFormError({ ...ok, amount }, 1), /prix du colis/, amount);
   assert.equal(rules.parcelFormError({ ...ok, sender_phone: "" }, 1), "Indiquez le nom et le téléphone de l’expéditeur.");
   assert.equal(rules.parcelFormError({ ...ok, destination: "1" }, 1), "Le départ et la destination du colis doivent être différents.");
@@ -416,6 +423,12 @@ test("prix d'un trajet : deux lignes pour une montée en cours de ligne, prix vi
   const full = { ...base, intermediate: false, price_fcfa: 6500, same_day_price_fcfa: 7000 };
   assert.deepEqual(segmentPriceLines(full, money), ["Réservation avant le jour du voyage : 6500 FCFA", "Le jour du voyage : 7000 FCFA"]);
   assert.deepEqual(segmentPriceLines({ ...full, online_boarding: false, price_fcfa: 3500 }, money), ["3500 FCFA"]);
+});
+
+test("alerte de /admin : départs en double pour un même car", () => {
+  const base = { date: "2026-12-18", departures: 1, without_seats: 0, planned: false };
+  assert.equal(duplicatesAlert(base), "");
+  assert.match(duplicatesAlert({ ...base, duplicates: [{ date: "2026-12-20", vehicle: "Yutong", count: 2 }] }), /double.*Yutong, 2 départs.*Annulez/);
 });
 
 test("alerte de /admin : aucun départ demain, départ sans siège, rien à signaler", () => {
@@ -523,4 +536,12 @@ test("point du car : billets du départ, scannés et non scannés, sur le tablea
   assert.match(admin, /Math\.max\(0, row\.sold - row\.checked\)/);
   const report = readFileSync(path.join(here, "../src/components/admin-report.tsx"), "utf8");
   assert.match(report, /"Billets payés"/);
+});
+
+test("colis : lien partageable et message WhatsApp", () => {
+  const link = parcelLink("https://exemple.test", "AX-COL-TEST1");
+  assert.equal(link, "https://exemple.test/c/AX-COL-TEST1");
+  const href = parcelWhatsappHref({ tracking_number: "AX-COL-TEST1", sender_name: "TEST Awa", sender_phone: "+229 01 66 00 00 00" }, link);
+  assert.match(href, /^https:\/\/wa\.me\/2290166000000\?text=/);
+  assert.match(decodeURIComponent(href), /TEST Awa.*AX-COL-TEST1.*\/c\/AX-COL-TEST1/);
 });

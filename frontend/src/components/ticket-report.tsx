@@ -102,7 +102,7 @@ export function TicketReport({ ticket, staff = false, space, onDone }: { ticket:
               </SelectField>
             </label>
             {chosenTrip && chosenTrip.controller_seats.length > 0 && (
-              <label>Place d’imprévu (décision du contrôleur)
+              <label>Place de l’agence (devant)
                 <SelectField className="field" value={seat} onChange={(e) => setSeat(e.target.value)}>
                   <option value="">Non : place ordinaire</option>
                   {chosenTrip.controller_seats.map((row) => <option key={row.id} value={row.id}>Place {row.number}</option>)}

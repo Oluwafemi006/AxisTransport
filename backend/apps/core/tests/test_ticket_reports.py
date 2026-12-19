@@ -219,7 +219,7 @@ class TicketReportTests(APITestCase):
             self.assertEqual(self.staff(target).data["code"], "report_not_missed")
 
     # ── Places ──
-    def test_full_trip_only_the_controller_may_use_a_reserved_seat(self):
+    def test_full_trip_any_agency_member_may_use_a_reserved_seat(self):
         self.c["vehicle"].controller_seats = 1
         self.c["vehicle"].save()
         target = self.make_trip(12)
@@ -229,12 +229,10 @@ class TicketReportTests(APITestCase):
                 response = self.staff(target, user=user)
                 self.assertEqual((response.status_code, response.data["code"]), (400, "trip_full"))
             reserved = target.seats.get(number="1")
-            self.assertEqual(self.staff(target, user=self.c["admin"], seat=reserved.pk).data["code"], "seat_reserved")
-            options = self.client_options(self.c["admin"])
-            self.assertEqual(options["trips"][0]["controller_seats"], [])
-            options = self.client_options(self.c["controller"])
-            self.assertEqual((options["trips"][0]["available_seats"], options["trips"][0]["controller_seats"][0]["number"]), (0, "1"))
-            self.assertEqual(self.staff(target, seat=reserved.pk).status_code, 201)
+            for user in (self.c["controller"], self.c["admin"]):
+                options = self.client_options(user)
+                self.assertEqual((options["trips"][0]["available_seats"], options["trips"][0]["controller_seats"][0]["number"]), (0, "1"))
+            self.assertEqual(self.staff(target, user=self.c["admin"], seat=reserved.pk).status_code, 201)
         self.assertEqual(self.online_full_code(target), "report_not_missed")
 
     def online_full_code(self, target):

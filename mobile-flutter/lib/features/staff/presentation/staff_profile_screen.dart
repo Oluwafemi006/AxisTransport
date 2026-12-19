@@ -77,6 +77,12 @@ class StaffProfileScreen extends ConsumerWidget {
                 ProfileMenuGroup(
                   items: [
                     ProfileMenuItem(
+                      icon: Icons.badge_outlined,
+                      label: 'Modifier mon nom',
+                      keyName: 'menu-staff-name',
+                      onTap: () => context.push('/mon-profil'),
+                    ),
+                    ProfileMenuItem(
                       icon: Icons.lock_outline,
                       label: 'Changer le mot de passe',
                       onTap: () => context.push('/mon-compte'),

@@ -42,7 +42,14 @@ class ClientProfileTests(APITestCase):
         self.user.refresh_from_db()
         self.assertEqual((self.user.role, self.user.username), (User.Role.CLIENT, "test_profil"))
 
-    def test_staff_cannot_use_it(self):
-        staff = User.objects.create_user(username="test_ctrl", password="TEST-Mdp-42", role=User.Role.CONTROLLER)
-        self.client.force_authenticate(staff)
-        self.assertEqual(self.client.patch(ME, {"first_name": "TEST"}, format="json").status_code, 403)
+    def test_staff_change_their_name_only(self):
+        # Décision du 19/12/2026 : chaque membre de l'agence modifie son prénom et son nom, rien d'autre.
+        for role in (User.Role.COUNTER, User.Role.CONTROLLER, User.Role.ADMIN):
+            staff = User.objects.create_user(username=f"test_{role}", password="TEST-Mdp-42", role=role, first_name="TEST")
+            self.client.force_authenticate(staff)
+            response = self.client.patch(ME, {"first_name": "TEST Prénom", "last_name": "TEST Nom"}, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            for refused in ({"phone": "0190000000"}, {"email": "test@exemple.test"}, {"role": "ADMIN"}, {"first_name": "A", "role": "ADMIN"}):
+                self.assertEqual(self.client.patch(ME, refused, format="json").status_code, 403, refused)
+            staff.refresh_from_db()
+            self.assertEqual((staff.first_name, staff.last_name, staff.role), ("TEST Prénom", "TEST Nom", role))

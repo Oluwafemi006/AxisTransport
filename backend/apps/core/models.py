@@ -32,6 +32,9 @@ class User(AbstractUser):
     must_change_password = models.BooleanField(default=False)
     # E-mail confirmé par un code reçu à cette adresse : seule condition pour « mot de passe oublié ».
     email_verified = models.BooleanField(default=False)
+    # Photo de profil d'un membre de l'agence, facultative ; il l'ajoute ou la retire lui-même.
+    photo_url = models.URLField(max_length=500, blank=True)
+    photo_public_id = models.CharField(max_length=255, blank=True, editable=False)
 
     @property
     def is_axis_staff(self):
@@ -1044,7 +1047,13 @@ class Parcel(TimeStampedModel):
         PICKED_UP = "PICKED_UP", "Retiré"
         CANCELLED = "CANCELLED", "Annulé"
 
+    class Kind(models.TextChoices):
+        SHIPMENT = "SHIPMENT", "Colis envoyé"
+        # Bagage d'un voyageur au-delà de la norme : il voyage avec, le prix est saisi par l'agent.
+        EXCESS_BAGGAGE = "EXCESS_BAGGAGE", "Excédent de bagage"
+
     tracking_number = models.CharField(max_length=40, unique=True, editable=False)
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.SHIPMENT, db_index=True)
     customer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="parcels", null=True, blank=True)
     sender_name = models.CharField(max_length=160)
     sender_phone = models.CharField(max_length=32)

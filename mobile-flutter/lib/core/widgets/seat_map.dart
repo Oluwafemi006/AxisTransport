@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/axis_colors.dart';
 import '../theme/axis_spacing.dart';
 import '../theme/axis_tokens.dart';
 
@@ -192,7 +193,8 @@ class SeatMap extends StatelessWidget {
             width: 16,
             height: 16,
             decoration: BoxDecoration(
-              color: tokens.disabled,
+              color: AxisPalette.seatTakenBackground,
+              border: Border.all(color: AxisPalette.seatTakenText),
               borderRadius: BorderRadius.circular(AxisRadius.legendDot),
             ),
           ),
@@ -278,8 +280,10 @@ class SeatMap extends StatelessWidget {
         List<BoxShadow>? shadows;
 
         if (isTaken) {
-          bg = tokens.disabled;
-          fg = tokens.textMuted;
+          // Occupé : rouge, pour ne pas le confondre avec une place libre (retour de l'équipe).
+          bg = AxisPalette.seatTakenBackground;
+          fg = AxisPalette.seatTakenText;
+          border = Border.all(color: AxisPalette.seatTakenText, width: 1);
         } else if (isSelected) {
           bg = tokens.accent;
           fg = theme.colorScheme.primary;
@@ -334,4 +338,3 @@ class SeatMap extends StatelessWidget {
     }
   }
 }
-
