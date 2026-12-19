@@ -111,6 +111,8 @@ export interface Trip {
   status_display: string;
   note: string;
   available_seats: number;
+  // Places réellement vendues ou retenues (les places de l'agence sans billet ne comptent pas).
+  taken_seats?: number;
   current_fare: Fare | null;
   // Achat en ligne possible pour le trajet demandé, décidé par le serveur.
   online_sale?: { allowed: boolean; code: string | null; message: string; notice: string } | null;
@@ -138,6 +140,8 @@ export interface Seat {
   column: number | null;
   status: "AVAILABLE" | "HELD" | "PAID";
   status_display: string;
+  // Place de devant encore libre, vendue seulement par l'agence (envoyé au personnel uniquement).
+  agency_reserved?: boolean;
   hold_expires_at: string | null;
 }
 

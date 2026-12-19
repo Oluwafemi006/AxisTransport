@@ -138,6 +138,12 @@ export function BusSeatMap({
             />
             <span>Libre</span>
           </div>
+          {seats.some((seat) => seat.agency_reserved) && (
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <span style={{ width: "14px", height: "14px", background: "#fff", border: "2px dashed var(--blue)", borderRadius: "4px", display: "inline-block" }} />
+              <span>Place de l’agence, libre</span>
+            </div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <span
               style={{
@@ -197,7 +203,7 @@ export function BusSeatMap({
           chosen
             ? `Siège ${seat.number} sélectionné`
             : free
-            ? `Siège ${seat.number} — Libre`
+            ? `Siège ${seat.number} — ${seat.agency_reserved ? "Place de l’agence, libre" : "Libre"}`
             : held
             ? `Siège ${seat.number} — Retenu (paiement en cours)`
             : `Siège ${seat.number} — Occupé`
@@ -213,7 +219,7 @@ export function BusSeatMap({
             : held
             ? "1px solid #D97706"
             : free
-            ? "1px solid var(--line)"
+            ? (seat.agency_reserved ? "2px dashed var(--blue)" : "1px solid var(--line)")
             : "1px solid #DC2626", // occupé : rouge, pour ne pas le confondre avec une place libre
           background: chosen
             ? "var(--blue)"

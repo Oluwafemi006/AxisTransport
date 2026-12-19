@@ -80,8 +80,8 @@ export function ManifestPanel({ canCheck = false }: { canCheck?: boolean }) {
             <SectionHeading eyebrow={`${formatDate(data.trip.departure_at)} · ${data.trip.bus}`} title={data.trip.label} />
             <div className="manifest-stats">
               <p><b>{data.seats.occupied}</b><span>passagers sur {data.seats.capacity} places</span></p>
-              <p><b>{data.seats.free_sellable}</b><span>places encore à vendre</span></p>
-              <p><b>{data.seats.free_controller}</b><span>places du contrôleur libres (sur {data.seats.controller})</span></p>
+              <p><b>{data.seats.free_sellable}</b><span>places encore ouvertes à tous</span></p>
+              <p><b>{data.seats.free_controller}</b><span>places de l’agence (devant) libres, non vendues (sur {data.seats.controller})</span></p>
               <p><b>{data.seats.checked}</b><span>billets contrôlés</span></p>
             </div>
             {data.seats.held > 0 && <p className="mt-3 text-sm text-amber-800">{data.seats.held} réservation(s) en attente de paiement, comptée(s) dans les places occupées.</p>}

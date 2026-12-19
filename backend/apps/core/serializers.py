@@ -40,7 +40,7 @@ from .models import (
     RouteStop,
 )
 from .payments import ONLINE_PROVIDERS, payment_quote
-from .sales_rules import controller_seat_ids, is_controller, online_sale_info, ordinary_remaining, sale_fare
+from .sales_rules import controller_seat_ids, sells_front_seats, online_sale_info, ordinary_remaining, sale_fare
 from .services import (
     resolve_location,
     SegmentFareMissing,
@@ -336,13 +336,17 @@ class SeatSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # Places du contrôleur : occupées aux yeux de tous les autres.
+        # Places de l'agence encore libres : signalées au personnel, occupées aux yeux des clients.
         request = self.context.get("request")
-        if instance.status == Seat.Status.AVAILABLE and not is_controller(getattr(request, "user", None)):
+        if instance.status == Seat.Status.AVAILABLE:
             cache = self.context.setdefault("_controller_seats", {}) if isinstance(self.context, dict) else {}
             if instance.trip_id not in cache:
                 cache[instance.trip_id] = controller_seat_ids(instance.trip)
-            if instance.pk in cache[instance.trip_id]:
+            if instance.pk not in cache[instance.trip_id]:
+                pass
+            elif sells_front_seats(getattr(request, "user", None)):
+                data["agency_reserved"] = True
+            else:
                 data["status"] = Seat.Status.PAID
                 data["status_display"] = "Occupé"
         return data
@@ -361,6 +365,7 @@ class TripSerializer(serializers.ModelSerializer):
     vehicle_detail = PublicVehicleSerializer(source="vehicle", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     available_seats = serializers.SerializerMethodField()
+    taken_seats = serializers.SerializerMethodField()
     current_fare = serializers.SerializerMethodField()
     online_sale = serializers.SerializerMethodField()
     boarding_at = serializers.SerializerMethodField()
@@ -380,6 +385,7 @@ class TripSerializer(serializers.ModelSerializer):
             "status_display",
             "note",
             "available_seats",
+            "taken_seats",
             "current_fare",
             "online_sale",
             "created_at",
@@ -387,8 +393,12 @@ class TripSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at", "updated_at"]
 
+    def get_taken_seats(self, obj):
+        # Vendues ou retenues pour de vrai : une place de l'agence sans billet n'est pas une place prise.
+        return sum(1 for seat in obj.seats.all() if seat.status != Seat.Status.AVAILABLE)
+
     def get_available_seats(self, obj):
-        # Places vendables : sans celles du contrôleur, dans la limite du véhicule.
+        # Places ouvertes à tous : sans celles de l'agence, dans la limite du véhicule.
         return ordinary_remaining(obj)
 
     def get_online_sale(self, obj):

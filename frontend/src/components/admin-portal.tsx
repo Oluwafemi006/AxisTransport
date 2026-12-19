@@ -266,7 +266,7 @@ function DashboardPanel({ data, trips, onReport, onGo }: { data: Dashboard | nul
                     <tr key={trip.id}>
                       <td className="strong">{trip.route_detail.label}</td>
                       <td>{formatDate(trip.departure_at)}</td>
-                      <td>{trip.vehicle_detail.capacity ? `${trip.vehicle_detail.capacity - trip.available_seats} / ${trip.vehicle_detail.capacity}` : "Capacité requise"}</td>
+                      <td>{trip.vehicle_detail.capacity ? `${trip.taken_seats ?? 0} / ${trip.vehicle_detail.capacity}` : "Capacité requise"}</td>
                       <td><StatusBadge tone={tripTone(trip.status)}>{trip.status_display}</StatusBadge></td>
                     </tr>
                   ))}
@@ -1293,7 +1293,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
               <span className="field-label">Date du départ</span>
               <SelectField className="field" value={tripId} onChange={(e) => { setTripId(e.target.value); setSeat(""); setMethodId(null); }} required>
                 <option value="">Choisir la date</option>
-                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places libérées en route seulement"}</option>)}
+                {pairTrips.map((trip) => <option key={trip.id} value={trip.id}>{trip.departed ? "Déjà parti · " : ""}{formatDate(trip.departure_at)} · {trip.available_seats > 0 ? `${trip.available_seats} place(s) libre(s)` : "places de l’agence ou libérées en route seulement"}</option>)}
               </SelectField>
             </label>
             {/* Simple information, pas un refus : en rouge, les agents croyaient la vente bloquée (04/12/2026). */}
@@ -2051,8 +2051,8 @@ function VehicleEditor({ vehicle, locations, onChanged }: { vehicle: Vehicle; lo
         <div className="mt-5 space-y-3">
           <Input label="Immatriculation" value={form.registration_number} onChange={(value) => setForm({ ...form, registration_number: value })} required={false} />
           <Input label="Capacité" type="number" value={form.capacity} onChange={(value) => setForm({ ...form, capacity: value })} required={false} />
-          {vehicle.category === "BUS" && <Input label="Premiers sièges réservés au contrôleur" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
-          {vehicle.category === "BUS" && <Input label="Places vendables hors sièges du contrôleur (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Premiers sièges vendus seulement par l’agence" type="number" value={seatRules.controller} onChange={(value) => setSeatRules({ ...seatRules, controller: value })} required={false} />}
+          {vehicle.category === "BUS" && <Input label="Places ouvertes à tous, hors sièges de l’agence (vide = toutes)" type="number" value={seatRules.sellable} onChange={(value) => setSeatRules({ ...seatRules, sellable: value })} required={false} />}
           <Select label="Agence de base" value={form.base_location} onChange={(value) => setForm({ ...form, base_location: value })} options={locations.map((l) => [String(l.id), l.name])} required={false} />
           <Select label="État" value={form.state} onChange={(value) => setForm({ ...form, state: value as Vehicle["state"] })} options={[["ACTIVE", "Actif"], ["MAINTENANCE", "Maintenance"], ["UNAVAILABLE", "Indisponible"]]} />
           {vehicle.category === "BUS" && (

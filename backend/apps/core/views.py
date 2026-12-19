@@ -72,7 +72,7 @@ from .models import (
     StaffInvitation,
     WeeklySchedule,
 )
-from .sales_rules import SaleRefused, check_emergency_contact, check_terms, is_controller, record_terms, sale_fare
+from .sales_rules import SaleRefused, check_emergency_contact, check_terms, sells_front_seats, record_terms, sale_fare
 from .grants import admin_or
 from .permissions import (
     IsAxisAdmin,
@@ -2190,7 +2190,7 @@ class BookingViewSet(viewsets.ModelViewSet):
                 alighting_point=a_point,
                 # Un client achète en ligne : règles de vente en ligne ; le personnel vend tous les trajets.
                 public_sale=not (request.user.is_authenticated and request.user.is_axis_staff),
-                controller_sale=is_controller(request.user),
+                controller_sale=sells_front_seats(request.user),
                 emergency_contact=check_emergency_contact(
                     data.get("emergency_contact"), request, staff=getattr(request.user, "is_axis_staff", False)
                 ),
@@ -3416,7 +3416,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                         idempotency_key=key,
                         # Tout agent vend après l'heure : seuls les départs du jour passent _sellable_trips.
                         allow_departed=True,
-                        controller_sale=is_controller(request.user),
+                        controller_sale=sells_front_seats(request.user),
                         # Agence : siège occupé seulement sur le tronçon vendu (place libérée en route revendable).
                         share_seats=True,
                         emergency_contact=check_emergency_contact(request.data.get("emergency_contact"), request, staff=True),

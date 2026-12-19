@@ -263,9 +263,9 @@ class SalesRulesTests(APITestCase):
             self.assertEqual(Booking.objects.latest("pk").amount, 7000)
 
     # ── Places ──
-    def test_controller_seats_look_taken_to_everyone_else(self):
+    def test_agency_seats_look_taken_to_clients_only(self):
         with self.at(local(8, 12)):
-            for user, expected in ((None, "PAID"), ("COUNTER", "PAID"), ("ADMIN", "PAID"), ("CONTROLLER", "AVAILABLE")):
+            for user, expected in ((None, "PAID"), ("CLIENT", "PAID"), ("COUNTER", "AVAILABLE"), ("ADMIN", "AVAILABLE"), ("CONTROLLER", "AVAILABLE")):
                 self.client.force_authenticate(self.staff[user] if user else None)
                 for url in ("/api/v1/seats/", "/api/v1/client/seats/"):
                     payload = self.client.get(url, {"trip": self.out.pk, "page_size": 100}).json()
@@ -274,13 +274,31 @@ class SalesRulesTests(APITestCase):
                     for number in ("1", "2", "3", "4"):
                         if number in shown:
                             self.assertEqual(shown[number], expected, (user, url))
+                    # Le repère « place de l'agence » n'est donné qu'au personnel.
+                    marked = {r["number"] for r in rows if r.get("agency_reserved")}
+                    self.assertEqual(bool(marked), expected == "AVAILABLE" and bool(rows), (user, url))
 
-    def test_only_the_controller_sells_reserved_seats(self):
+    def test_unsold_agency_seats_are_never_counted_as_taken_or_paid(self):
+        with self.at(local(8, 12)):
+            self.client.force_authenticate(self.staff["ADMIN"])
+            trip = self.client.get(f"/api/v1/trips/{self.out.pk}/").json()
+            self.assertEqual((trip["taken_seats"], trip["available_seats"]), (0, 40))
+            point = self.client.get("/api/v1/staff/sales/summary/").json()
+            self.assertEqual((point["sold_tickets"], point["cash_fcfa"], point["mobile_money_fcfa"]), (0, 0, 0))
         with self.at(local(10, 8)):
-            for role in ("COUNTER", "ADMIN"):
-                response = self.sell(role, "Parakou", "Cotonou", self.seat(1))
-                self.assertEqual((response.status_code, response.data["code"]), (400, "seat_reserved"))
-            self.assertEqual(self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(1)).status_code, 201)
+            self.assertEqual(self.sell("COUNTER", "Parakou", "Cotonou", self.seat(1)).status_code, 201)
+            self.client.force_authenticate(self.staff["COUNTER"])
+            point = self.client.get("/api/v1/staff/sales/summary/").json()
+            # Vendue par un agent : comptée une fois, au prix du trajet.
+            self.assertEqual((point["sold_tickets"], point["cash_fcfa"]), (1, 7000))
+            self.client.force_authenticate(self.staff["ADMIN"])
+            trip = self.client.get(f"/api/v1/trips/{self.out.pk}/").json()
+            self.assertEqual((trip["taken_seats"], trip["available_seats"]), (1, 40))
+
+    def test_any_agency_member_sells_front_seats_but_never_a_client(self):
+        with self.at(local(10, 8)):
+            for number, role in ((1, "COUNTER"), (3, "ADMIN"), (4, "CONTROLLER")):
+                self.assertEqual(self.sell(role, "Parakou", "Cotonou", self.seat(number)).status_code, 201, role)
         with self.at(local(8, 12)):
             response = self.client.post(URL, {"trip": self.out.pk, "contact_phone": "90000099", "emergency_contact": "90000098",
                                                "terms_version": TERMS_VERSIONS[-1], "passengers": [{"full_name": "TEST", "seat": self.seat(2).pk}]}, format="json")
@@ -300,7 +318,9 @@ class SalesRulesTests(APITestCase):
             # Le contrôleur garde ses quatre places ; la 45e, non expliquée, reste fermée.
             release_expired_holds()
             Seat.objects.filter(trip=self.out).exclude(number__in=["1", "2", "3", "4", "45"]).update(status="PAID")
-            self.assertEqual(self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(45)).data["code"], "trip_full")
+            refused = self.sell("COUNTER", "Parakou", "Cotonou", self.seat(45))
+            self.assertEqual(refused.data["code"], "trip_full")
+            self.assertIn("places de l'agence", str(refused.data["detail"]))
             self.assertEqual(self.sell("CONTROLLER", "Parakou", "Cotonou", self.seat(4)).status_code, 201)
 
     def test_late_payment_never_exceeds_sellable_seats(self):
