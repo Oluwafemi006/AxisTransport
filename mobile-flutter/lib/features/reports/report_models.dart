@@ -32,7 +32,7 @@ class ReportTrip {
   final DateTime departureAt;
   final int availableSeats;
 
-  /// Places d'imprévus : envoyées par le serveur au seul contrôleur.
+  /// Places de l'agence (devant) : envoyées par le serveur au personnel seulement.
   final List<ReportSeat> controllerSeats;
 
   factory ReportTrip.fromJson(Map<String, dynamic> json) => ReportTrip(

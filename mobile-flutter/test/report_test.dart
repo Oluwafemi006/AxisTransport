@@ -130,7 +130,7 @@ void main() {
     expect(api.starts.single['phone'], '90000099');
   });
 
-  testWidgets('complet : message, et seul le contrôleur choisit une place d’imprévu', (tester) async {
+  testWidgets('complet : message, et seule l’agence choisit une place de devant', (tester) async {
     await tester.pumpWidget(_app(_Api(full: true), const ReportScreen(ticket: '5')));
     await tester.pumpAndSettle();
     expect(find.text('Plus de place disponible, essayez une autre date'), findsOneWidget);
@@ -145,7 +145,7 @@ void main() {
     await _tap(tester, find.text('Espèces'));
     await _tap(tester, find.byKey(const Key('report-submit')));
     expect(api.starts, isEmpty);
-    await _tap(tester, find.text('Place d’imprévu 1'));
+    await _tap(tester, find.text('Place de l’agence 1'));
     await _tap(tester, find.byKey(const Key('report-submit')));
     await _tap(tester, find.text('Oui, reçu'));
     expect(api.starts.single['seat'], 1);
