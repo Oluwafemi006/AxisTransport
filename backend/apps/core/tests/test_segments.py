@@ -426,8 +426,11 @@ class StaffSaleSegmentTests(SegmentsTestCase):
         # Le voyageur garde son bagage : il en est aussi le destinataire.
         self.assertEqual((parcel.recipient_name, parcel.recipient_phone), ("TEST exp", "90000000"))
 
-    def test_parcel_needs_a_photo(self):
+    def test_parcel_needs_a_photo_but_excess_baggage_does_not(self):
         self.assertEqual(self.post_parcel(photos=0).status_code, 400)
+        response = self.post_parcel(photos=0, kind="EXCESS_BAGGAGE", amount="3000")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.post_parcel(photos=4, kind="EXCESS_BAGGAGE", amount="3000").status_code, 400)
 
     def test_parcel_is_saved_with_its_photos_and_counted(self):
         with mock.patch("apps.core.views.upload_parcel_photo", return_value=("https://test.invalid/a.jpg", "TEST")):

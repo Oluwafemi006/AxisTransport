@@ -28,13 +28,14 @@ export function ManifestPanel() {
   const [notice, setNotice] = useState<NoticeState>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
 
   useEffect(() => {
     apiFetch<ManifestTrip[]>("/staff/manifest/").then((rows) => {
       setTrips(rows);
-      // Par défaut : le premier départ d'aujourd'hui, sinon le prochain.
+      // Par défaut : le premier départ d'aujourd'hui, sinon le prochain, sinon le dernier passé.
       const today = beninDateKey();
-      const first = rows.find((row) => beninDateKey(new Date(row.departure_at)) >= today) ?? rows[0];
+      const first = rows.find((row) => beninDateKey(new Date(row.departure_at)) >= today) ?? rows[rows.length - 1];
       if (first) setTripId(String(first.id));
     }).catch((reason) => { setTrips([]); setNotice({ text: actionErrorText(reason, "Les départs n’ont pas pu être chargés."), tone: "error" }); });
   }, []);
@@ -49,9 +50,12 @@ export function ManifestPanel() {
   useEffect(() => { void load(); }, [load]);
 
   if (trips === null) return <Loading />;
-  if (trips.length === 0) return <EmptyState title="Aucun départ" text="Aucun départ aujourd’hui ni dans les 14 prochains jours." />;
+  if (trips.length === 0) return <EmptyState title="Aucun départ" text="Aucun départ dans les 14 jours passés ni dans les 14 prochains." />;
   const term = query.trim().toLowerCase();
-  const shown = (data?.passengers ?? []).filter((row) => !term || [String(row.order), row.name, row.phone, row.seat, row.reference, row.boarding, row.from, row.to].some((value) => value.toLowerCase().includes(term)));
+  // Reste à contrôler : billets payés jamais scannés.
+  const waiting = (row: Passenger) => row.paid && !["CHECKED", "COMPLETED"].includes(row.status);
+  const waitingCount = (data?.passengers ?? []).filter(waiting).length;
+  const shown = (data?.passengers ?? []).filter((row) => (!onlyWaiting || waiting(row))).filter((row) => !term || [String(row.order), row.name, row.phone, row.seat, row.reference, row.boarding, row.from, row.to].some((value) => value.toLowerCase().includes(term)));
 
   return (
     <div className="grid min-w-0 gap-4 manifest">
@@ -102,6 +106,7 @@ export function ManifestPanel() {
           <section className="card min-w-0">
             <SectionHeading eyebrow={`${data.passengers.length} passager(s) · n° = ordre de réservation`} title="Liste des passagers" />
             <input className="field mb-3 print:hidden" type="search" placeholder="Rechercher : nom, téléphone, siège, lieu" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <label className="mb-3 flex items-center gap-2 text-sm print:hidden"><input type="checkbox" checked={onlyWaiting} onChange={(e) => setOnlyWaiting(e.target.checked)} />Seulement les billets pas encore contrôlés ({waitingCount})</label>
             {shown.length === 0 ? <p className="text-sm text-slate-500">Aucun passager{term ? " pour cette recherche" : ""}.</p> : (
               <ul className="grid gap-2">
                 {shown.map((row) => (

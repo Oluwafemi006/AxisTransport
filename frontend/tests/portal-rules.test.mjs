@@ -401,6 +401,8 @@ test("colis au guichet : champs, villes distinctes, 1 à 3 photos", async () => 
   // Excédent de bagage : pas de destinataire, mais le prix reste obligatoire.
   const excess = { ...ok, recipient_name: "", recipient_phone: "" };
   assert.equal(rules.parcelFormError(excess, 1, true), null);
+  assert.equal(rules.parcelFormError(excess, 0, true), null);
+  assert.match(rules.parcelFormError(ok, 0), /photos/);
   assert.match(rules.parcelFormError({ ...excess, amount: "" }, 1, true), /prix/);
   assert.match(rules.parcelFormError(excess, 1), /destinataire/);
   for (const amount of ["", "0", "-5", "abc", "1,5"]) assert.match(rules.parcelFormError({ ...ok, amount }, 1), /prix du colis/, amount);

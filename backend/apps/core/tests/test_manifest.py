@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from apps.core.models import AgencyProfile, PaymentMethod, Ticket, User
+from apps.core.models import AgencyProfile, PaymentMethod, Ticket, Trip, User
 
 from .factories import build_operational_context
 
@@ -56,6 +56,13 @@ class ManifestTests(APITestCase):
         self.assertIn(self.trip.pk, [row["id"] for row in rows])
         self.assertEqual(self.client.get(MANIFEST, {"trip": "abc"}).status_code, 400)
         self.assertEqual(self.client.get(MANIFEST, {"trip": 999999}).status_code, 400)
+
+    def test_recent_past_departures_stay_open(self):
+        for days, code in ((14, 200), (15, 400)):
+            moment = timezone.now() - timedelta(days=days)
+            Trip.objects.filter(pk=self.trip.pk).update(departure_at=moment)
+            self.assertEqual(self.client.get(MANIFEST, {"trip": self.trip.pk}).status_code, code, days)
+            self.assertEqual(self.trip.pk in [row["id"] for row in self.client.get(MANIFEST).json()], code == 200)
 
     def test_manifest_number_follows_booking_order_not_seat(self):
         """N° 1 = premier client qui a réservé, quel que soit son siège ; le siège suit (modèle papier d'Eddy, 04/12/2026)."""

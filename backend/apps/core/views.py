@@ -378,11 +378,18 @@ class MeView(APIView):
 
     PROFILE_FIELDS = {"first_name": "prénom", "last_name": "nom", "phone": "téléphone", "email": "e-mail"}
 
+    # Personnel : prénom et nom seulement (décision d'Eddy, 19/12/2026). Téléphone et e-mail servent au compte : admin.
+    STAFF_PROFILE_FIELDS = {"first_name", "last_name"}
+
     def patch(self, request):
-        """Le client corrige lui-même son prénom, son nom, son téléphone ou son e-mail ; chaque changement est journalisé."""
+        """
+        Le client corrige son prénom, son nom, son téléphone ou son e-mail ; un membre de l'agence, son prénom et
+        son nom. Chaque changement est journalisé.
+        """
         user = request.user
-        if user.role != User.Role.CLIENT:
-            raise PermissionDenied("Vos informations se modifient par un administrateur.")
+        staff = user.role != User.Role.CLIENT
+        if staff and set(request.data) - self.STAFF_PROFILE_FIELDS:
+            raise PermissionDenied("Le téléphone et l'e-mail se modifient par un administrateur.")
         if not request.data or set(request.data) - set(self.PROFILE_FIELDS):
             raise ValidationError({"detail": "Seuls le prénom, le nom, le téléphone et l'e-mail peuvent être modifiés ici."})
         data = {key: str(request.data.get(key) or "").strip() for key in request.data}
@@ -413,7 +420,7 @@ class MeView(APIView):
         changed = [label for key, label in self.PROFILE_FIELDS.items() if before[key] != getattr(user, key)]
         if changed:
             AccountChange.objects.create(
-                target=user, actor=user, action=AccountChange.Action.UPDATED, detail=f"par le client : {', '.join(changed)}",
+                target=user, actor=user, action=AccountChange.Action.UPDATED, detail=f"par {'le membre lui-même' if staff else 'le client'} : {', '.join(changed)}",
             )
         return Response(UserSerializer(user).data)
 
@@ -2269,10 +2276,11 @@ class ParcelViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         # Le client ne crée jamais de colis : l'agence (guichet ou admin) l'enregistre.
-        if self.action in {"create", "update", "partial_update", "destroy", "transition", "counter_search", "counter_step"}:
+        if self.action in {"create", "update", "partial_update", "destroy", "transition", "counter_step"}:
             return [IsCounterOrAdmin()]
         # Encaissement et ticket : personnel (agence ou embarquement) seulement, jamais le client.
-        if self.action in {"pay", "verify", "parcel_receipt"}:
+        # Recherche : tout le personnel (décision d'Eddy, 18/12/2026) ; noter une étape reste au guichet et à l'admin.
+        if self.action in {"pay", "verify", "parcel_receipt", "counter_search"}:
             return [IsOperationsStaff()]
         return [IsClientCounterOrAdmin()]
 
@@ -3101,13 +3109,11 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=["post"], url_path="parcel")
     def parcel(self, request):
-        """Colis enregistré par un agent, avec 1 à 3 photos obligatoires."""
+        """Colis enregistré par un agent : 1 à 3 photos, facultatives pour un excédent de bagage."""
         from . import grants as _grants
 
         _grants.require_action(request.user, "colis_enregistrer")
         photos = request.FILES.getlist("photos")
-        if not 1 <= len(photos) <= 3:
-            raise ValidationError({"photos": "Ajoutez 1 à 3 photos du colis."})
         kind = str(request.data.get("kind") or Parcel.Kind.SHIPMENT)
         if kind not in Parcel.Kind.values:
             raise ValidationError({"kind": "Type de colis inconnu."})
@@ -3115,6 +3121,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             "sender_name", "sender_phone", "recipient_name", "recipient_phone", "origin", "destination", "description"
         )}
         excess = kind == Parcel.Kind.EXCESS_BAGGAGE
+        # Photo facultative pour un excédent de bagage (décision d'Eddy, 19/12/2026), obligatoire pour un colis envoyé.
+        if len(photos) > 3 or (not photos and not excess):
+            raise ValidationError({"photos": "3 photos au plus." if excess else "Ajoutez 1 à 3 photos du colis."})
         if excess:
             # Excédent de bagage : le voyageur garde son bagage, il en est aussi le destinataire.
             data["recipient_name"], data["recipient_phone"] = data["sender_name"], data["sender_phone"]

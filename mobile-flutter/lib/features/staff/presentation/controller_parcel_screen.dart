@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
-import 'package:share_plus/share_plus.dart';
 
 import '../../sales/sale_models.dart';
 import 'parcel_camera_screen.dart';
@@ -23,6 +22,7 @@ import '../../../core/widgets/axis_header.dart';
 import '../../../core/widgets/axis_text_field.dart';
 import '../../../core/widgets/photo_slots.dart';
 import '../../../core/widgets/segmented_toggle.dart';
+import '../../../shared/parcel_link.dart';
 import '../../../shared/payment_link.dart';
 import '../../clients/clients_screen.dart';
 
@@ -111,6 +111,15 @@ class _ControllerParcelScreenState
   final _description = TextEditingController();
   // Prix fixé par la personne qui enregistre ; prérempli avec le prix de base de l'agence (/admin).
   final _price = TextEditingController();
+  // Excédent de bagage d'un voyageur : pas de destinataire, prix toujours saisi par l'agent.
+  bool _excess = false;
+
+  void _chooseKind(bool excess) => setState(() {
+    _excess = excess;
+    _recipientName.clear();
+    _recipientPhone.clear();
+    _price.text = excess || _serverFare == null ? '' : '${_serverFare!.round()}';
+  });
 
   List<Place> _locations = const [];
   int? _selectedDestinationId;
@@ -135,10 +144,13 @@ class _ControllerParcelScreenState
   void initState() {
     super.initState();
     // Client choisi dans « Clients » : expéditeur déjà rempli.
-    final client = ref.read(clientPrefillProvider.notifier).take();
+    final client = ref.read(clientPrefillProvider);
     if (client != null) {
       _senderName.text = client.name;
       _senderPhone.text = client.phone;
+      // Effacé juste après : Riverpod interdit de modifier un provider pendant la construction.
+      final prefill = ref.read(clientPrefillProvider.notifier);
+      Future.microtask(prefill.take);
     }
     if (widget.resumeParcelId != null) {
       // Reprise : pas de numéro tant que le colis n'est pas payé (le serveur ne l'envoie pas).
@@ -168,7 +180,7 @@ class _ControllerParcelScreenState
       if (!mounted) return;
       setState(() {
         _serverFare = options['parcel_base_fcfa'] as num?;
-        if (_price.text.isEmpty && _serverFare != null) {
+        if (!_excess && _price.text.isEmpty && _serverFare != null) {
           _price.text = '${_serverFare!.round()}';
         }
         _trips = trips;
@@ -283,18 +295,25 @@ class _ControllerParcelScreenState
   }
 
   void _handleSubmit() {
-    if (_photos.isEmpty || _sending) return;
+    if ((_photos.isEmpty && !_excess) || _sending) return;
     if (_senderName.text.trim().isEmpty ||
         _senderPhone.text.trim().isEmpty ||
-        _recipientName.text.trim().isEmpty ||
-        _recipientPhone.text.trim().isEmpty ||
+        (!_excess &&
+            (_recipientName.text.trim().isEmpty ||
+                _recipientPhone.text.trim().isEmpty)) ||
         _description.text.trim().isEmpty) {
       setState(() {
-        _formError = 'Veuillez renseigner l’expéditeur, le destinataire et la description du colis.';
+        _formError = _excess
+            ? 'Veuillez renseigner le voyageur et la description du bagage.'
+            : 'Veuillez renseigner l’expéditeur, le destinataire et la description du colis.';
       });
       return;
     }
     final price = _price.text.replaceAll(RegExp(r'\s'), '');
+    if (_excess && price.isEmpty) {
+      setState(() => _formError = 'Saisissez le prix de l’excédent de bagage.');
+      return;
+    }
     if (price.isNotEmpty && (int.tryParse(price) ?? 0) <= 0) {
       setState(
         () => _formError =
@@ -350,7 +369,7 @@ class _ControllerParcelScreenState
       builder: (context) => AlertDialog(
         title: const Text('Confirmer le colis'),
         content: Text(
-          'Colis ${_nameOf(_originId)} → ${_nameOf(_selectedDestinationId)}$when (bus ${trip.label}).\n$payment',
+          '${_excess ? 'Excédent de bagage' : 'Colis'} ${_nameOf(_originId)} → ${_nameOf(_selectedDestinationId)}$when (bus ${trip.label}).\n$payment',
         ),
         actions: [
           TextButton(
@@ -382,6 +401,7 @@ class _ControllerParcelScreenState
           'sender_phone': _senderPhone.text.trim(),
           'recipient_name': _recipientName.text.trim(),
           'recipient_phone': _recipientPhone.text.trim(),
+          'kind': _excess ? 'EXCESS_BAGGAGE' : 'SHIPMENT',
           'trip': trip.id,
           'origin': _originId,
           'destination': _selectedDestinationId,
@@ -624,6 +644,7 @@ class _ControllerParcelScreenState
       _parcelPaid = false;
       _checkoutUrl = null;
       _paymentError = null;
+      _excess = false;
       _photos.clear();
       for (final field in [
         _senderName,
@@ -694,14 +715,9 @@ class _ControllerParcelScreenState
                     if (showCode)
                       AxisButton(
                         key: const Key('parcel-share'),
-                        label: 'Partager le numéro',
+                        label: 'Partager le colis',
                         textColor: AxisButtonTextColor.ink,
-                        onPressed: () => SharePlus.instance.share(
-                          ShareParams(
-                            text:
-                                'AXIS Transport : suivez votre colis avec le numéro $code',
-                          ),
-                        ),
+                        onPressed: () => shareParcel(code),
                       ),
                     const SizedBox(height: AxisSpacing.sm),
                     AxisButton(
@@ -772,14 +788,26 @@ class _ControllerParcelScreenState
                   const SizedBox(height: AxisSpacing.md),
                 ],
 
-                // 1. Photos obligatoires (1 à 3)
+                SegmentedToggle<bool>(
+                  options: const [
+                    SegmentOption(value: false, label: 'Colis envoyé'),
+                    SegmentOption(value: true, label: 'Excédent de bagage'),
+                  ],
+                  selectedValue: _excess,
+                  onChanged: _chooseKind,
+                ),
+                const SizedBox(height: AxisSpacing.md),
+
+                // 1. Photos : 1 à 3, facultatives pour un excédent de bagage
                 PhotoSlots(
                   photos: _photos,
                   maxPhotos: 3,
                   onAdd: _handleAddPhoto,
                   onRemove: _handleRemovePhoto,
                 ),
-                if (!hasPhoto) ...[
+                if (_excess)
+                  const Text('Photo facultative pour un excédent de bagage.')
+                else if (!hasPhoto) ...[
                   const SizedBox(height: AxisSpacing.sm),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -816,7 +844,7 @@ class _ControllerParcelScreenState
 
                 // 2. Expéditeur
                 Text(
-                  'EXPÉDITEUR',
+                  _excess ? 'VOYAGEUR' : 'EXPÉDITEUR',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: axis.textSecondary,
                     letterSpacing: 0.7,
@@ -836,7 +864,7 @@ class _ControllerParcelScreenState
                       Expanded(
                         child: AxisTextField(
                           label: 'Nom complet *',
-                          hintText: 'Nom expéditeur',
+                          hintText: _excess ? 'Nom du voyageur' : 'Nom expéditeur',
                           controller: _senderName,
                         ),
                       ),
@@ -856,6 +884,7 @@ class _ControllerParcelScreenState
                 const SizedBox(height: AxisSpacing.md),
 
                 // 3. Destinataire
+                if (!_excess) ...[
                 Text(
                   'DESTINATAIRE',
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -895,6 +924,7 @@ class _ControllerParcelScreenState
                 ),
 
                 const SizedBox(height: AxisSpacing.md),
+                ],
 
                 // 4. Destination & contenu
                 Text(
@@ -1014,7 +1044,7 @@ class _ControllerParcelScreenState
                       const SizedBox(height: AxisSpacing.sm),
                       AxisTextField(
                         key: const Key('parcel-price'),
-                        label: 'Prix du colis (FCFA)',
+                        label: _excess ? 'Prix de l’excédent (FCFA) *' : 'Prix du colis (FCFA)',
                         hintText: 'Ex. 1500',
                         controller: _price,
                         keyboardType: TextInputType.number,
@@ -1084,7 +1114,9 @@ class _ControllerParcelScreenState
                 key: const Key('parcel-submit'),
                 label: submitLabel,
                 textColor: AxisButtonTextColor.ink,
-                onPressed: hasPhoto && !_sending ? _handleSubmit : null,
+                onPressed: (hasPhoto || _excess) && !_sending
+                    ? _handleSubmit
+                    : null,
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/session.dart';
+import '../../shared/parcel_link.dart';
 
 /// Client choisi dans « Clients » : nom et numéro remplissent la vente suivante, puis s'effacent.
 class ClientPrefill extends Notifier<({String name, String phone})?> {
@@ -204,8 +205,14 @@ class ClientFileScreen extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('${p['route']}'),
-                  subtitle: Text('Pour ${p['recipient_name']} · ${p['tracking_number']}'),
-                  trailing: Text('${p['status_display']}'),
+                  subtitle: Text(
+                    '${p['tracking_number']} · ${p['status_display']}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Partager le colis',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => shareParcel('${p['tracking_number']}'),
+                  ),
                 ),
             ],
           );

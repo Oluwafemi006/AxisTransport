@@ -649,6 +649,14 @@ footer {
     color: var(--mute);
   }
 
+  /* Nom cliquable : ouvre « Modifier mon nom ». */
+  .staff-user > button {
+    display: block;
+    margin-left: auto;
+    padding: 4px 0;
+    text-align: right;
+  }
+
   .staff-user b {
     display: block;
     font-size: 14px;

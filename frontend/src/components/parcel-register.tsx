@@ -201,7 +201,7 @@ export function ParcelRegister() {
                   </div>
                 ))}
               </div>
-            ) : <span className="mt-1 block text-xs text-slate-500">Prenez ou choisissez au moins une photo.</span>}
+            ) : <span className="mt-1 block text-xs text-slate-500">{excess ? "Photo facultative pour un excédent de bagage." : "Prenez ou choisissez au moins une photo."}</span>}
           </div>
           {field("sender_name", excess ? "Nom du voyageur" : "Nom de l’expéditeur")}
           {field("sender_phone", excess ? "Téléphone du voyageur" : "Téléphone de l’expéditeur", "tel")}

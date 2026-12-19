@@ -17,15 +17,20 @@ from .sales_rules import controller_seat_ids, ordinary_remaining
 # Billets qui occupent une place : payés, émis, contrôlés, voyage terminé, ou réservés en attente de paiement.
 ON_BOARD = (Ticket.Status.HELD, Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED)
 UPCOMING_DAYS = 14
+# Voyages récents : retrouver un billet resté non contrôlé (demande d'un contrôleur, 19/12/2026).
+PAST_DAYS = 14
 
 
 def manifest_trips():
-    """Départs du jour (même partis) et des 14 jours suivants, non annulés."""
+    """Départs non annulés des 14 jours passés, du jour et des 14 jours suivants."""
     today = timezone.localdate()
     return (
         Trip.objects.select_related("route__origin", "route__destination", "vehicle")
         .exclude(status=Trip.Status.CANCELLED)
-        .filter(departure_at__date__gte=today, departure_at__date__lte=today + timedelta(days=UPCOMING_DAYS))
+        .filter(
+            departure_at__date__gte=today - timedelta(days=PAST_DAYS),
+            departure_at__date__lte=today + timedelta(days=UPCOMING_DAYS),
+        )
         .order_by("departure_at")
     )
 
@@ -129,5 +134,5 @@ class StaffManifestView(APIView):
             raise ValidationError({"trip": "Départ inconnu."})
         trip = manifest_trips().filter(pk=trip_id).first()
         if trip is None:
-            raise ValidationError({"trip": "Départ inconnu ou hors des 14 prochains jours."})
+            raise ValidationError({"trip": "Départ inconnu ou trop éloigné : le manifeste couvre 14 jours avant et après aujourd'hui."})
         return Response(build_manifest(trip))

@@ -5,6 +5,7 @@ import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, u
 import { usePathname } from "next/navigation";
 import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { Brand } from "./brand";
+import { StaffName } from "./staff-name";
 import { actionErrorText, staffSpaceHome } from "@/lib/portal-rules";
 import type { User } from "@/lib/types";
 
@@ -141,10 +142,7 @@ export function StaffShell<Key extends string>({ user, tabs, current, onTab, chi
           <StaffBrand />
           <div className="sp" />
           {user && (
-            <p className="staff-user">
-              <b>{[user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}</b>
-              {user.role_display}
-            </p>
+            <StaffName user={user} />
           )}
           <button className="btn s staff-logout" onClick={logout}>Déconnexion</button>
         </div>

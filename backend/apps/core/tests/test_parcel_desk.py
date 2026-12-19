@@ -53,11 +53,12 @@ class ParcelDeskTests(APITestCase):
             row = self.find(self.parcel.tracking_number).data[0]
             self.assertEqual((row["state_label"], row["action"]), (label, None))
 
-    def test_only_counter_and_admin(self):
-        for user, code in ((self.ctx["client"], 403), (self.ctx["controller"], 403), (self.ctx["admin"], 200)):
+    def test_staff_search_but_only_counter_and_admin_note_steps(self):
+        # Le contrôleur retrouve un colis (décision du 18/12/2026) mais ne note pas les étapes du guichet.
+        for user, code in ((self.ctx["client"], 403), (self.ctx["controller"], 200), (self.ctx["admin"], 200)):
             self.client.force_authenticate(user)
             self.assertEqual(self.find("destinataire").status_code, code)
-            if code == 403:
+            if user != self.ctx["admin"]:
                 self.assertIn(self.step("load", trip=self.trip.pk).status_code, (403, 404))
         self.client.force_authenticate(None)
         self.assertEqual(self.find("destinataire").status_code, 401)

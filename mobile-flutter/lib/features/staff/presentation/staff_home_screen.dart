@@ -11,6 +11,7 @@ import '../../../core/widgets/route_stops_bar.dart';
 import '../../../core/widgets/skeleton_box.dart';
 import '../../sales/sale_models.dart';
 import '../../../core/models.dart';
+import '../../../shared/parcel_link.dart';
 
 /// Incrémenté après une vente ou un scan : l'accueil recharge alors ses compteurs.
 class StaffActivity extends Notifier<int> {
@@ -493,6 +494,13 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                   ),
                   const SizedBox(height: AxisSpacing.sm),
                   _SecondaryActionTile(
+                    icon: Icons.manage_search,
+                    title: 'Rechercher un colis',
+                    subtitle: 'Par code, téléphone ou nom ; partager son suivi',
+                    onTap: () => context.push('/staff/recherche-colis'),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
                     icon: Icons.transfer_within_a_station,
                     title: 'Montées à confirmer',
                     subtitle: 'Places réservées en cours de ligne',
@@ -682,6 +690,12 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                           title: Text('${parcel['tracking_number']}'),
                           subtitle: Text(
                             '${parcel['route']} · ${parcel['status']}',
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Partager le colis',
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: () =>
+                                shareParcel('${parcel['tracking_number']}'),
                           ),
                         ),
                   ],

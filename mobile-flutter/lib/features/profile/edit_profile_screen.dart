@@ -21,7 +21,8 @@ String? profileFormError({
   return null;
 }
 
-/// « Mes informations » : le client corrige son prénom, son nom, son téléphone et son e-mail.
+/// « Mes informations » : le client corrige son prénom, son nom, son téléphone et son e-mail ;
+/// un membre de l'agence, son prénom et son nom (le reste se modifie par l'administrateur).
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -63,7 +64,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   Future<void> _save() async {
     if (_saving) return;
     final hadFirstName = (ref.read(sessionProvider).user?.firstName ?? '').isNotEmpty;
-    final error = profileFormError(
+    final staff = ref.read(sessionProvider).user?.isStaff ?? false;
+    final error = staff ? null : profileFormError(
       firstName: _firstName.text,
       phone: _phone.text,
       email: _email.text,
@@ -79,15 +81,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     });
     try {
       await ref.read(apiClientProvider).updateProfile({
-        if (hadFirstName || _firstName.text.trim().isNotEmpty) 'first_name': _firstName.text.trim(),
+        if (staff || hadFirstName || _firstName.text.trim().isNotEmpty) 'first_name': _firstName.text.trim(),
         'last_name': _lastName.text.trim(),
-        'phone': _phone.text.trim(),
-        'email': _email.text.trim(),
+        if (!staff) 'phone': _phone.text.trim(),
+        if (!staff) 'email': _email.text.trim(),
       });
       await ref.read(sessionProvider.notifier).restore();
       if (!mounted) return;
       final user = ref.read(sessionProvider).user;
-      if (user != null && user.email.isNotEmpty && !user.emailVerified) {
+      if (!staff && user != null && user.email.isNotEmpty && !user.emailVerified) {
         // Nouvel e-mail : on reste sur l'écran pour saisir le code.
         await _askCode();
         return;
@@ -138,6 +140,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           TextField(key: const Key('profile-first-name'), controller: _firstName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Prénom')),
           const SizedBox(height: 12),
           TextField(key: const Key('profile-last-name'), controller: _lastName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nom')),
+          if (!(user?.isStaff ?? false)) ...[
           const SizedBox(height: 12),
           TextField(key: const Key('profile-phone'), controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone')),
           const SizedBox(height: 12),
@@ -154,6 +157,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 onPressed: _saving ? null : _askCode,
                 child: const Text('Recevoir un code de vérification'),
               ),
+          ],
           ],
           if (_codeSent && !(user?.emailVerified ?? false)) ...[
             const SizedBox(height: 8),

@@ -708,6 +708,14 @@ class ApiClient {
     return _request<List<dynamic>>('/staff/sales/today/$query', auth: true);
   }
 
+  /// Colis retrouvés par code, téléphone ou nom (personnel).
+  Future<List<dynamic>> searchStaffParcels(String query) =>
+      _request<List<dynamic>>(
+        '/parcels/counter-search/',
+        queryParameters: {'q': query},
+        auth: true,
+      );
+
   Future<List<dynamic>> myParcels() {
     return _request<List<dynamic>>('/staff/sales/parcels/', auth: true);
   }

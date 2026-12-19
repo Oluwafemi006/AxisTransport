@@ -525,7 +525,8 @@ export function parcelFormError(draft: ParcelDraft, photoCount: number, excess =
   if (!draft.description.trim()) return "Décrivez le colis (contenu, poids estimé).";
   const amount = draft.amount.replace(/[\s\u202f\u00a0]/g, "");
   if (!/^\d+$/.test(amount) || Number(amount) <= 0) return "Indiquez le prix du colis : un nombre entier de francs CFA, supérieur à zéro.";
-  if (photoCount < 1 || photoCount > 3) return "Ajoutez 1 à 3 photos du colis.";
+  // Photo facultative pour un excédent de bagage, obligatoire pour un colis envoyé.
+  if ((photoCount < 1 && !excess) || photoCount > 3) return excess ? "3 photos au plus." : "Ajoutez 1 à 3 photos du colis.";
   return null;
 }
 

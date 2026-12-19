@@ -6,6 +6,7 @@ import type { ReportState } from "@/lib/types";
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { DaySummaryCard, SoldToday } from "./sold-today";
 import { ClientsPanel } from "./clients";
+import { ParcelSearch } from "./parcel-desk";
 import { BoardingsToConfirm } from "./boardings";
 import { ControllerTrip } from "./controller-trip";
 import { ManifestPanel } from "./manifest";
@@ -27,7 +28,7 @@ import type { Seat, Ticket, Trip, User } from "@/lib/types";
 
 type ScanResult = { ticket: Ticket; control_id: number };
 
-const CONTROLLER_PAGES = ["clients", "vente", "colis", "manifeste", "controle", "trajet", "montees", "jour"] as const;
+const CONTROLLER_PAGES = ["recherche-colis", "clients", "vente", "colis", "manifeste", "controle", "trajet", "montees", "jour"] as const;
 type ControllerPage = (typeof CONTROLLER_PAGES)[number];
 
 // Accueil du contrôleur : vendre un billet ou enregistrer un colis ; contrôler un billet en troisième.
@@ -50,6 +51,7 @@ function ControllerPages({ page, go, canAdmin = false }: { page: ControllerPage 
           { key: "clients", main: true, title: "Clients", text: "Retrouver un ancien client par nom ou numéro, lui vendre un billet.", icon: <TicketIcon size={30} />, onOpen: () => go("clients") },
           { key: "vente", main: true, title: "Vendre un billet", text: "Départ, arrivée, date, passager, paiement.", icon: <TicketIcon size={30} />, onOpen: () => go("vente") },
           { key: "colis", main: true, title: "Enregistrer un colis", text: "Photo, expéditeur, destinataire, prix, paiement.", icon: <PackageIcon size={30} />, onOpen: () => go("colis") },
+          { key: "recherche-colis", title: "Rechercher un colis", text: "Où en est un colis ; partager son lien.", icon: <PackageIcon />, onOpen: () => go("recherche-colis") },
           { key: "manifeste", title: "Manifeste", text: "Passagers du départ, montées, places libres par tronçon.", icon: <BusIcon />, onOpen: () => go("manifeste") },
           { key: "controle", title: "Contrôler un billet", text: "Scanner le QR code ou saisir la référence.", icon: <CheckCircleIcon />, onOpen: () => go("controle") },
           { key: "trajet", title: "Trajet en cours", text: "Arrêts du bus, confirmer une arrivée.", icon: <BusIcon />, onOpen: () => go("trajet") },
@@ -64,6 +66,7 @@ function ControllerPages({ page, go, canAdmin = false }: { page: ControllerPage 
   return (
     <>
       <StaffBack onBack={() => go("")} />
+      {page === "recherche-colis" && <><StaffTitle eyebrow="Contrôleur" title="Rechercher un colis" /><ParcelSearch canStep={false} /></>}
       {page === "clients" && <ClientsPanel onSell={() => go("vente")} onParcel={() => go("colis")} />}
       {page === "vente" && <><StaffTitle eyebrow="Contrôleur" title="Vendre un billet" /><CounterPanel onChanged={async () => undefined} space="controleur" onHome={() => go("")} /></>}
       {page === "colis" && <ParcelRegister />}
