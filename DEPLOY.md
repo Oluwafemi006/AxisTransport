@@ -767,7 +767,7 @@ Le fichier est `mobile-flutter/build/app/outputs/bundle/release/app-release.aab`
 
 **Avant toute publication**, deux points non traités :
 - Les deux apps autorisent encore le HTTP non chiffré (`android:usesCleartextTraffic="true"` dans `android/app/src/main/AndroidManifest.xml` de `mobile-flutter` et de `mobile-staff`). À passer à `false` : c'est une modification du code, non faite.
-- Les APK release sont signés avec la clé de débogage (`signingConfig = signingConfigs.getByName("debug")`). Une publication demande une vraie clé de signature.
+- Les APK release prennent la clé de publication si `android/key.properties` existe sur le poste, sinon la clé de débogage : vérifier la signature avec `apksigner verify --print-certs` avant tout envoi.
 
 Pour un essai sur la variante A seulement : `--dart-define=AXIS_API_URL=http://<IP>/api/v1` (fonctionne parce que le HTTP non chiffré est encore autorisé).
 
