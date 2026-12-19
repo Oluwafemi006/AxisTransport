@@ -12,7 +12,18 @@ class SoldTicket {
     required this.soldByName,
     required this.publicUrl,
     this.whatsappNumber = '',
+    this.id = 0,
+    this.payment = '',
+    this.canVoid = false,
   });
+
+  final int id;
+
+  /// Moyen de paiement réellement encaissé (« Espèces », Mobile Money…) ; vide si un ancien serveur ne l'envoie pas.
+  final String payment;
+
+  /// Vente par erreur encore annulable par cet agent (le serveur redécide).
+  final bool canVoid;
 
   factory SoldTicket.fromJson(Map<String, dynamic> json) => SoldTicket(
     reference: json['reference'] as String? ?? '',
@@ -26,6 +37,9 @@ class SoldTicket {
     soldByName: json['sold_by_name'] as String? ?? '',
     publicUrl: json['public_url'] as String? ?? '',
     whatsappNumber: json['whatsapp_number'] as String? ?? '',
+    id: json['id'] as int? ?? 0,
+    payment: json['payment'] as String? ?? '',
+    canVoid: json['can_void'] as bool? ?? false,
   );
 
   final String reference;

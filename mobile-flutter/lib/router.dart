@@ -10,8 +10,10 @@ import 'features/auth/forced_password_screen.dart';
 import 'features/profile/account_screen.dart';
 import 'features/auth/register_screen.dart';
 import 'features/bookings/presentation/booking_review_screen.dart';
+import 'features/clients/clients_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/parcels/parcels_screen.dart';
+import 'features/parcels/staff_parcel_search_screen.dart';
 import 'features/passengers/presentation/passengers_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/rentals/rentals_screen.dart';
@@ -25,6 +27,7 @@ import 'features/seats/presentation/seat_selection_screen.dart';
 import 'features/staff/presentation/boardings_screen.dart';
 import 'features/staff/presentation/controller_parcel_screen.dart';
 import 'features/staff/presentation/controller_scanner_screen.dart';
+import 'features/staff/presentation/manifest_screen.dart';
 import 'features/staff/presentation/staff_home_screen.dart';
 import 'features/staff/presentation/staff_profile_screen.dart';
 import 'features/tickets/ticket_screen.dart';
@@ -112,7 +115,6 @@ String? globalRoleRedirect(BuildContext context, GoRouterState state) {
         loc.startsWith('/colis') ||
         loc.startsWith('/location') ||
         loc.startsWith('/profil') ||
-        loc == '/mon-profil' ||
         loc == '/supprimer-compte';
     if (isClientExclusiveTarget) {
       return '/staff';
@@ -329,6 +331,21 @@ GoRouter buildAxisRouter() => GoRouter(
                   parentNavigatorKey: _rootNavigatorKey,
                   path: 'montees',
                   builder: (context, state) => const BoardingsScreen(),
+                ),
+                GoRoute(
+                  parentNavigatorKey: _rootNavigatorKey,
+                  path: 'clients',
+                  builder: (context, state) => const ClientsScreen(),
+                ),
+                GoRoute(
+                  parentNavigatorKey: _rootNavigatorKey,
+                  path: 'manifeste',
+                  builder: (context, state) => const ManifestScreen(),
+                ),
+                GoRoute(
+                  parentNavigatorKey: _rootNavigatorKey,
+                  path: 'recherche-colis',
+                  builder: (context, state) => const StaffParcelSearchScreen(),
                 ),
                 GoRoute(
                   parentNavigatorKey: _rootNavigatorKey,

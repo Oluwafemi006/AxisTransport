@@ -405,7 +405,11 @@ class Seat {
     this.allowedPassengerTypes = const [],
     this.row,
     this.column,
+    this.agencyReserved = false,
   });
+
+  /// Place de devant encore libre, vendue seulement par l'agence (signalée au personnel par le serveur).
+  final bool agencyReserved;
 
   final int id;
   final String number;
@@ -425,6 +429,7 @@ class Seat {
       number: json['number'] as String? ?? '',
       status: json['status'] as String? ?? 'AVAILABLE',
       allowedPassengerTypes: allowed.map((item) => item.toString()).toList(),
+      agencyReserved: json['agency_reserved'] as bool? ?? false,
       row: json['row'] as int?,
       column: json['column'] as int?,
     );

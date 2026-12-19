@@ -186,7 +186,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                   children: [
                     for (final seat in trip.controllerSeats)
                       ChoiceChip(
-                        label: Text('Place d’imprévu ${seat.number}'),
+                        label: Text('Place de l’agence ${seat.number}'),
                         selected: _seat == seat.id,
                         onSelected: (on) => setState(() => _seat = on ? seat.id : null),
                       ),

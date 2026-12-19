@@ -288,7 +288,7 @@ L'application « Axis Transport » (`mobile-flutter`, identifiant Android `com.a
 | Point | État |
 |---|---|
 | HTTP non chiffré autorisé (`android:usesCleartextTraffic="true"` dans `mobile-flutter/android/app/src/main/AndroidManifest.xml`) | À passer à `false` une fois l'API en HTTPS |
-| Signature avec la clé de débogage (`signingConfig = signingConfigs.getByName("debug")` dans `mobile-flutter/android/app/build.gradle.kts`) | Une vraie clé de signature est nécessaire |
+| Signature : `android/app/build.gradle.kts` prend la clé de publication si `android/key.properties` existe sur le poste (cas du poste d'Eddy : APK 1.0.13 signé « Axis Transport », vérifié avec `apksigner` le 19/12/2026), sinon la clé de débogage | Vérifier la signature avant d'envoyer un fichier ; sauvegarder la clé hors du dépôt |
 | Permission caméra déclarée pour tous les utilisateurs | Demandée seulement à l'ouverture du scanner (personnel) ; visible sur la fiche Play Store |
 
 ## 2 sexies. PWA par espace et paiement dans la page (lot cc/pwa-par-role)

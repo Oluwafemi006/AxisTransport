@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/session.dart';
+import '../staff/presentation/controller_parcel_screen.dart' show compressParcelPhotos;
+import '../staff/presentation/parcel_camera_screen.dart';
 
 /// Contrôle local avant envoi ; le serveur revérifie tout. Le prénom ne peut pas être effacé une fois saisi,
 /// mais un compte créé avec le seul téléphone peut l'ajouter plus tard.
@@ -103,6 +106,30 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
+  /// Photo du personnel : prise avec l'appareil, réduite avant l'envoi, ou retirée.
+  Future<void> _changePhoto({required bool remove}) async {
+    List<int>? photo;
+    if (!remove) {
+      final taken = await Navigator.of(context, rootNavigator: true).push<List<int>>(
+        MaterialPageRoute(builder: (_) => const ParcelCameraScreen()),
+      );
+      if (taken == null || !mounted) return;
+      setState(() => _saving = true);
+      photo = (await compute(compressParcelPhotos, [taken])).firstOrNull;
+      if (photo == null) return;
+    }
+    if (!mounted) return;
+    setState(() { _saving = true; _error = null; });
+    try {
+      await ref.read(apiClientProvider).updateStaffPhoto(photo);
+      await ref.read(sessionProvider.notifier).restore();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   // Message du serveur : « Code envoyé à … » ou la raison exacte s'il n'est pas parti.
   Future<void> _askCode() async {
     setState(() => _saving = true);
@@ -137,6 +164,36 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          if (user?.isStaff ?? false) ...[
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  foregroundImage: user!.photoUrl.isEmpty ? null : NetworkImage(user.photoUrl),
+                  child: const Icon(Icons.person_outline),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    children: [
+                      TextButton(
+                        key: const Key('profile-photo'),
+                        onPressed: _saving ? null : () => _changePhoto(remove: false),
+                        child: Text(user.photoUrl.isEmpty ? 'Prendre une photo' : 'Changer la photo'),
+                      ),
+                      if (user.photoUrl.isNotEmpty)
+                        TextButton(
+                          key: const Key('profile-photo-remove'),
+                          onPressed: _saving ? null : () => _changePhoto(remove: true),
+                          child: const Text('Retirer'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(key: const Key('profile-first-name'), controller: _firstName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Prénom')),
           const SizedBox(height: 12),
           TextField(key: const Key('profile-last-name'), controller: _lastName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nom')),

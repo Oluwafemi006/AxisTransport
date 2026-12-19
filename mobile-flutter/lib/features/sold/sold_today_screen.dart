@@ -12,6 +12,8 @@ import '../../core/theme/axis_spacing.dart';
 import '../../core/theme/axis_tokens.dart';
 import '../../core/widgets/axis_button.dart';
 import '../../core/widgets/axis_header.dart';
+import '../../core/api_client.dart' show ApiException;
+import '../staff/presentation/staff_home_screen.dart' show staffActivityProvider;
 import 'sold_ticket.dart';
 
 /// Jour affiché pour faire le point (null = aujourd'hui). Le serveur refuse le futur.
@@ -214,7 +216,7 @@ class _SoldTodayScreenState extends ConsumerState<SoldTodayScreen> {
                               ),
                               subtitle: Text(
                                 '${ticket.route}\n${ticket.reference}\n'
-                                '${formatFcfa(ticket.amountFcfa)} · ${ticket.statusDisplay} · ${_time(ticket.soldAt)}',
+                                '${formatFcfa(ticket.amountFcfa)}${ticket.payment.isEmpty ? '' : ' · ${ticket.payment}'} · ${ticket.statusDisplay} · ${_time(ticket.soldAt)}',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: axis.textSecondary,
                                 ),
@@ -252,6 +254,60 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
   void initState() {
     super.initState();
     _remember(widget.reference);
+  }
+
+  bool _voiding = false;
+
+  /// Vente en espèces faite par erreur : motif obligatoire, place libérée, montant retiré (règles du serveur).
+  Future<void> _void(SoldTicket ticket) async {
+    final reason = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Annuler cette vente ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${ticket.passengerName}, siège ${ticket.seat}. La place sera libérée et le montant retiré de vos espèces.',
+            ),
+            TextField(
+              key: const Key('void-reason'),
+              controller: reason,
+              decoration: const InputDecoration(labelText: 'Motif'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Garder'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(reason.text.trim()),
+            child: const Text('Annuler la vente'),
+          ),
+        ],
+      ),
+    );
+    if (note == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (note.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('Indiquez le motif.')));
+      return;
+    }
+    setState(() => _voiding = true);
+    try {
+      await ref.read(apiClientProvider).voidSale(ticket.id, note);
+      ref.read(staffActivityProvider.notifier).changed();
+      ref.invalidate(soldTodayProvider);
+      messenger.showSnackBar(const SnackBar(content: Text('Vente annulée.')));
+      if (mounted) context.canPop() ? context.pop() : context.go('/vendus');
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _voiding = false);
+    }
   }
 
   Future<void> _open(Uri uri) async {
@@ -316,7 +372,7 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                     const SizedBox(height: AxisSpacing.xs),
                     Text('${ticket.route} · Siège ${ticket.seat}'),
                     Text(
-                      '${formatFcfa(ticket.amountFcfa)} · ${ticket.statusDisplay} · vendu à ${_time(ticket.soldAt)}',
+                      '${formatFcfa(ticket.amountFcfa)}${ticket.payment.isEmpty ? '' : ' · ${ticket.payment}'} · ${ticket.statusDisplay} · vendu à ${_time(ticket.soldAt)}',
                     ),
                     if (ticket.passengerPhone.isNotEmpty)
                       Text('Téléphone : ${ticket.passengerPhone}'),
@@ -372,6 +428,15 @@ class _SoldTicketScreenState extends ConsumerState<SoldTicketScreen> {
                           'Adresse du site : à renseigner sur le serveur (lien du billet indisponible).',
                         ),
                       ),
+                    if (ticket.canVoid) ...[
+                      const SizedBox(height: AxisSpacing.lg),
+                      AxisButton(
+                        key: const Key('sold-void'),
+                        label: _voiding ? 'Annulation…' : 'Annuler (vente par erreur)',
+                        variant: AxisButtonVariant.outline,
+                        onPressed: _voiding ? null : () => _void(ticket),
+                      ),
+                    ],
                   ],
                 );
               },

@@ -25,6 +25,12 @@ class ClientPrefill extends Notifier<({String name, String phone})?> {
 final clientPrefillProvider =
     NotifierProvider<ClientPrefill, ({String name, String phone})?>(ClientPrefill.new);
 
+/// Même principe pour un colis. À part : l'écran de vente, gardé en mémoire, prendrait sinon ce client.
+final parcelPrefillProvider =
+    NotifierProvider<ClientPrefill, ({String name, String phone})?>(
+      ClientPrefill.new,
+    );
+
 /// « 0197022606 » → « 01 97 02 26 06 ».
 String spacedPhone(String phone) =>
     phone.replaceAllMapped(RegExp(r'(\d{2})(?=\d)'), (m) => '${m[1]} ');
@@ -179,7 +185,7 @@ class ClientFileScreen extends ConsumerWidget {
                 icon: const Icon(Icons.inventory_2_outlined),
                 label: const Text('Enregistrer un colis'),
                 onPressed: () {
-                  ref.read(clientPrefillProvider.notifier).choose(name, phone);
+                  ref.read(parcelPrefillProvider.notifier).choose(name, phone);
                   final router = GoRouter.of(context);
                   Navigator.of(context).popUntil((route) => route.isFirst);
                   router.push('/staff/colis');

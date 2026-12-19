@@ -708,6 +708,25 @@ class ApiClient {
     return _request<List<dynamic>>('/staff/sales/today/$query', auth: true);
   }
 
+  /// Vente en espèces faite par erreur : annulée avec un motif, dans le délai du serveur.
+  Future<void> voidSale(int ticketId, String note) => _request<dynamic>(
+    '/staff/sales/void/',
+    data: {'ticket': ticketId, 'note': note},
+    auth: true,
+  );
+
+  /// Photo de profil du personnel ; `null` la retire.
+  Future<void> updateStaffPhoto(List<int>? photo) => _request<dynamic>(
+    '/auth/me/photo/',
+    method: photo == null ? 'DELETE' : 'POST',
+    data: photo == null
+        ? null
+        : FormData.fromMap({
+            'photo': MultipartFile.fromBytes(photo, filename: 'profil.jpg'),
+          }),
+    auth: true,
+  );
+
   /// Départs du manifeste : 14 jours passés, aujourd'hui et 14 jours à venir.
   Future<List<dynamic>> manifestTrips() =>
       _request<List<dynamic>>('/staff/manifest/', auth: true);

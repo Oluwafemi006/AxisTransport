@@ -551,13 +551,17 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
                           : axis.surfaceSoft,
                       borderRadius: BorderRadius.circular(AxisRadius.md),
                       border: Border.all(
-                        color: selected ? axis.ink : axis.border,
+                        color: selected || (available && item.agencyReserved)
+                            ? axis.ink
+                            : axis.border,
                         width: selected ? 1.5 : 1,
                       ),
                     ),
                     child: Text(
                       available
-                          ? item.number
+                          ? (item.agencyReserved
+                                ? '${item.number} · Agence'
+                                : item.number)
                           : item.status == 'HELD'
                           ? '${item.number} · Retenu'
                           : '${item.number} · Occupé',
@@ -715,7 +719,7 @@ class _SellTicketScreenState extends ConsumerState<SellTicketScreen>
     String dayLabel(SaleTrip row) {
       final at = row.departureAt;
       if (at == null) return 'Date inconnue';
-      return '${row.departed ? 'Déjà parti · ' : ''}${formatBeninDateTime(at)} · ${row.availableSeats} pl.';
+      return '${row.departed ? 'Déjà parti · ' : ''}${formatBeninDateTime(at)} · ${row.availableSeats > 0 ? '${row.availableSeats} pl.' : 'places de l’agence ou libérées en route'}';
     }
 
     return [

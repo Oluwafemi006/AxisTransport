@@ -144,7 +144,7 @@ void main() {
     );
     addTearDown(container.dispose);
     container
-        .read(clientPrefillProvider.notifier)
+        .read(parcelPrefillProvider.notifier)
         .choose('TEST Koffi', '0190000000');
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -158,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('TEST Koffi'), findsOneWidget);
     expect(find.text('0190000000'), findsOneWidget);
-    expect(container.read(clientPrefillProvider), isNull);
+    expect(container.read(parcelPrefillProvider), isNull);
   });
 
   testWidgets('Recherche : seul un colis payé se partage', (tester) async {

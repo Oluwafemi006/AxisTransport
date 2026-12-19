@@ -144,12 +144,12 @@ class _ControllerParcelScreenState
   void initState() {
     super.initState();
     // Client choisi dans « Clients » : expéditeur déjà rempli.
-    final client = ref.read(clientPrefillProvider);
+    final client = ref.read(parcelPrefillProvider);
     if (client != null) {
       _senderName.text = client.name;
       _senderPhone.text = client.phone;
       // Effacé juste après : Riverpod interdit de modifier un provider pendant la construction.
-      final prefill = ref.read(clientPrefillProvider.notifier);
+      final prefill = ref.read(parcelPrefillProvider.notifier);
       Future.microtask(prefill.take);
     }
     if (widget.resumeParcelId != null) {
