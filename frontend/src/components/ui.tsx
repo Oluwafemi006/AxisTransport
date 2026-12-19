@@ -7,6 +7,8 @@ import { useStaffPrefix } from "@/lib/use-staff-prefix";
 import { Brand } from "./brand";
 import { StaffName } from "./staff-name";
 import { actionErrorText, staffSpaceHome } from "@/lib/portal-rules";
+import { useTableLabels } from "@/lib/use-table-labels";
+import { SelectField } from "./select-field";
 import type { User } from "@/lib/types";
 
 export type Tone = "blue" | "green" | "amber" | "red" | "grey";
@@ -111,8 +113,8 @@ export function useActionFeedback(): ActionFeedback {
 
 export function SectionHeading({ eyebrow, title, action }: { eyebrow?: string; title: string; action?: ReactNode }) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-4">
-      <div>
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 max-sm:basis-full">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h2>{title}</h2>
       </div>
@@ -135,6 +137,8 @@ export function StaffShell<Key extends string>({ user, tabs, current, onTab, chi
   onTab?: (key: Key) => void;
   children: ReactNode;
 }) {
+  const main = useRef<HTMLElement>(null);
+  useTableLabels(main);
   return (
     <div className="staff">
       <header>
@@ -147,6 +151,13 @@ export function StaffShell<Key extends string>({ user, tabs, current, onTab, chi
           <button className="btn s staff-logout" onClick={logout}>Déconnexion</button>
         </div>
         {tabs && !user?.must_change_password && (
+          <>
+          {/* Téléphone : la liste des sections, au lieu d'une longue barre à faire glisser. */}
+          <div className="wrap staff-menu">
+            <SelectField className="field" aria-label="Section" required value={current ?? ""} onChange={(event) => onTab?.(event.target.value as Key)}>
+              {tabs.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </SelectField>
+          </div>
           <nav className="wrap staff-tabs" aria-label="Sections">
             {tabs.map(([key, label]) => (
               <button key={key} className={current === key ? "on" : ""} aria-current={current === key ? "page" : undefined} onClick={() => onTab?.(key)}>
@@ -154,9 +165,10 @@ export function StaffShell<Key extends string>({ user, tabs, current, onTab, chi
               </button>
             ))}
           </nav>
+          </>
         )}
       </header>
-      <main className="wrap staff-main">
+      <main ref={main} className="wrap staff-main">
         {user?.must_change_password
           ? <ForcedPasswordChange onDone={() => window.location.reload()} />
           : <ActionFeedbackProvider>{children}</ActionFeedbackProvider>}

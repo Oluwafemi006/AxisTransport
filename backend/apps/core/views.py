@@ -13,7 +13,7 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Count, ProtectedError, Q, Sum
+from django.db.models import Count, Prefetch, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -3097,7 +3097,9 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=["get"], url_path="parcels")
     def parcels(self, request):
         """Colis enregistrés par cet agent, les plus récents d'abord ; avec ?date=AAAA-MM-JJ, ceux de ce jour-là."""
-        history = ParcelStatusHistory.objects.filter(changed_by=request.user, to_status=Parcel.Status.REGISTERED)
+        history = ParcelStatusHistory.objects.filter(
+            changed_by=self._point_agent(request), to_status=Parcel.Status.REGISTERED
+        )
         if request.query_params.get("date"):
             history = history.filter(changed_at__date=requested_day(request))
         ids = history.values("parcel_id")
@@ -3239,8 +3241,15 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
             .select_related("seat", "trip", "origin", "destination", "trip__route__origin", "trip__route__destination", "booking__sold_by")
             .order_by("-booking__created_at", "-pk")
         )
-        if request.user.role != User.Role.ADMIN:
-            tickets = tickets.filter(booking__sold_by=request.user)
+        # L'agent : ses ventes. L'administrateur : toutes, ou celles d'un seul agent avec « ?agent=<id> ».
+        if request.user.role != User.Role.ADMIN or request.query_params.get("agent"):
+            tickets = tickets.filter(booking__sold_by=self._point_agent(request))
+        tickets = tickets.prefetch_related(
+            Prefetch(
+                "transactions", to_attr="paid_with",
+                queryset=Transaction.objects.filter(status=Transaction.Status.SUCCEEDED).select_related("payment_method"),
+            )
+        )
         rows = []
         for ticket in tickets[:300]:
             origin = ticket.origin or ticket.trip.route.origin
@@ -3258,6 +3267,7 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
                 "amount_fcfa": int(ticket.amount),
                 "status": ticket.status,
                 "status_display": ticket.get_status_display(),
+                "payment": ", ".join(dict.fromkeys(row.payment_method.label for row in ticket.paid_with)),
                 "sold_at": ticket.booking.created_at,
                 "sold_by_name": (seller.get_full_name() or seller.username) if seller else "",
                 "public_url": public_ticket_url(ticket),
@@ -3280,6 +3290,17 @@ class StaffSaleViewSet(viewsets.GenericViewSet):
         except DjangoValidationError as exc:
             raise service_validation_error(exc)
         return Response({"id": ticket.pk, "reference": ticket.reference, "status": ticket.status, "status_display": ticket.get_status_display()})
+
+    @staticmethod
+    def _point_agent(request):
+        """L'agent dont on regarde la journée : soi-même ; l'administrateur peut en choisir un (« ?agent=<id> »)."""
+        agent = request.query_params.get("agent")
+        if not agent or request.user.role != User.Role.ADMIN:
+            return request.user
+        found = User.objects.exclude(role=User.Role.CLIENT).filter(pk=agent).first() if str(agent).isdigit() else None
+        if found is None:
+            raise ValidationError({"agent": "Agent inconnu."})
+        return found
 
     @staticmethod
     def _day_point(user, today):

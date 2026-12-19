@@ -71,6 +71,11 @@ function failure(reason: unknown, fallback: string): NoticeState {
   return { text: actionErrorText(reason, fallback), tone: "error" };
 }
 
+// Le formulaire ouvert par « Modifier » est souvent plus bas : sans cela, rien ne semble se passer sur téléphone.
+function showForm(id: string) {
+  window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
 // Onglets visibles : tout pour l'admin ; pour un agent, ceux ouverts par l'admin, plus la vente et le manifeste.
 // « Équipe & rôles » reste réservé à l'admin. Le serveur revérifie chaque droit.
 function visibleTabs(user: User | null): Array<[AdminTab, string]> {
@@ -339,6 +344,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   function openEditSchedule(sched: WeeklySchedule) {
     setEditingSchedule(sched);
+    showForm("form-horaire");
     setScheduleForm({
       is_active: sched.is_active,
       route: sched.route ? String(sched.route) : "",
@@ -416,6 +422,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
   function startEditTrip(trip: Trip) {
     setEditingTripId(trip.id);
+    showForm("form-trajet");
     const depDate = trip.departure_at.slice(0, 10);
     const depTime = trip.departure_at.slice(11, 16);
     const arrTime = trip.arrival_at ? trip.arrival_at.slice(11, 16) : "";
@@ -608,7 +615,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
 
         {/* Modal/Formulaire d'édition d'un jour du planning de base */}
         {editingSchedule && (
-          <div className="mt-5 rounded-lg border border-[var(--brand)] bg-sky-50/30 p-4">
+          <div id="form-horaire" className="mt-5 scroll-mt-40 rounded-lg border border-[var(--brand)] bg-sky-50/30 p-4">
             <div className="mb-3 flex items-center justify-between">
               <h4 className="font-semibold text-slate-800">
                 Modifier l’horaire du {editingSchedule.day_of_week_display}
@@ -738,7 +745,7 @@ function PlanningPanel({ routes, vehicles, trips, weeklySchedules, onChanged }: 
           )}
         </section>
 
-        <section className="card">
+        <section id="form-trajet" className="card scroll-mt-40">
           <div className="flex items-center justify-between">
             <SectionHeading
               eyebrow={editingTripId ? "Ajustement ponctuel" : "Horaire administrable"}
@@ -1277,7 +1284,7 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
       </section>
 
       {/* Étapes affichées l'une après l'autre : le formulaire apparaît une fois le trajet choisi. */}
-      <section ref={saleForm} className={`card min-w-0 scroll-mt-4 ${pair ? "" : "hidden"}`}>
+      <section ref={saleForm} className={`card min-w-0 scroll-mt-40 ${pair ? "" : "hidden"}`}>
         <SectionHeading eyebrow="Vente" title="Vendre un billet" />
         {!pair ? <p className="text-sm text-slate-500">Choisissez d’abord un trajet ci-dessus.</p> : (
           <form onSubmit={sell} className="space-y-4">
@@ -3173,6 +3180,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
 
   function openEdit(user: User) {
     setEditTarget(user);
+    showForm("form-membre");
     setEditForm({ first_name: user.first_name || "", last_name: user.last_name || "", phone: user.phone || "", email: user.email || "" });
   }
 
@@ -3362,7 +3370,7 @@ function TeamPanel({ users: initialUsers, onChanged }: { users: User[]; onChange
       </div>
       <div className="min-w-0 space-y-5 self-start">
         {editTarget && (
-          <form onSubmit={submitEdit} className="card space-y-4">
+          <form id="form-membre" onSubmit={submitEdit} className="card scroll-mt-40 space-y-4">
             <SectionHeading eyebrow="Coordonnées" title={`Modifier ${editTarget.username}`} />
             <Input label="Prénom" value={editForm.first_name} onChange={(value) => setEditForm({ ...editForm, first_name: value })} required={false} />
             <Input label="Nom" value={editForm.last_name} onChange={(value) => setEditForm({ ...editForm, last_name: value })} required={false} />

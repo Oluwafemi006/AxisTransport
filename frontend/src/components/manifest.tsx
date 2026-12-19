@@ -113,7 +113,7 @@ export function ManifestPanel({ canCheck = false }: { canCheck?: boolean }) {
 
           <section className="card min-w-0">
             <SectionHeading eyebrow="Entre deux arrêts" title="Passagers à bord par tronçon" />
-            <p className="mb-3 text-xs text-slate-500">Un siège vendu reste occupé jusqu’au terminus : les places libérées en cours de route ne se revendent pas encore.</p>
+            <p className="mb-3 text-xs text-slate-500">Une place vendue en agence se libère à l’arrêt de descente et peut se revendre ensuite ; une place vendue en ligne reste prise jusqu’au terminus.</p>
             <ul className="grid gap-2">
               {data.legs.map((leg) => (
                 <li key={`${leg.from}-${leg.to}`} className="min-w-0">

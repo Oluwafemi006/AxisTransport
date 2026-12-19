@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/axis_colors.dart';
 import '../theme/axis_spacing.dart';
 import '../theme/axis_tokens.dart';
 
@@ -192,8 +193,8 @@ class SeatMap extends StatelessWidget {
             width: 16,
             height: 16,
             decoration: BoxDecoration(
-              color: _takenBg,
-              border: Border.all(color: _takenFg),
+              color: AxisPalette.seatTakenBackground,
+              border: Border.all(color: AxisPalette.seatTakenText),
               borderRadius: BorderRadius.circular(AxisRadius.legendDot),
             ),
           ),
@@ -280,9 +281,9 @@ class SeatMap extends StatelessWidget {
 
         if (isTaken) {
           // Occupé : rouge, pour ne pas le confondre avec une place libre (retour de l'équipe).
-          bg = _takenBg;
-          fg = _takenFg;
-          border = Border.all(color: _takenFg, width: 1);
+          bg = AxisPalette.seatTakenBackground;
+          fg = AxisPalette.seatTakenText;
+          border = Border.all(color: AxisPalette.seatTakenText, width: 1);
         } else if (isSelected) {
           bg = tokens.accent;
           fg = theme.colorScheme.primary;
@@ -337,7 +338,3 @@ class SeatMap extends StatelessWidget {
     }
   }
 }
-
-/// Place occupée : fond rouge clair, texte rouge foncé (même code couleur que le site).
-const _takenBg = Color(0xFFFEE2E2);
-const _takenFg = Color(0xFFB91C1C);

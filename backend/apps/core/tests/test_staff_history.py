@@ -60,3 +60,17 @@ class StaffHistoryTests(APITestCase):
     def test_an_agent_cannot_see_everyones_point(self):
         response = self.client.get("/api/v1/staff/sales/points/", {"date": self.day.isoformat()})
         self.assertEqual(response.status_code, 403)
+
+    def test_admin_opens_one_agents_day_and_an_agent_only_sees_his_own(self):
+        other = User.objects.create_user(username="autre-agent-test", password="TEST-x", role=User.Role.COUNTER)
+        query = {"date": self.day.isoformat(), "agent": self.counter.pk}
+        self.client.force_authenticate(self.ctx["admin"])
+        rows = self.client.get(SOLD, query).json()
+        self.assertEqual([(row["passenger_name"], row["payment"]) for row in rows], [("TEST Hier", "Espèces TEST")])
+        self.assertEqual(self.client.get(SOLD, {**query, "agent": other.pk}).json(), [])
+        self.assertEqual(self.client.get("/api/v1/staff/sales/parcels/", query).status_code, 200)
+        for unknown in ("abc", self.ctx["client"].pk):
+            self.assertEqual(self.client.get(SOLD, {**query, "agent": unknown}).status_code, 400)
+        # Un agent qui demande la journée d'un collègue reçoit toujours la sienne.
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get(SOLD, query).json(), [])

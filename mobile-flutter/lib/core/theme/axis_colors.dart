@@ -9,6 +9,10 @@ import 'package:flutter/painting.dart';
 /// l'ancienne classe `AxisColors` de `lib/core/theme.dart`, encore utilisée par les écrans
 /// jusqu'à leur refonte.
 abstract final class AxisPalette {
+  /// Place occupée : fond rouge clair, texte rouge foncé (même code couleur que le site).
+  static const seatTakenBackground = Color(0xFFFEE2E2);
+  static const seatTakenText = Color(0xFFB91C1C);
+
   static const primary = Color(0xFF0B3C74);
   static const primaryDark = Color(0xFF072A52);
   static const primarySoft = Color(0xFFE8EEF7);
