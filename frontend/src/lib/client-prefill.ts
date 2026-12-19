@@ -1,10 +1,13 @@
 // Client choisi dans la fiche « Clients » : son nom et son numéro remplissent la vente suivante (billet ou colis).
 const KEY = "axis-client-prefill";
+// Prévient un formulaire de vente déjà ouvert sur la même page (il a lu le stockage à son ouverture).
+export const CLIENT_PREFILL = "axis-client-prefill-changed";
 
 export type ClientPrefill = { name: string; phone: string };
 
 export function setClientPrefill(value: ClientPrefill) {
   try { window.sessionStorage.setItem(KEY, JSON.stringify(value)); } catch { /* stockage indisponible : saisie à la main */ }
+  window.dispatchEvent(new Event(CLIENT_PREFILL));
 }
 
 /** Lu une seule fois : la vente suivante repart d'un formulaire vide. */

@@ -32,6 +32,9 @@ class User(AbstractUser):
     must_change_password = models.BooleanField(default=False)
     # E-mail confirmé par un code reçu à cette adresse : seule condition pour « mot de passe oublié ».
     email_verified = models.BooleanField(default=False)
+    # Photo de profil d'un membre de l'agence, facultative ; il l'ajoute ou la retire lui-même.
+    photo_url = models.URLField(max_length=500, blank=True)
+    photo_public_id = models.CharField(max_length=255, blank=True, editable=False)
 
     @property
     def is_axis_staff(self):

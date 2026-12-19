@@ -93,6 +93,7 @@ function CounterPages({ onChanged, canAdmin = false }: { onChanged: () => Promis
       <>
         <StaffTitle eyebrow="Guichet" title="Que voulez-vous faire ?" />
         <TomorrowAlert refresh={[]} staff />
+        <ClientsPanel compact onSell={() => go("vente")} onParcel={() => go("colis")} />
         {pendingSale && (
           <div className="notice mb-4 flex flex-wrap items-center gap-3">
             <span className="min-w-0 flex-1">Une vente Mobile Money attend la confirmation du paiement.</span>

@@ -5,6 +5,7 @@ Statuts : à faire · en cours · à valider par Eddy · terminée · fusionnée
 
 | Tâche | Branche | Outil | Statut |
 |---|---|---|---|
+| Application 1.0.13 et retours de l'équipe : manifeste (14 jours passés, fiche du passager, code, validation), contrôle par code tapé, recherche de client sur les accueils, excédent de bagage, partage et recherche de colis, nom et photo du personnel (migrations 0044, 0045) | `cc/app-colis` | Claude Code | à valider par Eddy |
 | Application, contrôleur : « Montées à confirmer » ne bloque plus (départ d'un autre jour = liste vide au lieu d'une erreur) | `cc/montees-controleur` | Claude Code | à valider par Eddy |
 | Site, contrôleur : le verdict du contrôle (valide, refusé, report possible) s'affiche sous l'image de la caméra, sans défiler | `cc/controle-verdict-visible` | Claude Code | à valider par Eddy |
 | Admin : un seul bouton « Enregistrer » par tarif (prix + jour du voyage) ; contrôleur web : plan des sièges dans l'ordre du car | `cc/tarifs-un-bouton-sieges` | Claude Code | à valider par Eddy |

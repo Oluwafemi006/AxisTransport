@@ -649,7 +649,9 @@ footer {
     color: var(--mute);
   }
 
-  /* Nom cliquable : ouvre « Modifier mon nom ». */
+  .staff-photo { float: left; width: 34px; height: 34px; margin-right: 8px; border-radius: 999px; object-fit: cover; }
+
+  /* Nom cliquable : ouvre « Mon profil ». */
   .staff-user > button {
     display: block;
     margin-left: auto;

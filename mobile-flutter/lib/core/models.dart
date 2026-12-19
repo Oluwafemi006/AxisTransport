@@ -18,7 +18,11 @@ class User {
     this.email = '',
     this.mustChangePassword = false,
     this.emailVerified = false,
+    this.photoUrl = '',
   });
+
+  /// Photo de profil (personnel), facultative ; ajoutée depuis le site.
+  final String photoUrl;
 
   final int id;
   final String username;
@@ -53,6 +57,7 @@ class User {
     'email': email,
     'must_change_password': mustChangePassword,
     'email_verified': emailVerified,
+    'photo_url': photoUrl,
   };
 
   String get displayName {
@@ -74,6 +79,7 @@ class User {
       email: json['email'] as String? ?? '',
       mustChangePassword: json['must_change_password'] as bool? ?? false,
       emailVerified: json['email_verified'] as bool? ?? false,
+      photoUrl: json['photo_url'] as String? ?? '',
     );
   }
 }

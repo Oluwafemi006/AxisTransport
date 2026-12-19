@@ -65,8 +65,8 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "first_name", "last_name", "phone", "role", "role_display", "is_active", "must_change_password", "email_verified", "password"]
-        read_only_fields = ["is_active", "must_change_password", "email_verified"]
+        fields = ["id", "username", "email", "first_name", "last_name", "phone", "role", "role_display", "is_active", "must_change_password", "email_verified", "photo_url", "password"]
+        read_only_fields = ["is_active", "must_change_password", "email_verified", "photo_url"]
 
     def validate_password(self, value):
         validate_password(value)

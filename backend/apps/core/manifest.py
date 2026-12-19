@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from .models import AgencyProfile, Seat, Ticket, Trip
 from .permissions import IsOperationsStaff
 from .sales_rules import controller_seat_ids, ordinary_remaining
+from .serializers import ticket_whatsapp_number
 
 # Billets qui occupent une place : payés, émis, contrôlés, voyage terminé, ou réservés en attente de paiement.
 ON_BOARD = (Ticket.Status.HELD, Ticket.Status.PAID, Ticket.Status.ISSUED, Ticket.Status.CHECKED, Ticket.Status.COMPLETED)
@@ -43,7 +44,7 @@ def build_manifest(trip):
     tickets = list(
         trip.tickets.filter(status__in=ON_BOARD)
         .filter(~Q(status=Ticket.Status.HELD) | Q(reservation_expires_at__gt=timezone.now()))
-        .select_related("seat", "origin", "destination", "booking__sold_by")
+        .select_related("seat", "origin", "destination", "booking__sold_by", "booking__customer", "customer")
         # Numéro du manifeste = ordre de réservation : le premier client qui a réservé est le n° 1, quel que soit son siège.
         .order_by("created_at", "pk")
     )
@@ -69,6 +70,7 @@ def build_manifest(trip):
             "controller_seat": ticket.seat_id in reserved,
             "name": ticket.passenger_name,
             "phone": ticket.passenger_phone,
+            "whatsapp_number": ticket_whatsapp_number(ticket),
             "reference": ticket.reference,
             "from": origin.name,
             "to": destination.name,

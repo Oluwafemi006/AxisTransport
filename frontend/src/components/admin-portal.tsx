@@ -9,7 +9,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AccessDenied, EmptyState, Loading, Notice, type NoticeState, SectionHeading, StaffLogin, StaffShell, StaffTitle, StatusBadge, ticketTone, tripTone, useActionFeedback } from "./ui";
 import { AgentsDayPoints, SoldToday } from "./sold-today";
 import { ClientsPanel } from "./clients";
-import { takeClientPrefill } from "@/lib/client-prefill";
+import { CLIENT_PREFILL, takeClientPrefill } from "@/lib/client-prefill";
 import { LoginCard } from "./login-card";
 import { CloseIcon } from "./icons";
 import { SessionExpiredDialog } from "./session-expired";
@@ -82,6 +82,8 @@ function visibleTabs(user: User | null): Array<[AdminTab, string]> {
 export function AdminPortal() {
   const [me, setMe] = useState<User | null>(null);
   const [tab, setTab] = useState<AdminTab>("dashboard");
+  // Fiche client : « Enregistrer un colis » seulement si l'onglet Colis est ouvert à cet agent.
+  const openParcels = visibleTabs(me).some(([key]) => key === "colis") ? () => setTab("colis") : undefined;
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -159,12 +161,12 @@ export function AdminPortal() {
       {dashboard && <TomorrowAlert refresh={trips} />}
       {!dashboard ? <Loading /> : (
         <>
-          {tab === "dashboard" && <><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
+          {tab === "dashboard" && <><ClientsPanel compact onSell={() => setTab("guichet")} onParcel={openParcels} /><BusPositions /><DashboardPanel data={dashboard} trips={trips} onReport={() => setTab("bilan")} onGo={setTab} /></>}
           {tab === "bilan" && <ReportPanel />}
           {tab === "planning" && <PlanningPanel routes={routes} vehicles={vehicles.filter((v) => v.category === "BUS")} trips={trips} weeklySchedules={weeklySchedules} onChanged={load} />}
-          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={() => setTab("colis")} />}
-          {tab === "manifeste" && <ManifestPanel />}
-          {tab === "guichet" && <><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
+          {tab === "clients" && <ClientsPanel onSell={() => setTab("guichet")} onParcel={openParcels} />}
+          {tab === "manifeste" && <ManifestPanel canCheck={me?.role !== "COUNTER"} />}
+          {tab === "guichet" && <><ClientsPanel compact onSell={() => document.getElementById("vente-guichet")?.scrollIntoView({ behavior: "smooth" })} onParcel={openParcels} /><div id="vente-guichet" /><CounterPanel onChanged={load} space="admin" onHome={() => setTab("dashboard")} /><SoldToday /><BoardingsToConfirm /></>}
           {tab === "billets" && <TicketsPanel settings={settings} onChanged={load} />}
           {tab === "points" && <BoardingPointsPanel locations={locations} onChanged={load} />}
           {tab === "colis" && <><ParcelRegister /><ParcelPanel parcels={parcels} trips={trips} onChanged={load} /></>}
@@ -957,8 +959,13 @@ export function CounterPanel({ onChanged, space, onHome }: { onChanged: () => Pr
   const [phone, setPhone] = useState("");
   // Client choisi dans « Clients » : nom et numéro déjà remplis.
   useEffect(() => {
-    const client = takeClientPrefill();
-    if (client) { setName(client.name); setPhone(client.phone); }
+    const fill = () => {
+      const client = takeClientPrefill();
+      if (client) { setName(client.name); setPhone(client.phone); }
+    };
+    fill();
+    window.addEventListener(CLIENT_PREFILL, fill);
+    return () => window.removeEventListener(CLIENT_PREFILL, fill);
   }, []);
   const [emergency, setEmergency] = useState("");
   // Facture normalisée DGI : seulement si le client donne son IFU (facultatif).

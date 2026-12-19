@@ -708,6 +708,17 @@ class ApiClient {
     return _request<List<dynamic>>('/staff/sales/today/$query', auth: true);
   }
 
+  /// Départs du manifeste : 14 jours passés, aujourd'hui et 14 jours à venir.
+  Future<List<dynamic>> manifestTrips() =>
+      _request<List<dynamic>>('/staff/manifest/', auth: true);
+
+  Future<Map<String, dynamic>> manifest(int tripId) =>
+      _request<Map<String, dynamic>>(
+        '/staff/manifest/',
+        queryParameters: {'trip': tripId},
+        auth: true,
+      );
+
   /// Colis retrouvés par code, téléphone ou nom (personnel).
   Future<List<dynamic>> searchStaffParcels(String query) =>
       _request<List<dynamic>>(

@@ -57,6 +57,11 @@ class ManifestTests(APITestCase):
         self.assertEqual(self.client.get(MANIFEST, {"trip": "abc"}).status_code, 400)
         self.assertEqual(self.client.get(MANIFEST, {"trip": 999999}).status_code, 400)
 
+    def test_passenger_row_gives_what_is_needed_to_find_the_ticket(self):
+        row = self.client.get(MANIFEST, {"trip": self.trip.pk}).json()["passengers"][0]
+        self.assertTrue(row["reference"].startswith("AX-"))
+        self.assertEqual((row["name"], row["phone"], row["whatsapp_number"]), ("Awa TEST", "0100000001", "2290100000001"))
+
     def test_recent_past_departures_stay_open(self):
         for days, code in ((14, 200), (15, 400)):
             moment = timezone.now() - timedelta(days=days)

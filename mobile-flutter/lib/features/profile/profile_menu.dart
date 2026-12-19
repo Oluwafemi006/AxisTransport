@@ -50,6 +50,9 @@ class ProfileHeader extends StatelessWidget {
             CircleAvatar(
               radius: 28,
               backgroundColor: theme.colorScheme.primary,
+              foregroundImage: user.photoUrl.isEmpty
+                  ? null
+                  : NetworkImage(user.photoUrl),
               child: Text(
                 name.isEmpty ? '?' : name.characters.first.toUpperCase(),
                 style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimary),

@@ -9,6 +9,8 @@ export interface User {
   phone: string;
   role: Role;
   role_display: string;
+  // Photo de profil (personnel), facultative.
+  photo_url?: string;
   is_active?: boolean;
   // Mot de passe provisoire saisi par un administrateur : à remplacer avant tout le reste.
   must_change_password?: boolean;

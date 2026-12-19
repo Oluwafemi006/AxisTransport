@@ -90,6 +90,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
             padding: const EdgeInsets.all(16),
             child: TextField(
               controller: _query,
+              autofocus: true,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Nom ou numéro de téléphone',

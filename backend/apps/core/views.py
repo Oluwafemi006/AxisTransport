@@ -134,7 +134,7 @@ from .payments import (
     settle_ticket_payment,
     verify_fedapay_signature,
 )
-from .photo_storage import VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
+from .photo_storage import STAFF_FOLDER, VEHICLE_FOLDER, prepare_vehicle_photo, upload_parcel_photo, upload_photo
 from .rental_admin import manage_rental
 from .line_admin import update_segment_fare_rules
 from .line_admin import create_segment_fare, line_payload, log_line_change, save_line, set_segment_fare_active
@@ -423,6 +423,35 @@ class MeView(APIView):
                 target=user, actor=user, action=AccountChange.Action.UPDATED, detail=f"par {'le membre lui-même' if staff else 'le client'} : {', '.join(changed)}",
             )
         return Response(UserSerializer(user).data)
+
+
+class StaffPhotoView(APIView):
+    """Photo de profil d'un membre de l'agence : il l'ajoute, la remplace ou la retire lui-même."""
+
+    permission_classes = [IsOperationsStaff]
+
+    def _save(self, user, url, public_id):
+        user.photo_url, user.photo_public_id = url, public_id
+        user.save(update_fields=["photo_url", "photo_public_id"])
+        AccountChange.objects.create(
+            target=user, actor=user, action=AccountChange.Action.UPDATED,
+            detail=f"par le membre lui-même : photo {'modifiée' if url else 'retirée'}",
+        )
+        return Response(UserSerializer(user).data)
+
+    def post(self, request):
+        upload = request.FILES.get("photo")
+        if upload is None:
+            raise ValidationError({"photo": "Choisissez une photo (JPG, PNG ou WebP, 5 Mo maximum)."})
+        try:
+            # Même contrôle et même réduction que les photos de véhicule.
+            url, public_id = upload_photo(prepare_vehicle_photo(upload), folder=STAFF_FOLDER)
+        except DjangoValidationError as exc:
+            raise ValidationError({"photo": exc.messages})
+        return self._save(request.user, url, public_id)
+
+    def delete(self, request):
+        return self._save(request.user, "", "")
 
 
 def phone_digits_valid(phone):
@@ -2033,7 +2062,7 @@ class TicketViewSet(viewsets.ModelViewSet):
         _grants.require_action(request.user, "scanner")
         token_or_reference = request.data.get("qr_token") or request.data.get("reference")
         if request.data.get("reference") and not request.data.get("qr_token"):
-            matched_ticket = Ticket.objects.filter(reference=request.data["reference"]).only("qr_token").first()
+            matched_ticket = Ticket.objects.filter(reference__iexact=str(request.data["reference"]).strip()).only("qr_token").first()
             if not matched_ticket:
                 raise ValidationError({"reference": "Ticket introuvable."})
             token_or_reference = matched_ticket.qr_token
@@ -2857,13 +2886,23 @@ class StaffTicketViewSet(viewsets.GenericViewSet):
 
         from .services import validate_ticket
         from .models import TicketControl
+
+        # Référence saisie ou collée à la main (« AX-… ») : l'application la propose, comme le site.
+        method = TicketControl.Method.QR
+        if str(qr_token).strip().upper().startswith("AX-"):
+            method = TicketControl.Method.MANUAL
+            qr_token = (
+                Ticket.objects.filter(reference__iexact=str(qr_token).strip()).values_list("qr_token", flat=True).first()
+            )
+            if qr_token is None:
+                return Response({"error": "Billet introuvable : vérifiez le code saisi."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             # actor = controller (request.user)
             ticket, control = validate_ticket(
                 qr_token=qr_token,
                 controller=request.user,
                 expected_trip=expected_trip,
-                method=TicketControl.Method.QR,
+                method=method,
             )
         except DjangoValidationError as exc:
             # Retourne un 400 clair pour que l'app mobile lise l'erreur (Billet déjà scanné, etc.)

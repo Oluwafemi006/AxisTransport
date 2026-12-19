@@ -41,6 +41,7 @@ function ControllerPages({ page, go, canAdmin = false }: { page: ControllerPage 
     return (
       <>
         <StaffTitle eyebrow="Contrôleur" title="Que voulez-vous faire ?" />
+        <ClientsPanel compact onSell={() => go("vente")} onParcel={() => go("colis")} />
         {pendingSale && (
           <div className="notice mb-4 flex flex-wrap items-center gap-3">
             <span className="min-w-0 flex-1">Une vente Mobile Money attend la confirmation du paiement.</span>
@@ -72,7 +73,7 @@ function ControllerPages({ page, go, canAdmin = false }: { page: ControllerPage 
       {page === "colis" && <ParcelRegister />}
       {page === "trajet" && <><StaffTitle eyebrow="Contrôleur" title="Trajet en cours" /><ControllerTrip /></>}
       {page === "montees" && <BoardingsToConfirm />}
-      {page === "manifeste" && <><StaffTitle eyebrow="Contrôleur" title="Manifeste" /><ManifestPanel /></>}
+      {page === "manifeste" && <><StaffTitle eyebrow="Contrôleur" title="Manifeste" /><ManifestPanel canCheck /></>}
       {page === "jour" && <><StaffTitle eyebrow="Contrôleur" title="Ma journée" /><DaySummaryCard /><SoldToday /></>}
     </>
   );

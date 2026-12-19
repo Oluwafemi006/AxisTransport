@@ -20,14 +20,17 @@ function spaced(phone: string) {
 }
 
 // Clients passés par l'agence (tous les agents) : recherche par nom ou numéro, fiche, vente préremplie, WhatsApp.
-export function ClientsPanel({ onSell, onParcel }: { onSell: () => void; onParcel?: () => void }) {
+// `compact` : simple barre de recherche sur les accueils et au guichet ; la liste n'apparaît qu'en tapant.
+export function ClientsPanel({ onSell, onParcel, compact = false }: { onSell: () => void; onParcel?: () => void; compact?: boolean }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<ClientRow[] | null>(null);
   const [count, setCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
+  const idle = compact && query.trim().length < 2;
   useEffect(() => {
+    if (idle) { setRows(null); setFailed(false); return; }
     const timer = window.setTimeout(async () => {
       try {
         const data = await apiFetch<{ count: number; results: ClientRow[] }>(`/staff/clients/?q=${encodeURIComponent(query.trim())}`);
@@ -37,23 +40,24 @@ export function ClientsPanel({ onSell, onParcel }: { onSell: () => void; onParce
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, idle]);
 
-  if (selected) return <ClientFileCard phone={selected} onBack={() => setSelected(null)} onSell={onSell} onParcel={onParcel} />;
+  if (selected) return <ClientFileCard phone={selected} className={compact ? "mb-5" : ""} onBack={() => setSelected(null)} onSell={() => { setSelected(null); setQuery(""); onSell(); }} onParcel={onParcel} />;
 
   return (
-    <section className="card">
+    <section className={compact ? "card mb-5" : "card"}>
       <SectionHeading eyebrow="Clients" title="Rechercher un client" />
       <input
         className="field w-full"
         type="search"
         inputMode="search"
+        aria-label="Rechercher un client par nom ou numéro"
         placeholder="Nom ou numéro de téléphone"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        autoFocus
+        autoFocus={!compact}
       />
-      {failed ? <Notice notice={{ text: "La liste des clients n’a pas pu être chargée. Réessayez.", tone: "error" }} className="mt-3" />
+      {idle ? null : failed ? <Notice notice={{ text: "La liste des clients n’a pas pu être chargée. Réessayez.", tone: "error" }} className="mt-3" />
         : rows === null ? <Loading />
         : rows.length === 0 ? <EmptyState title="Aucun client" text={query ? "Aucun client ne correspond à cette recherche." : "Aucun client enregistré pour l’instant."} />
         : (
@@ -78,7 +82,7 @@ export function ClientsPanel({ onSell, onParcel }: { onSell: () => void; onParce
   );
 }
 
-function ClientFileCard({ phone, onBack, onSell, onParcel }: { phone: string; onBack: () => void; onSell: () => void; onParcel?: () => void }) {
+function ClientFileCard({ phone, className = "", onBack, onSell, onParcel }: { phone: string; className?: string; onBack: () => void; onSell: () => void; onParcel?: () => void }) {
   const [data, setData] = useState<ClientFile | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -87,7 +91,7 @@ function ClientFileCard({ phone, onBack, onSell, onParcel }: { phone: string; on
 
   const prefill = () => setClientPrefill({ name: data?.name ?? "", phone });
   return (
-    <section className="card">
+    <section className={`card ${className}`}>
       <button type="button" className="text-button mb-3" onClick={onBack}>← Retour à la liste</button>
       {failed ? <Notice notice={{ text: "La fiche du client n’a pas pu être chargée.", tone: "error" }} /> : data === null ? <Loading /> : (
         <>

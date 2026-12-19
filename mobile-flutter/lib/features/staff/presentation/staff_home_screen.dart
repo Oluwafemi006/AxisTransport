@@ -404,6 +404,18 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                   ),
                   const SizedBox(height: AxisSpacing.sm),
 
+                  // Ancien client : sa fiche, son historique, puis vente ou colis prérempli.
+                  TextField(
+                    key: const Key('home-client-search'),
+                    readOnly: true,
+                    onTap: () => context.push('/staff/clients'),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Rechercher un client : nom ou numéro',
+                    ),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+
                   // Tuile principale : Scanner un billet
                   Material(
                     color: axis.accent,
@@ -491,6 +503,13 @@ class _StaffHomeScreenState extends ConsumerState<StaffHomeScreen> {
                     title: 'Clients',
                     subtitle: 'Retrouver un ancien client, lui vendre un billet',
                     onTap: () => context.push('/staff/clients'),
+                  ),
+                  const SizedBox(height: AxisSpacing.sm),
+                  _SecondaryActionTile(
+                    icon: Icons.fact_check_outlined,
+                    title: 'Manifeste',
+                    subtitle: 'Passagers, billets et codes de chaque départ',
+                    onTap: () => context.push('/staff/manifeste'),
                   ),
                   const SizedBox(height: AxisSpacing.sm),
                   _SecondaryActionTile(
